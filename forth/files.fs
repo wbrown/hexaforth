@@ -107,10 +107,15 @@ create stays 0 ,
     hdl @ hdp @ - OWN-LEAST u< if own-piece then
 ;
 
-\ a file is begun: dpl, forth's header, the stays of the file
-\ this is read from, and where its own names start
-: own-names ( -- limit head stays first? base )
-    dpl @  forth @  stays @  d# 0 stays !
+: dict-end ( -- a )
+    \ the cell the dictionary's own headers end at
+    own @ if own 1+ @ exit then  hdp @ ;
+
+\ a file is begun: dpl, where the dictionary's headers end, the
+\ stays of the file this is read from, and where its own names
+\ start
+: own-names ( -- limit old stays first? base )
+    dpl @  dict-end  stays @  d# 0 stays !
     own @ 0=  dup if
         hdp @ own 1+ !  hdl @ own CELL2 + !  own-piece
         scratch @ own c# 3 + !
@@ -118,10 +123,17 @@ create stays 0 ,
     hdp @
 ;
 
-: stays-in ( -- ) \ the headers that stay, into the dictionary
-    stays @ ?dup 0= if exit then            ( newest )
-    dup begin dup @ ?dup while nip repeat   ( newest oldest )
-    forth @ swap !  forth !
+\ the headers that stay, each into its chain: the oldest first,
+\ so that the newest is found first
+: stays-in ( -- )
+    d# 0 stays @                            ( older newer )
+    begin dup while  dup @ >r  tuck !  r>  repeat
+    drop                                    ( oldest )
+    begin dup while
+        dup @ swap                          ( next hdr )
+        dup its-chain  2dup @ swap !  !     ( next )
+    repeat
+    drop
 ;
 
 \ ---- a file's own names, kept for the decompiler
@@ -242,15 +254,34 @@ header pushes
     repeat
 ;
 
-\ the file is done: its own headers, those laid at base or
-\ after, are out of the dictionary; and when the first file is,
-\ the scratch is given back
-: own-done ( limit head stays first? base -- )
-    >r rot forth  ( limit stays first? head a ) ( R: base )
-    begin 2dup @ xor while
-        dup @ r@ u< if @ else dup @ @ over ! then
+\ The headers linked since the file began are the first of each
+\ chain: those laid at old or after.  Of them the file's own,
+\ laid at base or after, are out of the chain whose first is in
+\ the cell p.
+
+: own-out ( old base p -- old base )
+    begin
+        dup @ >r         ( old base p ) ( R: h )
+        3rd r@ u> 0=
+    while
+        over r@ u> if
+            drop r>      ( old base h )
+        else
+            r> @ over !  ( old base p )
+        then
     repeat
-    2drop rdrop  d# 0 lastword !
+    rdrop drop
+;
+
+\ the file is done: its own headers are out of the dictionary;
+\ and when the first file is, the scratch is given back
+: own-done ( limit old stays first? base -- )
+    >r rot r>                   ( limit stays first? old base )
+    CHAINS negate
+    begin dup while
+        >r  forth CHAINS + r@ + own-out  r> 1+
+    repeat
+    drop 2drop  d# 0 lastword !
     stays-in
     if own-free  own c# 3 + @ scratch-back then
     stays !  dpl !

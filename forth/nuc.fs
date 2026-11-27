@@ -231,7 +231,7 @@ create "boot"
 create "error:"
     'e' c, 'r' c, 'r' c, 'o' c, 'r' c, ':' c, $20 c,
 
-\ forth, the header a search starts at, is the first cell of the data (cross.fs)
+\ forth, the first headers of the dictionary's chains, is the first cells of the data (cross.fs)
 create cp       0 ,         \ Code pointer, grows up,
 create cpn      0 ,         \ and where it goes on from after page 1
 create cpr      $e00 ,      \ and how far into a page a definition may begin
@@ -494,6 +494,10 @@ header cells-fill
 \ bits of a cell, and the top bit of its last cell is set
 \ (cross.fs lists the codes).  A name is looked up by packing it
 \ the same way into skey and comparing cells.
+\
+\ The dictionary is CHAINS chains of headers.  The cells from
+\ forth each hold the first header of one, or 0, and a name's
+\ first cell says which chain it is in (chains.fs).
 
 \ fields packed into cells
 create pto 0 ,              \ the cell in hand: the last with a field in it,
@@ -559,13 +563,22 @@ header samename?
     2drop false
 ;
 
-\ The search goes from forth's header along the links.  A header
-\ made here is linked before the rest; the image's are linked in
-\ order of use (cross.fs, headers-ordered).
+include chains.fs
+
+header its-chain
+: its-chain ( hdr -- a ) \ the cell that holds its chain's first
+    CELL2 + @ ;into chain
+header chain
+: chain ( x -- a ) \ and that of a name whose first cell is x
+    chain# forth + ;
+
+\ The search goes along the links of the name's chain.  A header
+\ made here is linked before the rest of its chain; the image's
+\ are linked in order of use (cross.fs, headers-ordered).
 header sfind
 : sfind ( c-addr u -- c-addr u 0 | xt flag ) \ flag: 1 immediate, -1 not
     2dup >key drop
-    skey @  forth @                         ( c-addr u key wp )
+    skey @  dup chain @                     ( c-addr u key wp )
     begin
         dup
     while
@@ -621,16 +634,17 @@ header name>
     nbuf >c  pto @ nbuf - >c  psh @ d# 3 rshift +
 ;
 
-header words : words ( -- ) \ prints every name, in search order
-    forth @
+\ prints every name: a chain after a chain, each in search order
+header words : words ( -- )
+    forth CHAINS bounds
     begin
-        dup
+        2dup xor
     while
-        dup CELL2 + name> type
-        space
-        @
+        dup @
+        begin dup while  dup CELL2 + name> type space  @  repeat
+        drop  1+
     repeat
-    drop
+    2drop
 ;
 
 \ In kcode a letter is its place in the alphabet, a figure 33-42.
@@ -920,9 +934,9 @@ header-imm begin
     dup d# 12 rshift if h# fff and h# 1000 or then
 ;
 
-: attach
+: attach ( -- ) \ the header being defined is its chain's first
     lastword @ ?dup if
-        forth !
+        dup its-chain !
     then
 ;
 
@@ -944,7 +958,7 @@ header s,
     parse-name >key                         ( n )
     hdp @ over + CELL2 +  hdl @ u> d# 8 -throw
     \ the link
-    forth hdp @ swap >r dup                 ( n h h ) ( R: forth )
+    skey @ chain  hdp @ swap >r dup         ( n h h ) ( R: chain )
     lastword !                              ( n h )
     meta R->IN [IN] ->[T] d+1 alu target    ( n h h )       \ r@ @ over ! dup
     cp @ tuck rdrop                         ( n h xt h xt )

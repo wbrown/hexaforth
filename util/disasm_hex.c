@@ -167,8 +167,8 @@ static int pushes_only(long at, uint64_t* value) {
     return(at < INSTRUCTIONS && INSN[at] == 0x7403);
 }
 
-// Reads the dictionary into HEADERS, in the order it is searched, and
-// finds the address of `execute`.
+// Reads the dictionary into HEADERS, a chain after a chain and each chain
+// in the order it is searched, and finds the address of `execute`.
 static void read_dictionary(void) {
     for(uint32_t head = first_header(BYTES, LEN); head; ) {
         uint64_t xt;
@@ -183,20 +183,21 @@ static void read_dictionary(void) {
     }
 }
 
-// Prints the dictionary in the order it is searched, starting from the
-// header a search starts at.  Each line has the header's cell address, its
-// link (the cell address of the header searched next), the word's
-// address, and the name.  The last line is the header where the chain
-// ends.  In an image that header's link is 0.  In a machine's memory, a
-// chain that was broken ends at the header with the bad link, and the
-// line shows that link.
+// Prints the dictionary, a chain after a chain, each chain in the order it
+// is searched from its first header.  Each line has the chain's number,
+// the header's cell address, its link (the cell address of the header
+// searched next), the word's address, and the name.  The last line of a
+// chain is the header where the chain ends.  In an image that header's
+// link is 0.  In a machine's memory, a chain that was broken ends at the
+// header with the bad link, and the line shows that link.
 static void show_headers(void) {
-    printf("  cell   after   place  name\n");
+    printf("chain    cell   after   place  name\n");
     for(uint32_t head = first_header(BYTES, LEN); head; ) {
         uint64_t xt;
         char name[NAME_ROOM];
+        int chain = header_chain(BYTES, LEN, head);
         uint32_t after = read_header(BYTES, LEN, head, &xt, name);
-        printf("%6lx  %6llx  %6llx  %s\n", (long)(head / CELL_BYTES),
+        printf("%5d  %6lx  %6llx  %6llx  %s\n", chain, (long)(head / CELL_BYTES),
                (unsigned long long)cell_of(BYTES, head / CELL_BYTES), (unsigned long long)xt, name);
         head = after;
     }

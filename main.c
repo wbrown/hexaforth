@@ -75,7 +75,7 @@ void load_hex(const char* filepath, const char* lstpath, context *ctx, bool verb
     int code_end = first_gap;
     if (code_end > 0 && !ctx->memory[code_end - 1]) code_end--;
 
-    // Walk the image's dictionary in search order (read_header,
+    // Walk the image's dictionary, a chain after a chain (read_header,
     // vm_opcodes.c), and record each word's name at the address of its
     // code.
     const uint8_t *bytes = (const uint8_t *)ctx->memory;
@@ -86,7 +86,7 @@ void load_hex(const char* filepath, const char* lstpath, context *ctx, bool verb
 
     // DP0 and DP1 are where the headers start and end in memory, as
     // instruction addresses.  They are the lowest and the highest header
-    // in memory, not the first and the last in the chain (read_header).
+    // in memory, not the first and the last listed (read_header).
     uint32_t DP0 = code_end;
     uint32_t DP1 = DP0;
     uint16_t WORDCT=0;
@@ -232,18 +232,22 @@ static const char* TABLES;      // the names file beside the image, which has th
 
 // Returns the word an instruction is in, or NULL if it is in none.  The
 // words are the image's labels and every header now in the machine's
-// memory (util/words.h).  They are listed again when the dictionary has a
-// new first header, which it has after each definition.
+// memory (util/words.h).  They are listed again when a chain of the
+// dictionary has a new first header, which one has after each definition.
 static const word* word_around(context *ctx, int64_t at) {
     static word* words;
     static int n;
-    static uint32_t first;
+    static uint32_t first[DICT_CHAINS];
     const uint8_t *bytes = (const uint8_t *)ctx->memory;
-    uint32_t head = first_header(bytes, MEM_BYTES);
-    if (!words || head != first) {
+    int changed = !words;
+    for(int chain=0; chain < DICT_CHAINS; chain++) {
+        uint32_t head = chain_header(bytes, MEM_BYTES, chain);
+        if (head != first[chain]) changed = 1;
+        first[chain] = head;
+    }
+    if (changed) {
         free(words);
         n = words_of(bytes, MEM_BYTES, TABLES, &words);
-        first = head;
     }
     const word* in = NULL;
     for(int idx=0; idx < n && words[idx].at <= at; idx++) if (words[idx].size) in = &words[idx];

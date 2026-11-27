@@ -441,7 +441,10 @@ static check CHECKS[] = {
     // the same as its lower-case letter.  A name that is a prefix of
     // another name is a different name, whichever cell the two first
     // differ in.  Every character a name can have is distinct, and comes
-    // back unchanged when the name is read out of the header (name>).
+    // back unchanged when the name is read out of the header (name>).  The
+    // header of the word defined last is the first of its chain, and is
+    // the one at the highest address of the chains' firsts (NEWEST).
+#define NEWEST ": newest 0 forth CHAINS bounds do i @ max loop ; "
     {"a capital is its letter", ": a-b!? 7 ; a-b!? A-B!?", 2, {7, 7}},
     {"a name that is the start of another", ": abc 1 ; : abcd 2 ; : ab 3 ; abc abcd ab", 3, {1, 2, 3}},
     {"names that part in each cell",
@@ -449,9 +452,9 @@ static check CHECKS[] = {
      5, {1, 2, 3, 4, 5}},
     {"every character a name can have", ": " EVERY " 5 ; " EVERY, 1, {5}},
     {"and they come back as they were",
-     ": " EVERY " 5 ; forth @ 2 + name> type", 0, {0}, "type " EVERY " ok"},
+     NEWEST ": " EVERY " 5 ; newest 2 + name> type", 0, {0}, "type " EVERY " ok"},
     {"a name of every letter",
-     ": abcdefghijklmnopqrstuvwxyz 6 ; forth @ 2 + name> type", 0, {0}, "type abcdefghijklmnopqrstuvwxyz ok"},
+     NEWEST ": abcdefghijklmnopqrstuvwxyz 6 ; newest 2 + name> type", 0, {0}, "type abcdefghijklmnopqrstuvwxyz ok"},
     {""}};
 
 static int checks, compared, failed;

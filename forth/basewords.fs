@@ -18,6 +18,7 @@
 #1 constant disp-banks
 #0 constant disp-bank-step
 #4096 constant krom-bytes
+#16 constant dict-chains
 
 \ what is where on the disk, from vm_constants.h
 #1024 constant disk-block
@@ -26,6 +27,7 @@
 #12 constant disk-block-bits
 #16 constant disk-drives
 #512 constant disk-names-block
+#128 constant disk-names-blocks
 #640 constant disk-canvas-block
 #656 constant disk-masks-block
 #658 constant disk-mask32-block
@@ -349,12 +351,14 @@ source: baseword-words
     bw-size disp-banks
     bw-size disp-bank-step
     bw-size krom-bytes
+    bw-size dict-chains
     bw-size disk-block
     bw-size disk-line
     bw-size disk-source-block
     bw-size disk-block-bits
     bw-size disk-drives
     bw-size disk-names-block
+    bw-size disk-names-blocks
     bw-size disk-canvas-block
     bw-size disk-masks-block
     bw-size disk-mask32-block

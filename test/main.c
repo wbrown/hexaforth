@@ -67,8 +67,8 @@ typedef struct dict_entry {
   uint16_t code_addr;
 } dict_entry;
 
-// Reads the words of a test image's dictionary, in the order it is
-// searched (first_header and read_header, vm_opcodes.c).  Returns how many
+// Reads the words of a test image's dictionary, a chain after a chain
+// (first_header and read_header, vm_opcodes.c).  Returns how many
 // there are, and stores an allocated array of them in `*entries`.
 static int parse_dictionary(uint16_t *memory, int total_words,
                             dict_entry **entries) {

@@ -96,7 +96,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | words | bytes of code |
 |---|---|---|
-| The kernel, in a 4,096-byte ROM | 268 | 3,524 |
+| The kernel, in a 4,096-byte ROM | 270 | 3,570 |
 | All drawing: fills, copying, text | 156 | 5,242 |
 | Regions | 37 | 1,406 |
 | The window manager | 116 | 3,536 |
@@ -107,12 +107,12 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The picture viewer, and its picture kept as gray | 158 | 4,272 |
 | The calculator | 17 | 634 |
 | The paint program | 51 | 2,232 |
-| The decompiler and the Words window | 134 | 4,784 |
-| Files on the disks, found by label, and the boot's console | 47 | 1,540 |
+| The decompiler and the Words window | 144 | 4,952 |
+| Files on the disks, found by label, and the boot's console | 49 | 1,592 |
 | The compiler's peephole, for typed code | 108 | 3,546 |
-| Everything | 1,570 | 40,596 |
+| Everything | 1,588 | 40,878 |
 
-The dictionary holds 640 names in 5,984 bytes, at five bits per character.
+The dictionary holds 645 names in 6,036 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 800 bytes:
 
@@ -145,7 +145,7 @@ The kernel is the first 4KB of page 0, the part that sits in ROM, and it is ever
 | The console and the ports | `key key? emit uart-emit 'emit 'console cr space bl type . .x .x2 hex1 accept io@ io!` |
 | The interpreter | `source source-id sourceid >in parse parse-name isspace? isnotspace? isnotdelim >number base decimal hex state interpret1 numbered refill evaluate quit execute \ (` |
 | The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole, which comes straight after the kernel, and so does `[']` on a machine with a display |
-| The dictionary | `forth sfind >key samename? name> words here allot dp cp` |
+| The dictionary | `forth chain its-chain sfind >key samename? name> words here allot dp cp` |
 | Errors | `catch throw -throw` |
 | Tasks | `up sbase spawn pause` |
 | Blocks | `blk 'blk-read 'blk-write` |

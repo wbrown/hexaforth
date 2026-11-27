@@ -121,7 +121,8 @@ static void reach(const cut_image* m, reached* how) {
     size_t headers_from, headers_to;
     headers_of(bytes, len, &headers_from, &headers_to);
     // A header makes its word reachable by typing, unless a newer header
-    // with the same name shadows it.  The dictionary is walked in search
+    // with the same name shadows it.  Headers with the same name are in
+    // the same chain of the dictionary.  Each chain is walked in search
     // order, and a search stops at the first header with a name.
     char (*seen)[NAME_ROOM] = NULL;
     long nseen = 0, seen_room = 0;
