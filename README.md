@@ -96,7 +96,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | words | bytes of code |
 |---|---|---|
-| The kernel, in a 4,096-byte ROM | 270 | 3,570 |
+| The kernel, in a 4,096-byte ROM | 272 | 3,640 |
 | All drawing: fills, copying, text | 156 | 5,242 |
 | Regions | 37 | 1,406 |
 | The window manager | 116 | 3,536 |
@@ -110,7 +110,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The decompiler and the Words window | 144 | 4,952 |
 | Files on the disks, found by label, and the boot's console | 49 | 1,592 |
 | The compiler's peephole, for typed code | 108 | 3,546 |
-| Everything | 1,588 | 40,878 |
+| Everything | 1,590 | 40,948 |
 
 The dictionary holds 645 names in 6,036 bytes, at five bits per character.
 

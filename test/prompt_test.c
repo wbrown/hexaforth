@@ -455,6 +455,42 @@ static check CHECKS[] = {
      NEWEST ": " EVERY " 5 ; newest 2 + name> type", 0, {0}, "type " EVERY " ok"},
     {"a name of every letter",
      NEWEST ": abcdefghijklmnopqrstuvwxyz 6 ; newest 2 + name> type", 0, {0}, "type abcdefghijklmnopqrstuvwxyz ok"},
+
+    // Text is read a name at a time (parse-name) and up to a delimiter
+    // (parse).  Blanks before a name are passed over, however many there
+    // are and wherever in a cell they start and end.  A blank is a space
+    // or any character below one, so a tab is a blank.  Text can start and
+    // end at any byte: each line here has a different number of
+    // characters before the words that are parsed, and the text of s" is
+    // wherever its definition's code put it.
+#define PN ": pn parse-name nip ; "
+#define PD ": pd [char] ) parse nip ; "
+    {"blanks before a name, of every length up to two cells of 64 bits",
+     "1 2  3   4    5     6      7       8        9\n"
+     "         10          11           12            13\n"
+     "             14              15               16\n"
+     "                17 + + + + + + + + + + + + + + + +",
+     1, {153}},
+    {"a tab is a blank", "1\t2\t+\t \t 4 +", 1, {7}},
+    {"a name's length, a character more each time",
+     PN "pn a pn ab pn abc pn abcd pn abcde pn abcdef pn abcdefg pn abcdefgh", 8,
+     {1, 2, 3, 4, 5, 6, 7, 8}},
+    {"and of names longer than a cell", PN "pn abcdefghi pn abcdefghijklmnopq pn abcdefghijklmnopqrstuvwxyz0123456", 3,
+     {9, 17, 33}},
+    {"a name where a line ends, and no name after it", PN "pn\n" "pn   \n" "pn x", 3, {0, 0, 1}},
+    {"the word after a name is read from the right place",
+     PN "pn a 1 pn abc 3 pn abcdefgh 8 pn abcdefghi 9", 8, {1, 1, 3, 3, 8, 8, 9, 9}},
+    {"text up to a delimiter, which may be at once or missing",
+     PD "pd abc) pd ) pd  two words) pd a much longer run of text than any cell holds) 5\n" "pd the rest", 6,
+     {3, 0, 10, 45, 5, 8}},
+    {"the blanks before a delimiter are kept", PD "pd    ) pd x   ) pd         )", 3, {3, 4, 8}},
+    {"a comment in brackets, and one to the end of the line",
+     "1 ( two ) 2 ( three) ( ) 3 \\ 4 5\n" "+ +", 1, {6}},
+    {"a character above the letters, before a blank", "( caf\xc3\xa9 ) 7 ( \xc3\xa9) 8", 2, {7, 8}},
+    {"text compiled into a definition, with blanks at its start and its end",
+     ": t s\"   3    4 +   \" evaluate ; t  : u s\" 5\" evaluate ; u  : v s\"  \" evaluate ; v", 2, {7, 5}},
+    {"a string keeps its blanks", ": t s\" a b  c \" nip ; t  : u s\" \" nip ; u", 2, {7, 0}},
+    {"a character, by char and by [char]", "char a  char abc  : t [char] z ; t", 3, {97, 97, 122}},
     {""}};
 
 static int checks, compared, failed;

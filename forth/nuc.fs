@@ -726,27 +726,61 @@ header isspace?
     h# 21 u< ;
 
 
-: xt-skip   ( addr1 n1 xt -- addr2 n2 ) \ gforth
-    \ skip all characters satisfying xt ( c -- f )
+\ Text is read between two addresses of bytes: b, where the
+\ reading has got to, and e, where the text ends.
+
+\ b steps on while xt ( c -- f ) says yes to its character
+: stepped ( b e xt -- b' e )
     >r
-    BEGIN
+    begin
+        2dup xor
+    while
         over c@ r@ execute
-        over and
-    WHILE
-        d# 1 /string
-    REPEAT
-    rdrop ;
+    while
+        swap 1+ swap
+    repeat then
+    rdrop
+;
+
+create blank-cell  meta $2020202020202020 cell-mask and target ,
+
+\ past the cells of spaces from b that end by e, if a cell
+\ starts at b
+: spaced ( b e -- b' e )
+    over OFFSET-MASK and if exit then
+    dup (c>) >r  swap (c>)                  ( e c ) ( R: the last )
+    blank-cell @ swap                       ( e x c )
+    begin
+        dup r@ xor
+    while
+        2dup @ =
+    while
+        1+
+    repeat then
+    nip (>c) swap rdrop
+;
+
+\ past the blanks from b: by the cell where a cell is spaces
+: -blanks ( b e -- b' e )
+    begin
+        spaced  2dup xor
+    while
+        over c@ isspace?
+    while
+        swap 1+ swap
+    repeat then
+;
 
 header parse-name
 : parse-name ( "name" -- c-addr u )
-    unparsed
-    ['] isspace? xt-skip  over -rot
-    ['] isnotspace? xt-skip
+    unparsed bounds swap -blanks            ( start e )
+    over swap ['] isnotspace? stepped
 ;into parsed
 \ >in goes past what was parsed and the character that ended it
-: parsed ( start end rest -- c-addr u )
-    2dup d# 1 min + source drop - >in !
-    drop over -
+: parsed ( start end e -- c-addr u )
+    over = over + 1+                        ( start end next )
+    source drop - >in !
+    over -
 ;
 
 header isnotdelim
@@ -757,8 +791,8 @@ header isnotdelim
 header parse
 : parse ( c "ccc<c>" -- c-addr u )
     delim !
-    unparsed  over -rot
-    ['] isnotdelim xt-skip
+    unparsed bounds swap  over swap
+    ['] isnotdelim stepped
     parsed
 ;
 

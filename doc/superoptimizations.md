@@ -221,6 +221,18 @@ The error a pixel passes on is its error divided by eight, plus 128, which keeps
 
 The TIFF reader fetches a cell and shifts what it needs out of it on the stack (`take`), rather than reading a byte at a time (6ad072c). Where a row is aligned to cells, three cells of colour become two cells of gray lanes (`lanes-a`, `lanes-b`), at every cell size (0ef1b3c), and for a gray image the bytes are spread into lanes by halves (`spread`) and pairs of pixels are added in every lane at once (`fold`, `gray1-pairs`, 540957c). Which method reads a row is chosen once per image (`'grays`, `'pairs`).
 
+### Blanks in source text, a cell at a time
+
+The interpreter read source with the Forth200x reference loop (`xt-skip`). For every character it called `c@`, ran a test word through `execute`, and reworked an address and a length with `1 /string`. Most of what it stepped over was blanks: the padding of a block's 64-character lines, indentation and empty lines.
+
+A block's line is a whole number of cells at every cell size, so a run of spaces is cells that each equal one constant (`blank-cell`). `spaced` passes over them with one compare for each cell:
+
+```
+begin dup r@ xor while  2dup @ = while  1+  repeat then
+```
+
+The constant is under the cell's address, so `2dup @ =` is one instruction, and the last cell is on R. `-blanks` tries `spaced` wherever a cell starts, and steps a byte at a time before the first whole cell and after the last. The rest of the scan, to the end of a name or to a delimiter, walks an address up to an end address (`stepped`).
+
 ### When a cell is one lane
 
 At 16 bits a cell is a single lane, so the code that kept lanes apart is left out (35af94a):
