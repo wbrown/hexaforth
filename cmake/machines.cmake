@@ -427,6 +427,10 @@ function(machine_tests NAME)
                                 ${AT}/booted/disk.img ${AT}/nuc.hex ${AT}/nuc.tables > ${AT}/booted/sizes.txt
             COMMAND           ${ECHO} "what the machine ${NAME} compiled at its boot: ${AT}/booted/sizes.txt"
             COMMAND           ${KEEP} booted ${AT}/boot/nuc.hex ${AT}/booted/sizes.txt)
+    # booted-NAME leaves the machine's memory as it was when it had booted,
+    # and its disk, which has the names of the words it compiled.  A target
+    # that reads either runs it first.
+    owned(booted-${NAME} ${AT}/booted/memory ${AT}/booted/disk.img)
 endfunction()
 
 # After any change to a compiler or a peephole: the image against the image
@@ -467,6 +471,48 @@ function(listed NAME)
             COMMAND           ${ECHO} "the image of the machine ${NAME}, laid out: ${AT}/listing.txt"
             COMMAND           ${KEEP} listing ${AT}/nuc.hex ${AT}/listing.txt ${L}/desktop.counts ${L}/profile.txt
             COMMENT           "The machine ${NAME}'s image as it is laid out (what went wrong, if anything did, is in ${L})")
+endfunction()
+
+# `booted-work-64` and the like: what the nucleus's own compiler costs the
+# desktop's work.  The profile's activities (bench/profile.c) are run on
+# two machines: the system as cross.fs compiles it, and the machine that
+# starts from its ROM and compiles the applications from the source on its
+# disk (boot-system-NAME).  The work is the same, and the boot is in
+# neither.  `compared --booted` then sets each word the machine compiled
+# beside cross.fs's word of the same name: how long each is, and what each
+# ran (bench/compared.c).  This is the measure of what the nucleus compiles
+# from source.  The reports are in build/NAME/booted-work/.  activities.txt
+# has each activity's work on the two machines, and is read first.  Paging
+# through the Words window does other work on a booted machine, whose
+# dictionary is in another order, so the total of all the activities says
+# nothing by itself.  The activities that drew the same on both machines
+# are like for like, and activities.txt totals those by themselves: an
+# activity drew the same if the code of DRAWING_FILES, which cross.fs
+# compiles on both, ran the same instructions for it.  compared.txt has the
+# words.  ONLY in the environment keeps the words to the activities whose
+# names contain its value (bench/profile.c).
+set(DRAWING_FILES display.fs,region.fs,gfx.fs)          # the source that draws, as an image's .sizes names it
+set(DITHER_WORDS ${CMAKE_SOURCE_DIR}/bench/dither.fs)   # the benchmark's dither, which the profile types last (DITHERS)
+function(worked NAME)
+    set(AT ${BUILD}/${NAME})
+    set(BW ${AT}/booted-work)
+    report(booted-work-${NAME}
+            COMMAND           ${MKDIR} ${BW}/built ${BW}/booted
+            COMMAND           ${WITH} DRAWN=${DRAWING_FILES} DITHERS=${DITHER_WORDS}
+                                $<TARGET_FILE:profiler> ${AT}/nuc.hex ${AT}/nuc.tables ${AT}/nuc.sizes ${AT}/disk.img
+                                ${PICTURES} ${PICTURE} forth ${BW}/built > ${BW}/built.txt 2> ${BW}/built.log
+            COMMAND           ${WITH} BOOTED=${BW}/booted/memory DRAWN=${DRAWING_FILES} DITHERS=${DITHER_WORDS}
+                                $<TARGET_FILE:profiler> ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables ${AT}/boot/nuc.sizes
+                                ${AT}/boot/desk.img ${PICTURES} ${PICTURE} forth ${BW}/booted rom
+                                > ${BW}/booted.txt 2> ${BW}/booted.log
+            COMMAND           compared --profiles ${BW}/built.txt ${BW}/booted.txt > ${BW}/activities.txt
+            COMMAND           compared ${AT} ${BW}/built/desktop.counts ${AT}/boot ${BW}/booted/desktop.counts
+                                --booted ${BW}/booted/memory ${BW}/booted/disk.img > ${BW}/compared.txt
+            COMMAND           ${CAT} ${BW}/activities.txt
+            COMMAND           ${ECHO} "the same work by word: ${BW}/compared.txt"
+            COMMAND           ${KEEP} booted-work ${AT}/boot/nuc.hex ${BW}/activities.txt ${BW}/compared.txt ${BW}/built.txt
+                                ${BW}/booted.txt ${BW}/built/desktop.counts ${BW}/booted/desktop.counts
+            COMMENT           "The desktop's work on the machine ${NAME}, booted from its disk and as cross.fs compiles it (what went wrong, if anything did, is in ${BW})")
 endfunction()
 
 # Where a machine's memory goes: memory-map-NAME prints the map (util/map.c)
@@ -596,6 +642,50 @@ function(compiled NAME)
             VERBATIM)
 endfunction()
 
+# `peephole-64` and the same target for each other machine: what the
+# nucleus's joins make of cross.fs's instructions for a machine's code,
+# beside what cross.fs's peephole makes of them (bench/weigh.c, which says
+# why this is not what the nucleus compiles from source: booted-work-NAME
+# reports that).  The target `peephole` reports this for the whole
+# system on the first machine, which is the only machine that holds the
+# whole system built with the peephole off (cmake/reports.cmake).  This
+# target reports it for the code of the machine's boot image, which is the
+# system without the applications.  tabled() passes each run of that code
+# to the nucleus's emit1 (cmake/default-machine.cmake).  The whole image has the
+# same runs at the same addresses, and `typed held` keeps exactly those
+# runs, so the work of the desktop and of the drawing benchmark, counted on
+# the whole image, weighs them.  The report is
+# build/NAME/peephole/peephole.txt.  Beside it, kinds.txt has every kind of
+# run that cross.fs makes shorter, and words.txt has the words.
+tool(weigh bench/weigh.c vm_opcodes.c vm_debug.c)
+machine_tool(desktop_test_counted test/desktop_test.c ${DESK_SOURCES} ${COUNTED_SOURCES})
+target_compile_definitions(desktop_test_counted PRIVATE COUNTING_A_TEST)
+function(weighed NAME)
+    set(AT ${BUILD}/${NAME})
+    set(PH ${AT}/peephole)
+    report(peephole-${NAME}
+            COMMAND           ${MKDIR} ${PH}/desktop
+            COMMAND           typed held ${AT}/untabled/boot/typed.txt ${AT}/nuc.hex
+                                > ${PH}/typed.txt 2> ${PH}/held.txt
+            COMMAND           ${COPY} ${AT}/disk.img ${PH}/disk.img
+            COMMAND           ${REMOVE} ${PH}/idle.counts ${PH}/draw.counts ${PH}/desktop.counts
+            COMMAND           ${WITH} RUN_COUNTS=${PH}/idle.counts
+                                $<TARGET_FILE:counting> ${AT}/nuc.hex ${PH}/disk.img
+                                < bench/idle.fs > ${PH}/idle.log 2>&1
+            COMMAND           ${WITH} RUN_COUNTS=${PH}/draw.counts
+                                $<TARGET_FILE:counting> ${AT}/nuc.hex ${PH}/disk.img
+                                < bench/draw.fs > ${PH}/draw.log 2>&1
+            COMMAND           ${WITH} RUN_COUNTS=${PH}/desktop.counts
+                                $<TARGET_FILE:desktop_test_counted> ${AT}/nuc.hex ${PH}/disk.img ${PICTURES}
+                                ${PICTURE} forth ${PH}/desktop names > ${PH}/desktop.log 2>&1
+            COMMAND           weigh ${PH}/typed.txt ${AT}/nuc.sizes ${PH} desktop draw
+                                > ${PH}/peephole.txt 2> ${PH}/weigh.log
+            COMMAND           ${CAT} ${PH}/held.txt ${PH}/peephole.txt
+            COMMAND           ${KEEP} peephole-${NAME} ${AT}/nuc.hex ${PH}/peephole.txt ${PH}/kinds.txt ${PH}/words.txt
+                                ${PH}/typed.txt ${PH}/held.txt
+            COMMENT           "The nucleus's joins on cross.fs's instructions for the machine ${NAME}'s boot code, weighed (each step's log is in ${PH})")
+endfunction()
+
 # util/machines, a line a machine: the bits of a cell, the log2 of memory's
 # cells, and the display, across and down and the cell it starts at.  The
 # first of them is the default machine, the one the two builds are compared
@@ -627,6 +717,8 @@ foreach(LINE ${MACHINE_LINES})
         listed(${CELL})
         mapped(${CELL})
         compiled(${CELL})
+        weighed(${CELL})
+        worked(${CELL})
         if(ADDR EQUAL 16)                               # 64K cells
             picture_system(${CELL})
         endif()

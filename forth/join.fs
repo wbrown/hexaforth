@@ -29,10 +29,6 @@ include compose.fs
     false
 ;
 
-: join, ( insn -- ) \ compiled, unless it comes to 6400
-    jn !  begin join1 0= until
-    jn @ dup h# 6400 = if drop exit then  code, ;
-
 : lval ( insn -- n ) \ the number a literal has
     dup h# fff and swap d# 12 rshift d# 3 and d# 12 * lshift ;
 
@@ -70,17 +66,21 @@ create of-none 0 , 0 ,
 : of-none? ( w -- f )
     dup of-none @ =  swap of-none 1+ @ =  or ;
 
+\ folds.fs puts here the bits that r@ and r> both have, a mask
+\ and their value under it; and the same for dup, r@ and r>
+create of-r 0 , 0 , 0 , 0 ,
+
 : folds ( -- ia ) folds-at @ ;
 
 \ how many numbers w computes one from, 1 or 2, if it is one of
 \ those folds.fs lists, and 0 if it is not
 : makes ( w -- n )
-    folds d# 6 +  folds i@ folds 1+ i@ +  bounds    ( w end a )
+    folds d# 7 +  folds i@ folds 1+ i@ +  bounds    ( w end a )
     begin
         2dup xor
     while
         >r  over r@ i@ = if
-            2drop  r> folds d# 6 + -  folds i@ u<  d# 2 +  exit
+            2drop  r> folds d# 7 + -  folds i@ u<  d# 2 +  exit
         then
         r> 1+
     repeat
@@ -142,7 +142,7 @@ create of-none 0 , 0 ,
 \ push and another instruction.  folds.fs has a set of rules
 \ for each of the three, and says what a rule is.
 : set-of ( x -- set | 0 ) \ the set for dup, r@ or r>
-    folds dup i@ over 1+ i@ + + d# 6 +              ( x set )
+    folds dup i@ over 1+ i@ + + d# 7 +              ( x set )
     folds d# 2 + i@ negate                          ( x set -n )
     begin
         dup
@@ -170,7 +170,10 @@ create of-none 0 , 0 ,
 : pushed ( -- n ) \ how many instructions pushed what was pushed
     prev i@ dup h# c000 and h# 8000 = if drop d# 1 exit then
     dup of-none? if drop d# 1 exit then
-    h# c000 lit?  prev 1- i@ h# 8000 lit?  and  d# 2 and
+    h# c000 lit? if
+        prev 1- i@ h# c000 and h# 8000 =  d# 2 and  exit
+    then
+    d# 0
 ;
 
 \ the n instructions after the one at `at` go down over it
@@ -194,6 +197,10 @@ create of-none 0 , 0 ,
     then
     2drop
 ;
+
+: join, ( insn -- ) \ compiled, unless it comes to 6400
+    jn !  join1 if begin join1 0= until across then
+    jn @ dup h# 6400 = if drop exit then  code, ;
 
 \ ---- a 0 was compiled as false.  folds.fs has two lists of
 \ sets of rules for it, and says what a set is.
@@ -311,9 +318,40 @@ create of-none 0 , 0 ,
     jn @ dup h# c and d# 4 = if code, exit then  join,
 ;
 
+\ ---- after dup, r@ or r>, what r@ or r> pushes and jn are
+\ that push and another instruction.  folds.fs has a set of
+\ rules for each pair of the two that has any.  The push is
+\ compiled again, now that what was before it is gone.
+: r-set? ( set w -- f ) \ is the set for w, after what is here?
+    over 1+ i@ = if i@ prev 1- i@ = exit then  drop false ;
+
+: r-before? ( -- f ) \ could what is before the push have a set?
+    prev 1- i@ of-r d# 2 + @ and of-r d# 3 + @ <> if
+        false exit
+    then
+    prev 1- plain? ;
+
+: across-r ( w -- f ) \ w was pushed.  True if a rule took jn
+    dup of-r @ and of-r 1+ @ <> if drop false exit then
+    r-before? 0= if drop false exit then
+    >r  folds dup d# 6 + i@ +               ( set ) ( R: w )
+    begin
+        dup i@
+    while
+        dup r@ r-set? if
+            jn @ over 1+ crossed ?dup if    ( set y )
+                nip  d# -2 cp +!  r> join,  join,  true exit
+            then
+        then
+        set-past
+    repeat
+    drop rdrop false
+;
+
 : after-push ( -- f ) \ compiles jn if it follows a push
     prev i@ dup h# 8000 and if drop after-lit true exit then
-    of-none? dup if after-none then
+    dup of-none? if drop after-none true exit then
+    across-r
 ;
 
 : none, ( -- f )

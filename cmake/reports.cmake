@@ -8,12 +8,6 @@ set(NUC ${OF}/nuc.hex)
 set(TABLES ${OF}/nuc.tables)
 set(SIZES ${OF}/nuc.sizes)
 
-# The desktop's test on the VM that counts (COUNTED_SOURCES, with listed in
-# cmake/machines.cmake, where what works the desktop on it, profiler, is
-# too).
-machine_tool(desktop_test_counted test/desktop_test.c ${DESK_SOURCES} ${COUNTED_SOURCES})
-target_compile_definitions(desktop_test_counted PRIVATE COUNTING_A_TEST)
-
 # What a machine's display shows, from its memory as the reference VM
 # writes it when it has stopped (util/screen.c): `screen`, which the target
 # `seen` builds, with what makes a PNG of one (util/png.c).
@@ -115,17 +109,19 @@ report(subtracts
         COMMAND           ${KEEP} subtracts ${NUC} ${USES}/subtracts.txt ${USES}/desktop.counts
         DEPENDS           ${USES}/desktop.counts)
 
-# `peephole`: what the nucleus's compiler is worth (forth/join.fs).  The
-# nucleus compiles what is typed and what is read from blocks, and cross.fs
-# compiles the image; the system's own source is the code there is to try
-# the nucleus's compiler on.
+# `peephole`: what the nucleus's joins make of cross.fs's instructions
+# (forth/join.fs).  It measures the joins and nothing else.  The
+# instructions are cross.fs's, which has already decided which words are in
+# line and has written every number, so this is not what the nucleus
+# compiles from source.  `peephole-booted` says how far it is from that,
+# and `booted-64` and `booted-work-64` report what a machine compiled.
 #
 #   the image built with the peephole and the image built without are cut
-#     into the same straight-line runs (bench/runs.c): a run as it is
-#     typed, and what cross.fs made of it
-#   each run as typed is given to the nucleus's emit1 at the prompt of the
-#     reference VM, an instruction at a time, and the nucleus says what the
-#     run is after each, which says what it joined (bench/typed.c)
+#     into the same straight-line runs (bench/runs.c): a run as cross.fs
+#     compiles it with its peephole off, and what cross.fs made of it
+#   each instruction of a run is passed to the nucleus's emit1 at the
+#     prompt of the reference VM, and the nucleus says what the run is
+#     after each, which says what it joined (bench/typed.c)
 #   the work is done on the VM that counts: the machine coming up and
 #     being stopped (bench/idle.fs), which is taken from the rest; the
 #     desktop's test; and the drawing benchmark (bench/draw.fs)
@@ -136,7 +132,6 @@ report(subtracts
 #   and each instruction it made is looked for in the decompiler's table,
 #     which is made of what cross.fs put in the image (bench/typed.c, shown)
 set(PEEPHOLE ${BUILD}/peephole)
-tool(weigh bench/weigh.c vm_opcodes.c vm_debug.c)
 report(peephole
         COMMAND           ${MKDIR} ${PEEPHOLE}/desktop
         COMMAND           runs ${OF}/plain/nuc.hex ${OF}/plain/nuc.tables ${NUC} ${TABLES}
@@ -164,9 +159,27 @@ report(peephole
                             > ${PEEPHOLE}/shown.txt 2> ${PEEPHOLE}/shown.log
         COMMAND           ${CAT} ${PEEPHOLE}/peephole.txt ${PEEPHOLE}/seen.txt ${PEEPHOLE}/shown.txt
         COMMAND           ${KEEP} peephole ${NUC} ${PEEPHOLE}/peephole.txt ${PEEPHOLE}/seen.txt ${PEEPHOLE}/shown.txt
-                            ${PEEPHOLE}/words.txt ${PEEPHOLE}/typed.txt ${PEEPHOLE}/idle.counts ${PEEPHOLE}/draw.counts
+                            ${PEEPHOLE}/words.txt ${PEEPHOLE}/kinds.txt ${PEEPHOLE}/typed.txt ${PEEPHOLE}/idle.counts
+                            ${PEEPHOLE}/draw.counts
                             ${PEEPHOLE}/draw.work ${PEEPHOLE}/desktop.counts
-        COMMENT           "The nucleus's compiler, weighed (each step's log is in ${PEEPHOLE})")
+        COMMENT           "The nucleus's joins on cross.fs's instructions, weighed (each step's log is in ${PEEPHOLE})")
+# `peephole` makes typed.txt, the runs and what the joins made of each.  A
+# target that reads that file runs it first.
+owned(peephole ${PEEPHOLE}/typed.txt)
+
+# `peephole-booted`: how far `peephole` is from what a machine compiles.
+# The first machine boots from its disk and compiles the applications from
+# their source (booted-NAME).  For each word it compiled, booted_sizes
+# gives what the joins made of cross.fs's instructions for that word, and
+# what the machine made of the word's source, each as instructions more
+# than cross.fs's word (bench/booted.c, with TYPED).  The words for which
+# the two differ are the ones `peephole` is wrong about.  The report is
+# build/peephole/booted.txt.
+report(peephole-booted
+        COMMAND           booted_sizes ${OF}/boot/nuc.hex ${OF}/boot/nuc.tables ${OF}/booted/memory ${OF}/booted/disk.img
+                            ${NUC} ${TABLES} ${PEEPHOLE}/typed.txt > ${PEEPHOLE}/booted.txt
+        COMMAND           ${CAT} ${PEEPHOLE}/booted.txt
+        COMMAND           ${KEEP} peephole-booted ${NUC} ${PEEPHOLE}/booted.txt)
 
 # `pairs`: what the nucleus works out two instructions to be together
 # (forth/compose.fs), held to the machine's step for every pair it can

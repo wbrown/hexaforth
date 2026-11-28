@@ -40,6 +40,10 @@
 // Every character a name can have that is not a letter.
 #define EVERY "!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~"
 
+// A line of TYPED_MOST characters: a 1, blanks, and a 2 as its last.
+#define BLANKS "                "
+#define FULL_LINE "1" BLANKS BLANKS BLANKS BLANKS BLANKS BLANKS BLANKS "              " "2"
+
 typedef struct {
     const char* label;
     const char* typed;
@@ -238,6 +242,22 @@ static check CHECKS[] = {
     {"false and true after a drop are one instruction",
      ": a drop false ; long a  : b 2drop true ; long b  1 2 a  3 4 5 b", 6, {1, 1, 1, 0, 3, -1}},
     {"and so is -1 after a drop", ": c drop -1 ; long c  6 7 c", 3, {1, 6, -1}},
+    // A dup, a variable fetched with a number added to it, and a fetch
+    // that compares: the cell is compared with the top and the top stays.
+    // The dup is joined into the compare, which leaves three instructions.
+    // `gw` gives `gq` a table through blk, a variable one instruction
+    // fetches.
+    {"a dup before a variable's cell that is fetched and compared",
+     "create gt 10 , 20 , 30 ,  : gq dup blk @ 2 + @ u< ; long gq  : gw blk @ >r gt blk ! gq r> blk ! ;  25 gw  35 gw",
+     5, {3, 25, -1, 35, 0}},
+    // A dup, r@ or r>, and an instruction that uses the copy and what
+    // was pushed: a store, an add, an or.  The dup is joined into that
+    // instruction, the push then joins the >r before it, and each word
+    // comes to one instruction.
+    {"a dup before r@, and a store that uses both",
+     ": sq >r dup r@ ! r> drop ; long sq  variable sv  7 sv sq  sv @", 3, {1, 7, 7}},
+    {"a dup before r@ or r>, and an add or an or that uses both",
+     ": aq >r dup r@ + r> drop ; long aq  : oq >r dup r> or ; long oq  3 4 aq  5 2 oq", 6, {1, 1, 3, 7, 5, 7}},
     // `0=` after an instruction that leaves a flag is `invert`.  After
     // such an instruction, `dup 0=` is `dup invert`, which is one
     // instruction.
@@ -491,11 +511,23 @@ static check CHECKS[] = {
      ": t s\"   3    4 +   \" evaluate ; t  : u s\" 5\" evaluate ; u  : v s\"  \" evaluate ; v", 2, {7, 5}},
     {"a string keeps its blanks", ": t s\" a b  c \" nip ; t  : u s\" \" nip ; u", 2, {7, 0}},
     {"a character, by char and by [char]", "char a  char abc  : t [char] z ; t", 3, {97, 97, 122}},
+    // The longest line the tools type (TYPED_MOST, nucleus.h).  Its last
+    // character is a number, which is lost if the machine reads less.
+    {"a line as long as the machine reads is read whole", FULL_LINE, 2, {1, 2}},
     {""}};
+_Static_assert(sizeof(FULL_LINE) - 1 == TYPED_MOST, "FULL_LINE is to be a line of exactly TYPED_MOST characters");
 
 static int checks, compared, failed;
 
 static void run(const check* test) {
+    // A check with more cells than it has room for was cut short where it
+    // is written, with only a warning from the compiler.
+    const int room = (int)(sizeof(test->leaves) / sizeof(test->leaves[0]));
+    if (test->count > room) {
+        printf("FAIL %s: it leaves %d cells, and a check has room for %d\n", test->label, test->count, room);
+        checks++, failed++;
+        return;
+    }
     start();
     line("code-on");            // continue compiling after all the existing code (placement.fs)
     line("%d constant var-base", (int)VAR_BASE);

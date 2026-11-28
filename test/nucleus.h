@@ -36,6 +36,12 @@ extern void (*stopped_short)(void);
 void start(void);
 
 // Queues a line to type at the machine.  The arguments are as for printf.
+// The text may be several lines.  The nucleus reads TYPED_MOST characters
+// of a line and drops the rest (nuc.fs: tib, and the accept of its
+// prompt), so a longer line stops the program: what was typed would not be
+// what the machine read.  A check in test/prompt_test.c types a line of
+// exactly that length, and fails if the machine reads less of it.
+#define TYPED_MOST 128
 void line(const char* format, ...);
 
 // Types the queued lines at the machine's prompt, followed by a line that

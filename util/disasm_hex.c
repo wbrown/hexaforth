@@ -116,6 +116,7 @@ void nucleus_is(const char* path);
 void start(void);
 void line(const char* format, ...);
 void type(void);
+uint64_t left(int n);
 
 static int COLOR;
 static double* RAN;             // the number of times the instruction at each address ran, or NULL without --counts
@@ -990,7 +991,11 @@ static int numeric(const char* text, long* value) {
 // compiles what is typed, and the words it defines are then in the
 // dictionary.  The program stops if the nucleus reported an error.  `*had`
 // receives the addresses the image's words had before the file was typed,
-// so that the newly defined words can be told apart from them.
+// so that the newly defined words can be told apart from them.  TYPED_TO
+// receives the machine's code pointer when the file had been typed: the
+// compiler uses the code space past it while it works, and leaves there
+// what it tried.
+static long TYPED_TO;
 static void type_at_it(const char* image, const char* tables, const char* file, long** had, int* nhad) {
     word* before;
     *nhad = words_of(BYTES, LEN, tables, &before);
@@ -1010,11 +1015,13 @@ static void type_at_it(const char* image, const char* tables, const char* file, 
     }
     fclose(in);
     free(text);
+    line("cp @");
     type();
     if (strstr(said, "error")) {
         fprintf(stderr, "disasm_hex: the nucleus, typed %s, said:\n%s\n", file, said);
         exit(EXIT_FAILURE);
     }
+    TYPED_TO = (long)left(0);
     memcpy(BYTES, machine.memory, LEN);
 }
 
@@ -1081,6 +1088,9 @@ int main(int argc, char *argv[]) {
         free(its_own);
     }
     NWORDS = words_and(BYTES, LEN, tables, kept, nkept, &WORDS);
+    for(int w=0; typed && w < NWORDS; w++) {            // a typed word ends at the machine's code pointer
+        if (WORDS[w].at < TYPED_TO && WORDS[w].at + WORDS[w].size > TYPED_TO) WORDS[w].size = TYPED_TO - WORDS[w].at;
+    }
     INSN = (const uint16_t*)BYTES;
     long data_room;
     NDATA = data_of(tables, &DATA, &data_room);
