@@ -545,6 +545,7 @@ endfunction()
 # say how often each instruction of a word was run.  And the reference VM
 # that watches the dictionary searched (bench/finds.c), for finding-NAME.
 machine_tool(finds bench/finds.c)
+set(PEEPHOLE_FILES join.fs,compose.fs)                  # the source of the nucleus's peephole, as an image's .sizes names it
 function(compiled NAME)
     set(AT ${BUILD}/${NAME})
     set(CP ${AT}/compiling)
@@ -560,12 +561,29 @@ function(compiled NAME)
             COMMAND           ${KEEP} compiling ${AT}/boot/nuc.hex ${CP}/work ${CP}/boot.out ${CP}/costs.txt
                                 ${CP}/paths.txt ${CP}/loops.txt ${CP}/vars.txt
             VERBATIM)
+    # compiling-NAME makes the work by place.  A target that reads that
+    # file runs it first.
+    owned(compiling-${NAME} ${CP}/work)
+
+    # `shorter-peephole-64` and the like: what would make the nucleus's
+    # peephole (PEEPHOLE_FILES) cost that boot less.  Every run of its
+    # words and every loop there is searched for the fewest instructions
+    # that do it, and each is weighed by how often the boot ran it (shorter
+    # --files).  It takes as long as its searches do: what is found is in
+    # build/NAME/compiling/shorter-peephole.txt, and the run each search is
+    # of in shorter-peephole.log there.
+    report(shorter-peephole-${NAME}
+            COMMAND           shorter ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables
+                                --files ${AT}/boot/nuc.sizes ${PEEPHOLE_FILES} ${CP}/work ${CP}/shorter-peephole.txt
+                                2> ${CP}/shorter-peephole.log
+            COMMAND           ${KEEP} shorter-peephole ${AT}/boot/nuc.hex ${CP}/shorter-peephole.txt
+            VERBATIM)
 
     # `finding-64` and the like: what that boot asks the dictionary for.
     # The same machine is run on the reference VM that watches sfind
     # (bench/finds.c): how often it is asked, how many headers it looks at,
-    # what it would look at were the dictionary several chains, and each
-    # name by what was looked at for it.  It is in
+    # what each chain of the dictionary had of both, and each name by what
+    # was looked at for it.  It is in
     # build/NAME/compiling/finds.txt.
     report(finding-${NAME}
             COMMAND           ${MKDIR} ${CP}

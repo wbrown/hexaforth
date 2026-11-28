@@ -57,6 +57,20 @@
 // ROM's instructions the shorter forms would save; and then the loops.
 // ONLY works as above.  The program fails if no run was searched.
 //
+// shorter IMAGE.hex IMAGE.tables --files IMAGE.sizes FILE[,FILE...] COUNTS [REPORT]
+//
+// Does for the words of source files what --rom does for the ROM, to find
+// what would make work that runs them cost less.  IMAGE.sizes says which
+// file each word is from (files.h), and COUNTS is the work, as above.  It
+// searches every straight-line run of those files' words and every loop
+// there, whether or not it ran.  The report gives each run that has a
+// shorter form with the number of times it ran, the runs that save most of
+// the work first, and then the loops by the work done in them.  It ends
+// with the instructions the shorter forms would save: of the files' code,
+// and of the work.  The target shorter-peephole-16, and the same target
+// for each other machine, runs it on the nucleus's peephole with the work
+// of a boot from the disk.
+//
 
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -69,6 +83,7 @@
 #include "../util/fewer.h"
 #include "../util/turns.h"
 #include "work.h"
+#include "files.h"
 
 static cut_image IMAGE;
 static double* work;                    // the number of times each of the image's instructions ran
@@ -135,11 +150,27 @@ static void say_way(FILE* out, const a_turn* t, const way* w) {
     free(text);
 }
 
-// ---- a kernel's ROM, a run at a time
+// ---- a kernel's ROM, or the words of source files, a run at a time
 
 #define ROM_ENDS (KROM_BYTES / (long)sizeof(uint16_t))  // the address of the first instruction after the ROM
 #define PART 8                          // the longest part of a run that is searched by itself.  It is a choice and not
                                         // a property of the machine, like the longest run in survey.c
+
+// What is searched a run at a time: the ROM, or the words of the source
+// files OF_FILES names, which SPANS says the addresses of.
+static const char* OF_FILES;            // the files' names, separated by commas, or NULL for the ROM
+static span* SPANS;
+static int spans;
+
+// Returns 1 if the instruction at an address is part of what is searched.
+static int searched_at(long at) {
+    if (!OF_FILES) return(at < ROM_ENDS);
+    const char* file = file_at(SPANS, spans, at);
+    return(file && named_in(OF_FILES, file));
+}
+
+// Returns what is searched as text for the report.
+static const char* searched_said(void) { return(OF_FILES ? OF_FILES : "the ROM"); }
 
 // TAKES_RETURN[ins] is 1 for each instruction a return can be folded into
 // (cross.fs, fold-exit): the instruction with the return's fields set is
@@ -287,21 +318,36 @@ static int longest_first(const void* a, const void* b) {
 }
 
 static to_do* TO_DO;
+static done* RESULTS;                     // the result for each to_do, by its index in TO_DO
 
 static int by_item(const void* a, const void* b) {
     long x = TO_DO[*(const long*)a].item, y = TO_DO[*(const long*)b].item;
     return(x < y ? -1 : x > y);
 }
 
-// Searches every run of the ROM's words for a shorter equivalent, and
-// writes what it finds to the report.  Returns the number of runs
-// searched.  The searches for one run are independent of the searches for
-// another, so the work is shared among as many child processes as the
-// computer has processors.  The runs are taken longest first.  Each child
-// takes the next run that has not been taken, and writes its results to a
-// temporary file of its own.  The parent reads those files when every
-// child has finished.
-static long rom_runs(FILE* out, const char* only) {
+// Returns the number of instructions the work would run fewer if the nth
+// run were replaced with the shorter form found for it.  It is 0 for a run
+// with no shorter form.
+static double saving(long nth) {
+    const done* d = &RESULTS[nth];
+    return(d->fewest >= 0 && d->fewest < d->now ? (d->now - d->fewest) * work[TO_DO[nth].at] : 0);
+}
+
+static int by_saving(const void* a, const void* b) {
+    double x = saving(*(const long*)a), y = saving(*(const long*)b);
+    return(x < y ? 1 : x > y ? -1 : by_item(a, b));
+}
+
+// Searches every run of the searched words for a shorter equivalent, and
+// writes what it finds to the report: in the order of the image for the
+// ROM, and for source files with the runs that save most of the work
+// first.  Returns the number of runs searched.  The searches for one run
+// are independent of the searches for another, so the work is shared among
+// as many child processes as the computer has processors.  The runs are
+// taken longest first.  Each child takes the next run that has not been
+// taken, and writes its results to a temporary file of its own.  The
+// parent reads those files when every child has finished.
+static long every_run(FILE* out, const char* only) {
     uint16_t exits = ins_named("exit");
     long todos = 0, room = 0;
     list_returns();
@@ -310,7 +356,7 @@ static long rom_runs(FILE* out, const char* only) {
         const item* before = idx ? &IMAGE.items[idx - 1] : NULL;
         static a_run is;
         long at = it->at, len = it->len;
-        if (!it->run || at >= ROM_ENDS) continue;
+        if (!it->run || !searched_at(at)) continue;
         // the instruction after a call to a word that reads its return address belongs to that word, and is not part of the run
         if (before && !before->run && before->at + before->len == at && before->to >= 0 &&
             ins_of(IMAGE.code[at - 1]).jmp.op_type == OP_TYPE_CALL && reads_its_return(before->to)) at++, len--;
@@ -376,32 +422,35 @@ static long rom_runs(FILE* out, const char* only) {
         _exit(0);
     }
 
-    done* found = room_for(todos, sizeof(done));
+    RESULTS = room_for(todos, sizeof(done));
     long* order = room_for(todos, sizeof(long));
-    for(long nth=0; nth < todos; nth++) found[nth].nth = -1, order[nth] = nth;
+    for(long nth=0; nth < todos; nth++) RESULTS[nth].nth = -1, order[nth] = nth;
     for(long k=0; k < at_once; k++) {
         int how = 0;
         static done d;
         if (waitpid(by[k], &how, 0) < 0 || !WIFEXITED(how) || WEXITSTATUS(how)) {
-            fprintf(stderr, "shorter: a copy of it that was looking at the ROM's runs stopped\n");
+            fprintf(stderr, "shorter: a copy of it that was searching the runs stopped\n");
             exit(EXIT_FAILURE);
         }
         rewind(from[k]);
-        while (fread(&d, sizeof(d), 1, from[k]) == 1) found[d.nth] = d;
+        while (fread(&d, sizeof(d), 1, from[k]) == 1) RESULTS[d.nth] = d;
         fclose(from[k]);
     }
-    qsort(order, todos, sizeof(long), by_item);
+    for(long nth=0; nth < todos; nth++) {
+        if (RESULTS[nth].nth >= 0) continue;
+        fprintf(stderr, "shorter: the run at %04lx was not looked at\n", TO_DO[nth].at);
+        exit(EXIT_FAILURE);
+    }
+    qsort(order, todos, sizeof(long), OF_FILES ? by_saving : by_item);
 
     long looked = 0, shorter_runs = 0, saved = 0, searched = 0, given_up = 0, not_said = 0;
-    fprintf(out, "\nThe runs of the ROM's words, each with everything where it is: whole, and then in parts of at most "
-            "%d instructions.\n\n", PART);
+    double of_work = 0;
+    fprintf(out, "\nThe runs of the words of %s, each with everything where it is: whole, and then in parts of at most "
+            "%d instructions.\n\n", searched_said(), PART);
     for(long idx=0; idx < todos; idx++) {
         const to_do* t = &TO_DO[order[idx]];
-        const done* d = &found[order[idx]];
-        if (d->nth < 0) {
-            fprintf(stderr, "shorter: the run at %04lx was not looked at\n", t->at);
-            exit(EXIT_FAILURE);
-        }
+        const done* d = &RESULTS[order[idx]];
+        const char* word = IMAGE.words[t->in_word].name;
         searched += d->searched;
         given_up += d->given_up;
         if (d->fewest < 0) { not_said++; continue; }
@@ -409,20 +458,28 @@ static long rom_runs(FILE* out, const char* only) {
         if (d->fewest >= d->now) continue;
         char* was = a_run_said(&t->is);
         char* text = a_run_said(&d->found);
-        fprintf(out, "%s  %04lx-%04lx, %d instructions:  %s\n    %d:  %s\n", IMAGE.words[t->in_word].name, t->at,
-                t->at + t->len - 1, d->now, was, d->fewest, text);
-        printf("%s  %04lx: %d -> %d\n", IMAGE.words[t->in_word].name, t->at, d->now, d->fewest);
+        fprintf(out, "%s  %04lx-%04lx, %d instructions", word, t->at, t->at + t->len - 1, d->now);
+        if (OF_FILES) fprintf(out, ", run %.0f times", work[t->at]);
+        fprintf(out, ":  %s\n    %d:  %s\n", was, d->fewest, text);
+        printf("%s  %04lx: %d -> %d", word, t->at, d->now, d->fewest);
+        if (OF_FILES) printf(", run %.0f times", work[t->at]);
+        printf("\n");
         free(was);
         free(text);
         shorter_runs++;
         saved += d->now - d->fewest;
+        of_work += saving(order[idx]);
     }
     fprintf(out, "\nRuns looked at: %ld, in %ld searches, %ld of them given up; %ld more that the step does not say what "
-            "they leave.\nRuns that fewer do: %ld.  Instructions of the ROM that the fewest found would save: %ld.\n",
-            looked, searched, given_up, not_said, shorter_runs, saved);
-    printf("\n%ld runs of the ROM were looked at, and fewer do %ld of them: %ld instructions.\n", looked, shorter_runs, saved);
+            "they leave.\nRuns that fewer do: %ld.  Instructions of %s that the fewest found would save: %ld.\n",
+            looked, searched, given_up, not_said, shorter_runs, searched_said(), saved);
+    if (OF_FILES) fprintf(out, "Instructions of the work that they would save: %.0f.\n", of_work);
+    printf("\n%ld runs of %s were looked at, and fewer do %ld of them: %ld instructions", looked, searched_said(),
+           shorter_runs, saved);
+    if (OF_FILES) printf(", and %.0f of the work's", of_work);
+    printf(".\n");
     fflush(NULL);
-    free(found);
+    free(RESULTS);
     free(order);
     free(from);
     free(by);
@@ -430,26 +487,41 @@ static long rom_runs(FILE* out, const char* only) {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc < 4) {
+    int rom = argc > 3 && !strcmp(argv[3], "--rom"), of_files = argc > 3 && !strcmp(argv[3], "--files");
+    if (argc < (of_files ? 7 : 4)) {
         fprintf(stderr, "usage: shorter IMAGE.hex IMAGE.tables COUNTS [REPORT]\n"
-                        "       shorter IMAGE.hex IMAGE.tables --rom [REPORT]\n");
+                        "       shorter IMAGE.hex IMAGE.tables --rom [REPORT]\n"
+                        "       shorter IMAGE.hex IMAGE.tables --files IMAGE.sizes FILE[,FILE...] COUNTS [REPORT]\n");
         return(1);
     }
-    const char* report = argc > 4 ? argv[4] : "build/shorter.txt";
+    int reported = of_files ? 7 : 4;                    // where the report's name is, if it is given
+    const char* report = argc > reported ? argv[reported] : "build/shorter.txt";
+    const char* counted_in = of_files ? argv[6] : argv[3];
     const char* only = getenv("ONLY");
-    int rom = !strcmp(argv[3], "--rom");
+    int runs_too = rom || of_files;
     machine_from(argv[1]);              // take the cell size from the image before the step is used
     get_ready();
     list_kinds();
     fewer_ready();
     cut(&IMAGE, argv[1], argv[2]);
     long n = IMAGE.instructions;
+    if (of_files) {
+        OF_FILES = argv[5];
+        spans = files_of(argv[4], &SPANS);
+        for(const char* at = OF_FILES; *at; ) {         // each file named must have code in the image
+            size_t len = strcspn(at, ",");
+            int has = 0;
+            for(int idx=0; idx < spans; idx++) has |= strlen(SPANS[idx].file) == len && !strncmp(SPANS[idx].file, at, len);
+            if (!has) { fprintf(stderr, "shorter: %s has no code from %.*s\n", argv[4], (int)len, at); return(1); }
+            at += len + (at[len] == ',');
+        }
+    }
     work = room_for(n, sizeof(double));                 // 0 for an instruction the counts do not cover
     if (rom) {
         for(long at=0; at < n && at < ROM_ENDS; at++) work[at] = 1;     // search every loop of the ROM, as if each had run once
     } else {
         double* counts;
-        long counted = work_read(argv[3], &counts, NULL);
+        long counted = work_read(counted_in, &counts, NULL);
         if (!counted) return(1);
         for(long at=0; at < n && at < counted; at++) work[at] = counts[at];
         free(counts);
@@ -457,30 +529,44 @@ int main(int argc, char *argv[]) {
     FILE* out = fopen(report, "w");
     if (!out) { perror(report); return(1); }
     setvbuf(out, NULL, _IOLBF, 0);                      // write a line at a time, so the report can be read while the search goes on
-    a_search = rom ? NULL : a_search_said;
+    a_search = runs_too ? NULL : a_search_said;
 
+    // The loops to search: every loop of what is searched a run at a time,
+    // or else every loop that ran.
     int loops = loops_of(&IMAGE, &LOOPS), ran_loops = 0, looked = 0;
     int* order = room_for(loops, sizeof(int));
-    double all = 0, saved = 0;
-    for(long at=0; at < n; at++) all += IMAGE.code[at] ? work[at] : 0;
-    for(int idx=0; idx < loops; idx++) if (work[LOOPS[idx].tail] >= 1) order[ran_loops++] = idx;
+    double all = 0, within = 0, saved = 0;
+    for(long at=0; at < n; at++) {
+        if (!IMAGE.code[at]) continue;
+        all += work[at];
+        if (runs_too && searched_at(at)) within += work[at];
+    }
+    for(int idx=0; idx < loops; idx++) {
+        if (runs_too ? searched_at(LOOPS[idx].tail) : work[LOOPS[idx].tail] >= 1) order[ran_loops++] = idx;
+    }
     qsort(order, ran_loops, sizeof(int), by_work);
-    if (rom) {
+    if (runs_too) {
         // The parent searches the runs.  A child process searches the
         // loops and writes its part of the report to a temporary file,
         // which the parent appends after its own part.
-        fprintf(out, "%s: the kernel's ROM.  A search is given up after %ld states.\n", argv[1], (long)SEARCH_STATES);
+        if (rom) {
+            fprintf(out, "%s: the kernel's ROM.  A search is given up after %ld states.\n", argv[1], (long)SEARCH_STATES);
+        } else {
+            fprintf(out, "%s: the words of %s, with the work in %s.  The work is %.0f instructions, and %.0f of them are "
+                    "in those words.  A search is given up after %ld states.\n", argv[1], OF_FILES, counted_in, all, within,
+                    (long)SEARCH_STATES);
+        }
         FILE* of_loops = tmpfile();
         fflush(NULL);
         pid_t loops_by = of_loops ? fork() : -1;
         if (loops_by < 0) { perror("shorter"); return(1); }
         if (loops_by) {
-            long runs = rom_runs(out, only);
+            long runs = every_run(out, only);
             char some[4096];
             size_t had;
             int how = 0;
             if (waitpid(loops_by, &how, 0) < 0 || !WIFEXITED(how) || WEXITSTATUS(how)) {
-                fprintf(stderr, "shorter: the copy of it that was looking at the ROM's loops stopped\n");
+                fprintf(stderr, "shorter: the copy of it that was searching the loops stopped\n");
                 return(1);
             }
             rewind(of_loops);
@@ -490,7 +576,8 @@ int main(int argc, char *argv[]) {
             return(runs ? 0 : 1);
         }
         out = of_loops;
-        fprintf(out, "\nThe loops of the ROM, with the words they call put in place.\n\n");
+        fprintf(out, "\nThe loops of %s, with the words they call put in place%s.\n\n", searched_said(),
+                rom ? "" : ", by the work done in them");
     } else {
         fprintf(out, "%s: the loops that ran, with the words they call put in place, by how often they ran.  A search is "
                 "given up after %ld states.\n\n", argv[1], (long)SEARCH_STATES);
@@ -562,10 +649,17 @@ int main(int argc, char *argv[]) {
         printf("%s: %d -> %d\n", title, s.turn.now, s.fewest);
         fflush(stdout);
     }
-    if (rom) {
-        fprintf(out, "\nInstructions a turn that the fewest found would save, of the ROM's loops: %.0f.\n", saved);
-        printf("\n%d loops of the ROM, and %d were looked at; the fewest found would save %.0f instructions a turn.\n",
-               ran_loops, looked, saved);
+    if (runs_too) {
+        if (rom) {
+            fprintf(out, "\nInstructions a turn that the fewest found would save, of the ROM's loops: %.0f.\n", saved);
+            printf("\n%d loops of the ROM, and %d were looked at; the fewest found would save %.0f instructions a turn.\n",
+                   ran_loops, looked, saved);
+        } else {
+            fprintf(out, "\nInstructions of the work that the fewest found would save, of the loops of %s: %.0f.\n",
+                    OF_FILES, saved);
+            printf("\n%d loops of %s, and %d were looked at; the fewest found would save %.0f of the work's "
+                   "instructions.\n", ran_loops, OF_FILES, looked, saved);
+        }
         fflush(NULL);
         _exit(0);                       // this is the child that searched the loops; the parent writes the rest
     }

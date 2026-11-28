@@ -1044,6 +1044,24 @@ static int of_variable(uint16_t x) {
     return(what);
 }
 
+// Returns 1 if an instruction is a literal that is added to the top of the
+// stack.  The step decides, as it does for a variable instruction: such an
+// instruction is one that vm.c's loop decodes as a literal, that is not a
+// variable instruction, and that, stepped alone, leaves the data stack as
+// deep as it was.  The term table is left as it was.
+static int adds_to_top(uint16_t x) {
+    instruction ins = *(instruction*)&x;
+    if (!ins.lit.lit_f || of_variable(x) != NO_VARIABLE) return(0);
+    int had = known, was_lost = lost;
+    named m;
+    start(&m);
+    step_named(&m, x);
+    int is = !m.unsaid && !lost && m.SP == DEEP;
+    known = had;
+    lost = was_lost;
+    return(is);
+}
+
 // Gives the machine an extra cell at an address, if the address is a known
 // number and the machine has no cell there.
 static void give_cell(int address) {
@@ -1586,11 +1604,21 @@ long fuse_same(const uint16_t* a, long alen, const uint16_t* b, long blen) {
 //   one ALU instruction, or two
 //   either of those with one number pushed or added before, between or
 //     after the instructions
-//   any of those with the run's variable instructions, each used once
+//   any of those with the run's variable instructions, each used once,
+//     and with the run's literal adds, each used once
+//   one number pushed first, the run's variable instructions and adds, and
+//     two ALU instructions
+//   one number pushed first, and then any two instructions
+//   the run with two of its ALU instructions made one, where either was,
+//     or with three of them that are next to each other made one
+//   the run's first instructions as they are, and its last instructions
+//     made one ALU instruction or one number
 //
 // The number is one that appears in the run's final terms.  When a
 // candidate has two ALU instructions, both are basewords: trying every
-// instruction with every other would take too long.
+// instruction with every other would take too long.  The last kind is the
+// exception, because its two instructions are looked up in the table of
+// pairs (offer_pairs_after()).
 //
 // A candidate is only a guess until its terms are compared with the
 // run's.  So the search may miss answers, but it cannot return a wrong
@@ -1658,16 +1686,14 @@ static uint16_t worth(const literal* of, int64_t times) {
     return(*(uint16_t*)&ins);
 }
 
-// Writes a number as literal instructions into `out`: pushed, or added to
-// the top if `add` is set.  A push is the largest literal that fits the
-// number, followed by adds for the remainder.  A negative number is pushed
-// as its complement followed by `invert`.  Returns the number of
-// instructions, or -1 if the number cannot be written this way.
+// Writes a number that is zero or more as literal instructions into `out`:
+// pushed, or added to the top if `add` is set.  A push is the largest
+// literal that fits the number, followed by adds for the remainder.
+// Returns the number of instructions, or -1 if the number cannot be
+// written this way.
 #define NUMBER_ROOM 8
-static int write_number(int64_t v, int add, uint16_t* out) {
-    int n = 0, below = v < 0;
-    if (below && add) return(-1);
-    if (below) v = ~v;
+static int write_literals(int64_t v, int add, uint16_t* out) {
+    int n = 0;
     for(int idx=0; !add && idx < pushes && !n; idx++) {
         if (v < PUSHES[idx].worth && idx < pushes - 1) continue;
         int64_t times = v / PUSHES[idx].worth < most ? v / PUSHES[idx].worth : most;
@@ -1681,8 +1707,30 @@ static int write_number(int64_t v, int add, uint16_t* out) {
         out[n++] = worth(&ADDS[idx], times);
         v -= times * ADDS[idx].worth;
     }
-    if (v) return(-1);
-    if (below) out[n++] = INVERTS;
+    return(v ? -1 : n);
+}
+
+// Writes a number as literal instructions into `out`: pushed, or added to
+// the top if `add` is set.  A negative number can be written in two ways,
+// and the one with fewer instructions is used.  The first is its
+// complement pushed, followed by `invert`.  The second is the cell's value
+// read as unsigned, which the literals reach where a cell is narrower than
+// they are: with 16-bit cells, 0x8000 is one literal, and it is the cell
+// -32768.  An add of a negative number can only be written the second way.
+// Where the two take the same number of instructions the first is used,
+// because a later instruction can be joined with its `invert`.  Returns
+// the number of instructions, or -1 if the number cannot be written.
+static int write_number(int64_t v, int add, uint16_t* out) {
+    if (v >= 0) return(write_literals(v, add, out));
+    uint16_t unsigned_form[NUMBER_ROOM];
+    int64_t as_unsigned = (int64_t)ucell(v);            // still negative where a cell is 64 bits
+    int unsigned_len = as_unsigned >= 0 ? write_literals(as_unsigned, add, unsigned_form) : -1;
+    int n = add ? -1 : write_literals(~v, 0, out);
+    if (n >= 0) out[n++] = INVERTS;
+    if (unsigned_len >= 0 && (n < 0 || unsigned_len < n)) {
+        memcpy(out, unsigned_form, unsigned_len * sizeof(uint16_t));
+        n = unsigned_len;
+    }
     return(n);
 }
 
@@ -1838,11 +1886,12 @@ static void place(const uint16_t* pre, int plen, const uint16_t* mid, int mlen, 
     }
 }
 
-// Tries every order of the parts of a candidate: the variable
-// instructions, the number if there is one, and the one or two ALU
-// instructions, where x always comes before y.
+// Tries every order of the parts of a candidate: the instructions kept
+// from the run, the number if there is one, and the one or two ALU
+// instructions, where x always comes before y.  If `first` is not
+// negative, it is the part that every order tried must begin with.
 enum { AN_X = -1, A_Y = -2 };
-static void orders(const uint16_t* things[], const int* lens, int count, int alus_in) {
+static void orders(const uint16_t* things[], const int* lens, int count, int alus_in, int first) {
     int item[5], items = 0;
     for(int idx=0; idx < count; idx++) item[items++] = idx;
     if (alus_in >= 1) item[items++] = AN_X;
@@ -1861,6 +1910,7 @@ static void orders(const uint16_t* things[], const int* lens, int count, int alu
             memmove(left + take, left + take + 1, (n - take - 1) * sizeof(int));
             n--;
         }
+        if (first >= 0 && order[0] != first) continue;
         uint16_t part[3][RUN];
         int part_len[3] = { 0, 0, 0 }, stage = 0, y_first = 0;
         for(int idx=0; idx < items; idx++) {
@@ -1905,6 +1955,219 @@ static void offer_pairs(void) {
             start(&with);
             follow(&with, two, 2);
             offer(&with, two, 2);
+        }
+    }
+}
+
+// framed() returns a term as it is named from the state a pushed number
+// leaves.  There the number is the top cell, and every cell of the data
+// stack is one cell further down.  The term is rebuilt from the renamed
+// parts, as the step would have built it.  `unframed` is set if the term
+// is computed from the deepest cell, which has no cell under it.
+static int64_t framed_number;           // the number that was pushed
+static int unframed;
+
+static int framed(int t) {
+    const term is = KNOWN[t];
+    named at;
+    switch (is.kind) {
+        case A_NUMBER:
+            return(is.number == framed_number ? DATA_TERM(DEEP - 1) : t);
+        case IN_DATA:
+            if (is.number >= SLOTS) return(t);          // the cell that stands for any number (any_number)
+            if (!is.number) unframed = 1;
+            return(is.number ? DATA_TERM(is.number - 1) : t);
+        case BY_ALU: {
+            int made = framed(is.of[0]);
+            for(int idx=1; idx < is.n; idx++) made = t_made(is.op, made, framed(is.of[idx]));
+            return(made);
+        }
+        case FETCHED:
+            at.M = framed(is.of[0]);
+            at.fetches = 0;
+            return(t_fetch(&at, framed(is.of[1])));
+        case STORED:
+            at.M = framed(is.of[0]);
+            t_store(&at, framed(is.of[1]), framed(is.of[2]));
+            return(at.M);
+        default:
+            return(t);
+    }
+}
+
+// Offers every candidate that is a number pushed and then two
+// instructions.  The two need not be basewords: they are looked up in
+// PAIRS, which has every pair by what it leaves from the starting state.
+// A pair that follows the push starts from the state the push leaves, so
+// the run's final state is renamed to what it is called from there
+// (framed()), and the pairs that leave the renamed state are the
+// candidates.  In the renamed state the number is a cell like any other,
+// so the pairs found are those that do the run's work with the number
+// used from that cell: `N and N =` is N, then an `and` that keeps both its
+// operands, then an `=` that drops them.  Each candidate is then stepped
+// from the starting state and compared with the run, as every candidate
+// is.  Nothing is offered before a conditional branch, as in
+// offer_pairs().
+static void offer_pairs_after(int64_t number) {
+    uint16_t tried_run[RUN], plain[RUN];
+    int n = write_number(number, 0, tried_run);
+    if (looked.tail_len || !PAIRS || n < 1 || n + 2 >= looked.len || n + 2 > looked.best_len) return;
+    int ends = looked.want.next >= 0;
+    memcpy(plain, looked.run, looked.len * 2);
+    if (ends) plain[looked.len - 1] = returning(plain[looked.len - 1], 0);
+    named left, from;
+    known = looked.after_want;
+    lost = 0;
+    if (!names(plain, looked.len, &left) || left.SP < 3 || left.DS[0] != DATA_TERM(0)) return;
+    framed_number = number;
+    unframed = 0;
+    start(&from);
+    from.SP = left.SP - 1;
+    from.RSP = left.RSP;
+    for(int idx=1; idx < left.SP - 1; idx++) from.DS[idx - 1] = framed(left.DS[idx]);
+    for(int idx=0; idx < left.RSP - 1; idx++) from.RS[idx] = framed(left.RS[idx]);
+    from.T = framed(left.T);
+    from.R = framed(left.R);
+    from.M = framed(left.M);
+    for(int idx=0; idx < left.fetches; idx++) from.fetched[from.fetches++] = framed(left.fetched[idx]);
+    uint64_t is = left_named(&from);
+    if (unframed || !is) return;
+    long first = pairs_leaving(is);
+    for(int moved=0; moved <= MOST_MOVED; moved++) {
+        for(long at=first; at < pairs && PAIRS[at].names == is; at++) {
+            if (moved_by(&PAIRS[at]) != moved) continue;
+            tried_run[n] = PAIRS[at].seq[0];
+            tried_run[n + 1] = returning(PAIRS[at].seq[1], ends);
+            named with;
+            known = looked.after_want;
+            lost = 0;
+            start(&with);
+            follow(&with, tried_run, n + 2);
+            offer(&with, tried_run, n + 2);
+        }
+    }
+}
+
+// Offers the run with ALU instructions of its own made one, and the rest
+// of it as it is.
+//
+// Three instructions next to each other become the one instruction that
+// does the work of the three (find()).  cross.fs asks for that itself, but
+// only after it has asked about the run, so without this candidate a
+// longer answer for the run would be taken first: `over r@ +` is one
+// instruction, and a run that ends with those three is two shorter with
+// it.
+//
+// Two instructions become one where the first was or where the second
+// was, whether they are next to each other or not.  `dup @ >r` and a later
+// `dup` are one instruction where the first was, when what is between them
+// leaves the top of the data stack alone.
+//
+// Each candidate is compared with the run, as every candidate is.
+static void offer_moved(void) {
+    if (looked.len < 3) return;
+    int ends = looked.want.next >= 0;
+    uint16_t plain[RUN], tried_run[RUN];
+    memcpy(plain, looked.run, looked.len * 2);
+    if (ends) plain[looked.len - 1] = returning(plain[looked.len - 1], 0);
+    for(int i=0; i + 3 <= looked.len && looked.len - 2 <= looked.best_len; i++) {
+        if (alu_at[plain[i]] < 0 || alu_at[plain[i + 1]] < 0 || alu_at[plain[i + 2]] < 0) continue;
+        named of_three;
+        known = looked.after_want;
+        lost = 0;
+        int found = find(names(plain + i, 3, &of_three));
+        if (found < 0) continue;
+        int n = 0;
+        for(int idx=0; idx < looked.len; idx++) {
+            if (idx == i + 1 || idx == i + 2) continue;
+            tried_run[n++] = idx == i ? ALU[found].stands : plain[idx];
+        }
+        if (ends && alu_at[tried_run[n - 1]] < 0) continue;             // a return goes in an ALU instruction
+        if (ends) tried_run[n - 1] = returning(tried_run[n - 1], 1);
+        named with;
+        known = looked.after_want;
+        lost = 0;
+        start(&with);
+        follow(&with, tried_run, n);
+        offer(&with, tried_run, n);
+    }
+    if (looked.len - 1 > looked.best_len) return;
+    for(int i=0; i < looked.len; i++) {
+        for(int j=i + 1; j < looked.len; j++) {
+            if (alu_at[plain[i]] < 0 || alu_at[plain[j]] < 0) continue;
+            uint16_t two[2] = { plain[i], plain[j] };
+            named of_two;
+            known = looked.after_want;
+            lost = 0;
+            int found = find(names(two, 2, &of_two));
+            if (found < 0) continue;
+            for(int second=0; second < 2; second++) {   // the one instruction where the first was, then where the second was
+                int n = 0;
+                for(int idx=0; idx < looked.len; idx++) {
+                    if (idx == (second ? i : j)) continue;
+                    tried_run[n++] = idx == (second ? j : i) ? ALU[found].stands : plain[idx];
+                }
+                if (ends && alu_at[tried_run[n - 1]] < 0) continue;     // a return goes in an ALU instruction
+                if (ends) tried_run[n - 1] = returning(tried_run[n - 1], 1);
+                named with;
+                known = looked.after_want;
+                lost = 0;
+                start(&with);
+                follow(&with, tried_run, n);
+                offer(&with, tried_run, n);
+            }
+        }
+    }
+}
+
+// Offers the run with its first instructions as they are and its last
+// instructions made one: one ALU instruction, or one number pushed or
+// added.  `numbers` of `number` are the numbers to try.
+//
+// These are what cross.fs's own joins make of the end of a run: two or
+// three ALU instructions made one, a push and a `+` made an add, and
+// literals made one number.  cross.fs asks for those after it has asked
+// about the run.  Offered here, an answer for the run that is no shorter
+// is not taken ahead of them, because of two answers of one length the one
+// that keeps more of the run's first instructions is kept (offer()).  The
+// instructions that come after can then still be joined to what was
+// compiled, as they would have been.
+static void offer_tails(const int64_t* number, int numbers) {
+    int ends = looked.want.next >= 0;
+    uint16_t plain[RUN], tried_run[RUN];
+    memcpy(plain, looked.run, looked.len * 2);
+    if (ends) plain[looked.len - 1] = returning(plain[looked.len - 1], 0);
+    for(int kept=looked.len - 2; kept >= 0; kept--) {
+        named at;
+        known = looked.after_want;
+        lost = 0;
+        start(&at);
+        follow(&at, plain, kept);
+        if (at.unsaid || lost) continue;
+        int after_kept = known;
+        memcpy(tried_run, plain, kept * 2);
+        for(int idx=0; idx < reps && kept + 1 <= looked.best_len; idx++) {
+            int x = REPS[idx];
+            if (looked.want.SP - at.SP != ALU[x].d || looked.want.RSP - at.RSP != ALU[x].r) continue;
+            named with = at;
+            known = after_kept;
+            lost = 0;
+            tried_run[kept] = returning(ALU[x].ins, ends);
+            step_named(&with, tried_run[kept]);
+            offer(&with, tried_run, kept + 1);
+        }
+        for(int add=0; add < 2 && !ends; add++) {       // a return goes in an ALU instruction
+            for(int idx=0; idx < numbers; idx++) {
+                uint16_t written[NUMBER_ROOM];
+                int n = write_number(number[idx], add, written);
+                if (n < 1 || kept + n >= looked.len || kept + n > looked.best_len) continue;
+                memcpy(tried_run + kept, written, n * 2);
+                named with = at;
+                known = after_kept;
+                lost = 0;
+                follow(&with, written, n);
+                offer(&with, tried_run, kept + n);
+            }
         }
     }
 }
@@ -1982,13 +2245,19 @@ long fuse_lit(const uint16_t* run, long len, long branch, uint16_t* out) {
 // caller has computed.  The result is in looked.best and looked.best_len.
 // best_len equals `len` if nothing was found.
 static void look_for_run(const uint16_t* run, int len) {
-    // the run's variable instructions, fetches and stores
+    // The instructions kept from the run: its variable instructions,
+    // fetches and stores, and then its literal adds while there is room
+    // for them.  A run with more variable instructions than there is room
+    // for is not searched.
     const uint16_t* variable[2];
     int variables = 0;
     for(int idx=0; idx < len; idx++) {
         if (of_variable(run[idx]) == NO_VARIABLE) continue;
         if (variables == 2) { variables = -1; break; }
         variable[variables++] = &run[idx];
+    }
+    for(int idx=0; variables >= 0 && variables < 2 && idx < len; idx++) {
+        if (adds_to_top(run[idx])) variable[variables++] = &run[idx];
     }
     // The numbers to try: those in the run's final state; those that were
     // on top of the stack along the way, since the final state may use one
@@ -2017,11 +2286,15 @@ static void look_for_run(const uint16_t* run, int len) {
     looked.best_len = len;
     looked.as_it_stood = -1;
     // Candidates are tried by the number of parts in them, fewest first.
-    // The parts are: any of the run's variable instructions, each
-    // unchanged and used once (one that is left out may be replaced by a
-    // number pushed and an instruction that fetches from it or stores to
-    // it); one number, or none; and the ALU instructions.
-    for(int count=0; variables >= 0 && count <= 3 && looked.best_len == len; count++) {
+    // The parts are: any of the instructions kept from the run, each
+    // unchanged and used once (a variable instruction that is left out may
+    // be replaced by a number pushed and an instruction that fetches from
+    // it or stores to it); one number, or none; and the ALU instructions.
+    // A candidate of four parts has a number, and the number is pushed
+    // first: `dup 1+ @ 3 *` is 3, `over`, the add and `@ *`.  Every other
+    // order of four parts would take too long to try.
+    for(int count=0; variables >= 0 && count <= 4 && looked.best_len == len; count++) {
+        int number_first = count == 4;
         for(int kept=0; kept < 1 << variables; kept++) {
             const uint16_t* things[4];
             int lens[4], had = 0;
@@ -2029,22 +2302,25 @@ static void look_for_run(const uint16_t* run, int len) {
                 if (kept >> idx & 1) { things[had] = variable[idx]; lens[had++] = 1; }
             }
             for(int alus_in=0; alus_in <= 2; alus_in++) {
-                if (had + alus_in == count) orders(things, lens, had, alus_in);
+                if (had + alus_in == count && !number_first) orders(things, lens, had, alus_in, -1);
                 if (had + alus_in + 1 != count) continue;
-                for(int add=0; add < 2; add++) {
+                for(int add=0; add < 2 - number_first; add++) {
                     for(int idx=0; idx < numbers; idx++) {
                         uint16_t written[NUMBER_ROOM];
                         int n = write_number(number[idx], add, written);
                         if (n < 1) continue;
                         things[had] = written;
                         lens[had] = n;
-                        orders(things, lens, had + 1, alus_in);
+                        orders(things, lens, had + 1, alus_in, number_first ? had : -1);
                     }
                 }
             }
         }
         if (count == 2 && looked.best_len == len) offer_pairs();
+        for(int idx=0; count == 3 && looked.best_len == len && idx < numbers; idx++) offer_pairs_after(number[idx]);
     }
+    offer_tails(number, numbers);
+    offer_moved();
 }
 
 // ---- The one instruction, or the two, equivalent to a run

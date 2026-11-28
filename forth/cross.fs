@@ -911,13 +911,19 @@ variable top-kept  0 top-kept !     \ the cells at the top of memory that the RO
 \ added.  A wider number is its high part shifted left 36 and the
 \ rest added; a negative one is its complement and an invert.
 
+\ A chunk that is added is part of a number that is still being
+\ compiled.  At such a chunk the machine is asked about the
+\ number alone, and about the run it ends when what follows the
+\ number is compiled (fuse-lit).
+variable mid-number  false mid-number !
+
 : chunks ( u36 push? -- ) \ the chunks that are not zero, highest first
     swap
     3 0 do
         dup 2 i - 12 * rshift $fff and ?dup if
             2 i - 12 lshift or  h# 8000 or
-            2 pick 0= if h# 4000 or then
-            tcode,
+            2 pick 0= if h# 4000 or  true mid-number ! then
+            tcode,  false mid-number !
             nip false swap
         then
     loop
@@ -945,8 +951,8 @@ variable top-kept  0 top-kept !     \ the cells at the top of memory that the RO
 \ A run with a number in it is given to the machine whole
 \ (machine-lit), as tokens: an ALU instruction, a push of a
 \ number, an add of one, or a variable's instruction.  A run is
-\ up to four tokens and the one being compiled, which may be a
-\ conditional branch: that stays.
+\ up to tk-most tokens and the one being compiled, which may be
+\ a conditional branch: that stays.
 
 : lval ( insn -- n ) dup h# fff and swap 12 rshift 3 and 12 * lshift ;
 : alu-tok? ( insn -- f ) dup h# e000 and h# 6000 =  swap h# 1000 and 0=  and ;
@@ -995,14 +1001,15 @@ variable top-kept  0 top-kept !     \ the cells at the top of memory that the RO
     0 0
 ;
 
-create tk-at   4 cells allot    \ of each token found: where it starts,
-create tk-kind 4 cells allot    \ its kind,
-create tk-val  4 cells allot    \ and what it is
+5 constant tk-most              \ the most tokens of a run before the one being compiled
+create tk-at   tk-most cells allot  \ of each token found: where it starts,
+create tk-kind tk-most cells allot  \ its kind,
+create tk-val  tk-most cells allot  \ and what it is
 variable tk-n                   \ how many were found
-: toks ( -- ) \ the tokens before tcp, nearest first, up to four
+: toks ( -- ) \ the tokens before tcp, nearest first, up to tk-most
     0 tk-n !  tcp @
     begin
-        tk-n @ 4 <
+        tk-n @ tk-most <
     while
         tok  over 0= if 2drop drop exit then
         tk-n @ cells >r
@@ -1069,6 +1076,7 @@ variable fl-run#
     dup h# e000 and h# 2000 = if 2 fl-trig ! else
     false exit then then then then
     toks
+    mid-number @ if tk-n @ 1 min tk-n ! then        \ the number alone
     tk-n @ 0= if false exit then
     tk-kind @ 2 = if                                \ a push that has a shorter form
         tcp @ tk-at @ - 2/  dup tk-val @ litcost >  over fusable? and if

@@ -90,6 +90,7 @@ Answer a question about an image, a profile or a program's output with a tool of
 | How many times did each instruction of a word run? | `disasm_hex IMAGE.hex NAME --counts WORK` reads the work a counting VM wrote (`RUN_WORK`). The target `peephole` writes the drawing benchmark's work (`build/peephole/draw.work`). Check there that the work runs a word at all before using `bench-draw` to measure a change to that word |
 | How does the nucleus compile a word of the system, compared with `cross.fs`? | The target `peephole` writes every word the two compile to different lengths to `build/peephole/words.txt`, and `typed word build/peephole/typed.txt NAME...` then shows those words one run at a time |
 | What does it cost a machine to boot and compile from its disk, and which words is the cost in? | The targets `compiling-64`, `compiling-32` and `compiling-16` |
+| Which code of the nucleus's peephole would a shorter sequence replace, and what would that save of a boot's work? | The target `shorter-peephole-16`, and the same target for each other machine. It runs `compiling-16` first, and writes `build/16/compiling/shorter-peephole.txt` |
 | What does that boot look up in the dictionary? | The target `finding-64`, and the same target for each other machine (`bench/finds.c`). It reports how often a name is looked up, how many headers are examined, what each chain of the dictionary had of both, and the headers examined for each name |
 | What did a boot compile, compared with what `cross.fs` compiles for the same words, and which of the boot's instructions are missing from the decompiler's table? | The target `booted-64`, and the same target for each other machine (`bench/booted.c`) |
 | How many words, headers and bytes does an image have? | `examine` |
@@ -98,6 +99,7 @@ Answer a question about an image, a profile or a program's output with a tool of
 | How is an image laid out, as a basis for improving the layout? | The targets `listing-64`, `listing-32` and `listing-16` write `build/64/listing.txt`, `build/32/listing.txt` and `build/16/listing.txt` (`disasm_hex --layout`). A listing has what each page holds and has free, the calls that go to a word on another page with how often the desktop's work runs each and what they cost, the data by cell, and then every word in order of address |
 | What would the calls between pages be if some words were in the kernel's page? | `disasm_hex build/16/nuc.hex --layout --counts build/16/listing/desktop.counts --near NAME`, with `--near` repeated for each word. For each word it lists the long calls to it that would become short, and the calls it would then make long, by the word called |
 | What was a measurement before a change? | `build/kept/log.txt`, and then `compared WAS WAS.work IS IS.work`, which compares the work of two images by word |
+| Which words did a change to a compiler make longer or shorter? | `compared WAS IS`, with the two images' directories and no work. It lists every word whose length differs, the ones that grew first |
 
 The reference VM can be stopped so that its memory can be given to those tools. `STOP_AFTER` is set in the environment of `hexaforth`, and `vm_stopped.h` has the other three variables:
 
@@ -504,10 +506,10 @@ The profile and the other reports:
 | `work.h` | the work by address, in the format of the file the profile writes |
 | `files.h` | the source files an image is made of, from its `.sizes` file. It is the only C that reads that file |
 | `costs.c` | what the work costs: each word with everything it calls, the loops, and the variables |
-| `compared.c` | lists two counts of work, from two images, side by side by word |
+| `compared.c` | lists two counts of work, from two images, side by side by word. Given only the two images, it lists the words whose length differs |
 | `booted.c` | what a machine compiled when it booted, beside the same words as `cross.fs` compiles them, and the boot's instructions that are missing from the decompiler's table |
 | `finds.c` | the reference VM, watching `sfind`: the names looked up in the dictionary, and the headers examined for each name |
-| `shorter.c` | the loops that ran, each with a shorter sequence that does one turn (the target `shorter-loops`). With `--rom` it searches every run and every loop of a kernel's ROM (the targets `shorter-16`, `shorter-32`, `shorter-64` and `shorter-virt`) |
+| `shorter.c` | the loops that ran, each with a shorter sequence that does one turn (the target `shorter-loops`). With `--rom` it searches every run and every loop of a kernel's ROM (the targets `shorter-16`, `shorter-32`, `shorter-64` and `shorter-virt`). With `--files` it searches every run and every loop of the words of the source files it is given, and weighs each shorter sequence by how often a count of work ran it (the target `shorter-peephole-16`, and the same target for each other machine) |
 | `uses.c` | where the work uses a small word, called or inlined, how often, and the value the word is passed. The target `subtracts` runs it for `-`, `1-` and `negate`, and its top explains how to run it for any other word |
 | `heap.c` | the reference VM, watching the heap. It runs by itself, or as the VM in a test. It reports what was allocated and to which word, how much of each piece was ever stored to, what was freed, and how far the heap reached. It also reports the highest cell of each stack that was used, what the return stack held then, word by word, and how many files were being read. The target `memory-map-64`, and the same target for each other machine, prints its report after each map |
 | `cycles.h` | the cycles the Verilog takes for each instruction |

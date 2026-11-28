@@ -9,7 +9,7 @@ The last five sections record what the tools, and a reading of the ROM, found:
 - a cell with itself: what the ALU computes when the cell under the top is both of its inputs, why the compilers and the search missed it, and what the search found once the step knew it
 - what the profile's survey of an image found: runs that `cross.fs` left long, and how it now compiles them short
 
-The search is `bench/shorter.c` (the program `shorter`, which runs as the machine its image is for; the target `shorter-loops` runs it on the work the target `profile` writes). It takes one turn of a loop, inlines the words the loop calls, and searches for the shortest sequence that leaves the same result, wherever the values are kept (`util/loops.h`, `util/turns.h`, `util/fewer.h`). Run on a kernel's ROM (`--rom`; the targets `shorter-16`, `shorter-32`, `shorter-64` and `shorter-virt`), it also takes every run of the ROM's words, with everything else left where it is. Every answer is run on `vm.c` before it is reported.
+The search is `bench/shorter.c` (the program `shorter`, which runs as the machine its image is for; the target `shorter-loops` runs it on the work the target `profile` writes). It takes one turn of a loop, inlines the words the loop calls, and searches for the shortest sequence that leaves the same result, wherever the values are kept (`util/loops.h`, `util/turns.h`, `util/fewer.h`). Run on a kernel's ROM (`--rom`; the targets `shorter-16`, `shorter-32`, `shorter-64` and `shorter-virt`), it also takes every run of the ROM's words, with everything else left where it is. Run on the words of source files (`--files`), it takes their runs and loops the same way and weighs each shorter sequence by how often a count of work ran it; the target `shorter-peephole-16`, and the same target for each other machine, runs it on the nucleus's peephole with the work of a boot from the disk. Every answer is run on `vm.c` before it is reported.
 
 Changes to the Verilog that made the CPU itself faster are left out, because this document is about ways of writing code for the machine.
 
@@ -45,7 +45,7 @@ Setting pixels in a display cell is `or!`; clearing them is `and!`; ORing a glyp
 
 ### Literals that add
 
-A literal is twelve bits with a shift of 0, 12 or 24, and a flag that adds it to T instead of pushing it (c56f4e4). So `1+`, `d# 8 +` and any add of up to 4095 is one instruction, and a larger number is built from pieces, each after the first added on (9b93b30). A negative number is the push of its complement followed by an `invert` (2b62346). Subtracting one takes three instructions: a push, an invert and an add. Adding one takes one. A lot of what follows is arranged so that loops add.
+A literal is twelve bits with a shift of 0, 12 or 24, and a flag that adds it to T instead of pushing it (c56f4e4). So `1+`, `d# 8 +` and any add of up to 4095 is one instruction, and a larger number is built from pieces, each after the first added on (9b93b30). A negative number is the push of its complement followed by an `invert` (2b62346), or the cell's value read as unsigned where that is fewer instructions (A number the shortest way a cell allows, below). Subtracting one takes two instructions: a -1 pushed, which is the one instruction `true`, and an add. Adding one takes one. A lot of what follows is arranged so that loops add.
 
 ### A variable in one instruction
 
@@ -289,6 +289,49 @@ A name is packed into cells at five bits per character, and the first cell holds
 A sequence containing numbers or variables is handled the same way: the machine supplies any shorter sequence with the same effect (`machine-lit`, 18fe8bb), which replaced a table of rules (2b62346, a34f3d1, 44a704d). `16 -` becomes a push of 15, an invert and an add; `var @ 0 >` becomes `0 var @ <`, which saves a call.
 
 A variable's fetch or store is folded in first, before anything else is combined with the address (`fold-var`, 29fe9e7, 18fe8bb).
+
+### A number the shortest way a cell allows
+
+When the machine supplies a shorter sequence, it writes each number in it as literals (`write_number`, `util/fuse.h`). A negative number can be written two ways, and it uses the one with fewer instructions:
+
+- the push of its complement, followed by an `invert`
+- the cell's value read as unsigned, where a cell is narrower than the literals reach. With 16-bit cells `h# 8000` is one literal, and it is the cell -32768
+
+An add of a negative number can only be written the second way. With 16-bit cells adding `$fffb` takes 5 away, so `d# 5 -` is two literal adds, inline, where it was a push and a call to `-`.
+
+`fuse.h` used to write every negative number the first way. On the 16-bit machine that cost an instruction at each of these, and the 64-bit image had none of them:
+
+- `dup h# 8000 and` stayed three instructions. Written as the one literal and `over and` it is two.
+- An address above `$8000` that the peephole computed, such as `jm d# 8 +`, was three instructions, two literals and an `invert`. It is two literals. On that machine the data between `high` and `unhigh` is above the display, at those addresses: the fonts, and the cells of the nucleus's peephole.
+
+The search for shorter runs found it. Run on the nucleus's peephole for the 16-bit machine (`shorter-peephole-16`), it reported runs that `cross.fs` had already compiled shorter for the 64-bit machine. `compiling-16` reports what a boot costs, and `bench-draw` what drawing costs.
+
+### More that the machine answers for a run
+
+The same search found other runs in the peephole that `cross.fs` had left. None was rewritten by hand. The machine offers more candidates for a run now (`fuse_lit`, `util/fuse.h`), and `cross.fs` makes each of these wherever it occurs.
+
+**A number pushed once, then any two instructions.** A pair of instructions after a number was tried only when both were basewords. `N and N =` needs an `and` that keeps both its operands and an `=` that drops them, and neither is a baseword:
+
+    h# 3000 and h# 3000 =       h# 3000                 the number, once
+                                T->IN IN&N ->T d+1      2dup and
+                                T->IN IN==N ->T d-2     = nip
+
+The table of pairs has every pair by what it leaves from the starting state (`list_pairs`). A pair that follows a push starts from another state: the number is on top, and every cell is one further down. So the run's final state is renamed to what it is called from there (`framed`), and the pairs that leave the renamed state are the candidates (`offer_pairs_after`). `field@`, which every `c@` goes through, is one instruction shorter on the 16-bit machine by this: its two 1s are one push.
+
+**The run's literal adds are kept as parts**, as its variable instructions are, and a candidate of four parts has a number that is pushed first. `dup 1+ @ 3 *` is `3 over 1+ @ *`. With the 3 under the address, the fetch and the multiply are the one instruction `@ *`.
+
+**Instructions of the run made one** (`offer_moved`):
+
+- Two of them, where the first was or where the second was, whether or not they are next to each other. `makes` adds a base to the sum of two fetches (`bounds`). Added to the first fetch it is `@ over +`, one instruction, and the second fetch is added as before.
+- Three that are next to each other. `cross.fs` asks for that itself, after it has asked about the run. Offered here as well, a longer answer for the run is never taken ahead of it: without it, `aclean @ and  over r@ +` became the variable's address, `@ and` and `over r@ +`, four instructions, where the variable's fetch, `and` and `over r@ +` are three.
+
+**The run's first instructions as they are, and its last ones made one** (`offer_tails`): one ALU instruction, or one number pushed or added. These are what `cross.fs`'s own joins make of the end of a run: instructions made one, a push and a `+` made an add, literals made one number. Of two answers of one length, the one that keeps more of the run's first instructions is taken, so an answer for the run that is no shorter no longer goes ahead of those joins. The instructions that come after can then still be joined to what was compiled. Without this, `true nm-blk !  dup d# 512 +` became `512 true nm-blk ! over +`, as long as the join's `true nm-blk ! dup 512 +`, and the fetch and `swap` that follow could no longer be joined to it.
+
+`cross.fs` gives the machine five tokens of a run where it gave four (`tk-most`), which `makes` needs. At a literal after the first of a number that takes several, it asks about the number alone (`mid-number`): the run that the number ends is asked about when what follows the number is compiled, which is when a variable's address can still become the variable's own instruction.
+
+`compared`, given two images and no work, lists every word whose length differs between them, which is how a rule that makes a word longer is found.
+
+The search's other finds keep a value on the return stack for part of a run. Those are still found only by the search.
 
 ### Inlining small words
 

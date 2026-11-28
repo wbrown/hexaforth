@@ -32,6 +32,14 @@
 // times in both images, because then there was nothing to compare: the
 // same image and the same work were given twice.
 //
+// compared WAS IS
+//
+// Compares the two images' words by length alone, whether or not any work
+// ran them.  It prints each word whose length differs, the ones that grew
+// most first, and then how many words grew and how many shrank, and by how
+// many instructions.  A word that only one image has is left out.  It
+// fails if no word's length differs.
+//
 
 #include <math.h>
 #include "../util/fuse.h"
@@ -61,7 +69,8 @@ static line* line_named(const char* name) {
     return(is);
 }
 
-// Totals one image's counts by word.  `which` is 0 for WAS and 1 for IS.
+// Totals one image's counts by word, and each word's length.  `which` is 0
+// for WAS and 1 for IS.  If `counts` is NULL, only the lengths are taken.
 static void weigh(int which, const char* dir, const char* counts) {
     cut_image m;
     char* hex = NULL;
@@ -70,15 +79,17 @@ static void weigh(int which, const char* dir, const char* counts) {
     text_more(&hex, "%s/nuc.hex", dir);
     text_more(&tables, "%s/nuc.tables", dir);
     cut(&m, hex, tables);
-    long counted = work_read(counts, &work, NULL);
-    if (!counted) exit(EXIT_FAILURE);
-    long places = m.instructions < counted ? m.instructions : counted;
-
+    free(hex);
+    free(tables);
     for(int w=0; w < m.n; w++) {
         line* l = line_named(m.words[w].name);
         l->in[which] = 1;
         l->size[which] += m.words[w].size;
     }
+    if (!counts) return;
+    long counted = work_read(counts, &work, NULL);
+    if (!counted) exit(EXIT_FAILURE);
+    long places = m.instructions < counted ? m.instructions : counted;
     int w = -1;
     for(long at=0; at < places; at++) {
         while (w + 1 < m.n && m.words[w + 1].at <= at) w++;
@@ -92,11 +103,37 @@ static void weigh(int which, const char* dir, const char* counts) {
         all_ran[which] += work[at];
         all_cycles[which] += cycles;
     }
-    free(hex);
-    free(tables);
 }
 
 static double change_of(const line* l) { return(l->cycles[1] - l->cycles[0]); }
+
+// Orders the words by how much longer each is in IS, the one that grew
+// most first.
+static int by_growth(const void* a, const void* b) {
+    const line* x = a;
+    const line* y = b;
+    long grew = x->size[1] - x->size[0], grew_too = y->size[1] - y->size[0];
+    if (grew != grew_too) return(grew < grew_too ? 1 : -1);
+    return(strcmp(x->name, y->name));
+}
+
+// Prints each word that both images have and whose length differs, and the
+// totals.  Returns the number of such words.
+static long lengths(void) {
+    long differ = 0, grew = 0, shrank = 0, more = 0, fewer = 0;
+    qsort(LINES, lines, sizeof(line), by_growth);
+    printf("%-24s %6s %6s\n", "word", "long:", "is");
+    for(long n=0; n < lines; n++) {
+        const line* l = &LINES[n];
+        if (!l->in[0] || !l->in[1] || l->size[0] == l->size[1]) continue;
+        printf("%-24s %6ld %6ld\n", l->name, l->size[0], l->size[1]);
+        differ++;
+        if (l->size[1] > l->size[0]) grew++, more += l->size[1] - l->size[0];
+        else shrank++, fewer += l->size[0] - l->size[1];
+    }
+    printf("\n%ld words are longer, by %ld instructions; %ld are shorter, by %ld\n", grew, more, shrank, fewer);
+    return(differ);
+}
 
 static int by_change(const void* a, const void* b) {
     double x = fabs(change_of(a)), y = fabs(change_of(b));
@@ -112,11 +149,14 @@ static void figure(int has, int width, double is) {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc != 5) {
+    if (argc != 5 && argc != 3) {
         fprintf(stderr, "usage: compared WAS WAS.work IS IS.work\n"
+                        "       compared WAS IS\n"
                         "  WAS and IS: each a directory with nuc.hex and nuc.tables in it\n");
         return(1);
     }
+    int by_length = argc == 3;
+    const char* is_in = by_length ? argv[2] : argv[3];
     // Both images must be for the same machine, which is recorded beside
     // each image.  Reading an image for a different machine stops the
     // program (util/image.h).  An image that was kept before images
@@ -124,12 +164,19 @@ int main(int argc, char *argv[]) {
     char* was = NULL;
     char* is = NULL;
     text_more(&was, "%s/nuc.hex", argv[1]);
-    text_more(&is, "%s/nuc.hex", argv[3]);
+    text_more(&is, "%s/nuc.hex", is_in);
     if (!machine_of(is)) machine_from(was);
     free(was);
     free(is);
     get_ready();
     list_kinds();
+    if (by_length) {
+        weigh(0, argv[1], NULL);
+        weigh(1, is_in, NULL);
+        if (lengths()) return(0);
+        fprintf(stderr, "compared: every word is as long in both: there is nothing to compare\n");
+        return(1);
+    }
     weigh(0, argv[1], argv[2]);
     weigh(1, argv[3], argv[4]);
 
