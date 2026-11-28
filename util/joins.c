@@ -910,9 +910,16 @@ int main(int argc, char *argv[]) {
                         "them (of-none, join.fs)\n", nones, KEPT_OF_NONE);
         return(1);
     }
+    // The nucleus searches the list of the instructions that compute a
+    // number only for an instruction that has the bits every one of them
+    // has (`of-number`, join.fs): a mask and the value under it.
+    uint16_t number_mask = 0xffff, number_is = of_one[0];
+    for(int at=0; at < ones; at++) number_mask &= ~(of_one[at] ^ number_is);
+    for(int at=0; at < twos; at++) number_mask &= ~(of_two[at] ^ number_is);
+    number_is &= number_mask;
     // The table's layout, which the generated file's first comment
     // describes.  All of these count the table's numbers.
-    const int zeros_at = 7 + ones + twos + 2 * sets + 3 * rules;         // from the table's start to the part for a 0
+    const int zeros_at = 5 + 2 * sets + 3 * rules;                       // from the table's start to the part for a 0
     const int befores_at = 2 + 3 * zero_sets + 3 * zero_rules + 1;       // from that part's start to its second list
     const int stores_at = zeros_at + befores_at + 3 * before_sets + 3 * before_rules + 1;   // to the list for a store
     const int back_at = stores_at + 4 * store_sets + 3 * store_rules + 1;                    // to the set for an add
@@ -928,18 +935,24 @@ int main(int argc, char *argv[]) {
                  "\\ (of-none).  The next four are for a push from the return\n"
                  "\\ stack (of-r): the bits every such push has, as a mask and\n"
                  "\\ their value, and the same for the instruction it moves\n"
-                 "\\ across.  The table is numbers of sixteen bits, which i@\n"
-                 "\\ reads, and folds-at holds where it starts.  Its first seven:\n"
-                 "\\   how many instructions compute a number from one number\n"
-                 "\\   how many compute a number from two\n"
+                 "\\ across.\n\n"
+                 "\\ The instructions that compute a number are a list of cells,\n"
+                 "\\ which join.fs searches for an instruction it compiles\n"
+                 "\\ (makes), and numbers-at holds where it is: how many compute\n"
+                 "\\ a number from one number, how many from two, and then those\n"
+                 "\\ instructions, a cell each.  Before the list is searched the\n"
+                 "\\ instruction is tested for the bits every one of them has\n"
+                 "\\ (of-number): a mask, and their value.\n\n"
+                 "\\ The table of rules is numbers of sixteen bits, which i@\n"
+                 "\\ reads, and folds-at holds where it starts.  Its first five:\n"
                  "\\   how many sets there are for a push\n"
                  "\\   the offset of the part for a 0\n"
                  "\\   the offset of the list for a store\n"
                  "\\   the offset of the set for an add\n"
                  "\\   the offset of the list for a push from the return stack\n"
-                 "\\ Then come those instructions, the sets for a push, and the\n"
-                 "\\ three parts.  A rule is a mask, the value an instruction has\n"
-                 "\\ under the mask, and the bits to invert in the instruction.\n\n"
+                 "\\ Then come the sets for a push, and the four parts.  A rule is\n"
+                 "\\ a mask, the value an instruction has under the mask, and the\n"
+                 "\\ bits to invert in the instruction.\n\n"
                  "\\ A set for a push: the instruction the push moves across, how\n"
                  "\\ many rules, the rules.\n"
                  "\\ The part for a 0: `=`, the offset of its second list, and two\n"
@@ -966,23 +979,32 @@ int main(int argc, char *argv[]) {
         table_line(out);
         fprintf(out, "meta $%04x t' of-r %d + tvar! target\n", of_r[at], at);
     }
+    const uint16_t of_number[] = { number_mask, number_is };
+    for(int at=0; at < COUNT(of_number); at++) {
+        table_line(out);
+        fprintf(out, "meta $%04x t' of-number %d + tvar! target\n", of_number[at], at);
+    }
     table_line(out);
     fprintf(out, "high\n");
     table_line(out);
-    fprintf(out, "create folds-table\n");
+    fprintf(out, "create numbers-table\n");
     table_line(out);
-    fprintf(out, "$%04x w, $%04x w, $%04x w,   \\ how many of each\n", ones, twos, sets);
-    table_line(out);
-    fprintf(out, "$%04x w, $%04x w, $%04x w, $%04x w,   \\ the offsets of the four parts\n", zeros_at, stores_at, back_at,
-            from_r_at);
+    fprintf(out, "$%04x , $%04x ,   \\ how many from one number, and from two\n", ones, twos);
     for(int at=0; at < ones; at++) {
         table_line(out);
-        fprintf(out, "$%04x w,   \\ %s\n", of_one[at], name_of(of_one[at]));
+        fprintf(out, "$%04x ,   \\ %s\n", of_one[at], name_of(of_one[at]));
     }
     for(int at=0; at < twos; at++) {
         table_line(out);
-        fprintf(out, "$%04x w,   \\ %s\n", of_two[at], name_of(of_two[at]));
+        fprintf(out, "$%04x ,   \\ %s\n", of_two[at], name_of(of_two[at]));
     }
+    table_line(out);
+    fprintf(out, "create folds-table\n");
+    table_line(out);
+    fprintf(out, "$%04x w,   \\ how many sets for a push\n", sets);
+    table_line(out);
+    fprintf(out, "$%04x w, $%04x w, $%04x w, $%04x w,   \\ the offsets of the four parts\n", zeros_at, stores_at, back_at,
+            from_r_at);
     for(int set=0; set < sets; set++) {
         const rule_set* s = &SET[set];
         table_line(out);
@@ -1037,6 +1059,8 @@ int main(int argc, char *argv[]) {
     fprintf(out, "unhigh\n");
     table_line(out);
     fprintf(out, "meta t' folds-table byte-shift lshift 2/  t' folds-at tvar! target\n");
+    table_line(out);
+    fprintf(out, "meta t' numbers-table  t' numbers-at tvar! target\n");
     fclose(out);
     if (!write_whole(argv[1], made, made_len)) { perror(argv[1]); return(1); }
     free(made);

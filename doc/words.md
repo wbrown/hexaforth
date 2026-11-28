@@ -66,7 +66,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `field@` | `( c-addr mask -- x )` |  |
 | `c!` | `( c c-addr -- )` |  |
 | `field!` | `( x c-addr mask -- )` |  |
-| `i@` | `( ia -- w )` |  |
+| `i@` | `( ia -- w )` | shifted to the top of its cell, and down |
 | `uw@` | `( c-addr -- w )` |  |
 | `i!` | `( w ia -- )` |  |
 | `w!` | `( w c-addr -- )` |  |

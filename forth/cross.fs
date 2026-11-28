@@ -1227,9 +1227,11 @@ variable nksh                               \ and the bit of the last cell the n
 
 : tname, ( c-addr u -- ) name-pack  nk# @ 0 ?do nk i cells + @ tcell, loop ;
 
-\ the same codes as two tables for the machine, a byte an entry:
-\ the code of each character, and the character of each code
-: codes-of-chars, ( -- ) 128 0 do i 33 < i 127 = or if 29 else i n-code then tc, loop ;
+\ the same codes as two tables for the machine: the code of each
+\ character, a cell an entry, which is read for every character of
+\ a name that is looked up; and the character of each code, a byte
+\ an entry
+: codes-of-chars, ( -- ) 128 0 do i 33 < i 127 = or if 29 else i n-code then tcell, loop ;
 : chars-of-codes, ( -- )
     0 tc,  [char] z 1+ [char] a do i tc, loop
     n-directs 0 do n-direct i + c@ tc, loop  0 tc, 0 tc,
@@ -2166,6 +2168,8 @@ both-flag:: BOOTING? booting ;
 
 both:: (>c)      byte-shift literal s" lshift" evaluate ;  \ a cell's byte address
 both:: (c>)       byte-shift literal s" rshift" evaluate ;  \ the cell a byte is in
+\ the cell an instruction is in
+:: (i>)  byte-shift 1 > if byte-shift 1- literal s" rshift" evaluate then ;
 both:: RAW>SRC    disp-ink-black 0= if s" invert" evaluate then ;   \ a set bit is black
 both:: PIXR   disp-left-low if s" lshift" else s" rshift" then evaluate ;  \ pixels to the right
 both:: PIXL   disp-left-low if s" rshift" else s" lshift" then evaluate ;

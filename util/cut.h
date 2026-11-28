@@ -56,6 +56,16 @@ static int ends_a_run(uint16_t w) {
 }
 static long goes_to(long at, uint16_t w) { return(branch(at + 1, ins_of(w).jmp.target)); }
 
+// Returns 1 if execution continues from an instruction to the one after
+// it.  It does not after a jump, or after an instruction with the return
+// in it.
+static int runs_on(uint16_t w) {
+    instruction ins = ins_of(w);
+    if (ins.lit.lit_f) return(1);
+    if (ins.jmp.op_type == OP_TYPE_JMP) return(0);
+    return(!(ins.alu.op_type == OP_TYPE_ALU && ins.alu.r_eip));
+}
+
 // A pushed number is a push literal followed by add literals.
 // pushes_number() tests for the push (`adds` 0) or for an add (`adds` 1),
 // and number_in() returns a literal's value.

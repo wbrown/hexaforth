@@ -193,7 +193,14 @@ header field! : field! ( x c-addr mask -- )
 \ more, the two bytes at twice the instruction's number.
 W32+? [if]
 header i@
-: i@ ( ia -- w ) 2* ;into uw@
+: i@ ( ia -- w ) \ shifted to the top of its cell, and down
+    dup >r (i>) @                           ( x ) ( R: ia )
+    r> invert
+W32? [if]
+    d# 1 and
+[then]
+    d# 4 lshift lshift                      \ a count's low six bits shift
+    TOP16 rshift ;
 [then]
 header uw@
 : uw@ ( c-addr -- w ) h# ffff field@ ;
@@ -525,9 +532,11 @@ create pfull 0 ,            \ and how many bits of a cell fields have
 ;
 
 create skey #96 allot       \ 63 characters of two codes each, and a cell
+high
 create kcode codes-of-chars,    \ a character's code, plus 32 or 64 if it is of one of the two further lots
+unhigh
 
-: kcode@ ( c -- what ) h# 7f and kcode >c + c@ ;
+: kcode@ ( c -- what ) h# 7f and kcode + @ ;
 
 header >key
 : >key ( c-addr u -- n ) \ pack a name into skey; n is its size in cells

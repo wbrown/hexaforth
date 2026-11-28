@@ -72,15 +72,32 @@ create of-r 0 , 0 , 0 , 0 ,
 
 : folds ( -- ia ) folds-at @ ;
 
+\ folds.fs puts here where its list of the instructions that
+\ compute a number is: how many from one number, how many from
+\ two, and then the instructions, a cell each
+create numbers-at 0 ,
+\ and here the bits every one of them has: a mask, and their
+\ value under it
+create of-number 0 , 0 ,
+
 \ how many numbers w computes one from, 1 or 2, if it is one of
-\ those folds.fs lists, and 0 if it is not
+\ those folds.fs lists, and 0 if it is not.  The list is
+\ searched for a w that has the bits every one of them has.
 : makes ( w -- n )
-    folds d# 7 +  folds i@ folds 1+ i@ +  bounds    ( w end a )
+    dup of-number @ and  of-number 1+ @ xor if
+        drop d# 0 exit
+    then
+;into listed
+
+: listed ( w -- n ) \ the same, for a w that has those bits
+    numbers-at @ dup d# 2 +                         ( w list a )
+    over @ rot 1+ @ +  bounds                       ( w end a )
     begin
         2dup xor
     while
-        >r  over r@ i@ = if
-            2drop  r> folds d# 7 + -  folds i@ u<  d# 2 +  exit
+        >r  over r@ @ = if
+            2drop  r> numbers-at @ d# 2 + -
+            numbers-at @ @ u<  d# 2 +  exit
         then
         r> 1+
     repeat
@@ -142,8 +159,8 @@ create of-r 0 , 0 , 0 , 0 ,
 \ push and another instruction.  folds.fs has a set of rules
 \ for each of the three, and says what a rule is.
 : set-of ( x -- set | 0 ) \ the set for dup, r@ or r>
-    folds dup i@ over 1+ i@ + + d# 7 +              ( x set )
-    folds d# 2 + i@ negate                          ( x set -n )
+    folds d# 5 +                                    ( x set )
+    folds i@ negate                                 ( x set -n )
     begin
         dup
     while
@@ -204,7 +221,7 @@ create of-r 0 , 0 , 0 , 0 ,
 
 \ ---- a 0 was compiled as false.  folds.fs has two lists of
 \ sets of rules for it, and says what a set is.
-: zero-part ( -- ia ) folds dup d# 3 + i@ + ;
+: zero-part ( -- ia ) folds dup 1+ i@ + ;
 : set-past ( set -- set' ) dup d# 2 + i@ d# 3 * + d# 3 + ;
 
 : zero-at ( set -- ia | 0 )
@@ -256,7 +273,7 @@ create of-r 0 , 0 , 0 , 0 ,
     jn @ h# 643c <> if false exit then
     prev i@ h# c000 lit? 0= if false exit then
     prev 1- plain? 0= if false exit then
-    prev 1- i@  folds dup d# 5 + i@ +  crossed 0= if
+    prev 1- i@  folds dup d# 3 + i@ +  crossed 0= if
         false exit
     then
     prev 1- i@  prev i@ prev 1- i!  prev i!  true
@@ -271,7 +288,7 @@ create of-r 0 , 0 , 0 , 0 ,
 : store-rule ( -- ) \ changes jn, a !, by a rule for A X B !
     jn @ h# 6308 <> if exit then
     prev 1- plain?  prev d# 2 - plain?  and 0= if exit then
-    folds dup d# 4 + i@ +                           ( set )
+    folds dup d# 2 + i@ +                           ( set )
     begin
         dup i@
     while
@@ -334,7 +351,7 @@ create of-r 0 , 0 , 0 , 0 ,
 : across-r ( w -- f ) \ w was pushed.  True if a rule took jn
     dup of-r @ and of-r 1+ @ <> if drop false exit then
     r-before? 0= if drop false exit then
-    >r  folds dup d# 6 + i@ +               ( set ) ( R: w )
+    >r  folds dup d# 4 + i@ +               ( set ) ( R: w )
     begin
         dup i@
     while
@@ -414,14 +431,18 @@ create of-r 0 , 0 , 0 , 0 ,
 ;
 
 \ A small word is tried inline, and called if that is longer.
-\ keep copies the eight instructions before it to 16 past cp
-\ and moves syncpt up to them; fits puts them back.
-: imove ( from to n -- ) \ instructions, lowest first
-    >r over - r> swap >r  ( from n ) ( R: far )
-    bounds begin 2dup xor while
-        dup i@ over r@ + i!  1+
-    repeat
-    2drop rdrop ;
+\ keep copies the cells that hold the eight instructions before
+\ cp to past the code, and moves syncpt up to those eight; fits
+\ puts the cells back.
+
+\ KEPT is how many cells eight instructions can be in, and
+\ KEPT-ON how many cells on they are kept, which is past the
+\ sixteen instructions after cp
+meta
+cell-bytes 2/ constant per-cell
+:: KEPT     8 per-cell 2* 2 - + per-cell / literal ;
+:: KEPT-ON  24 per-cell 2* 2 - + per-cell / literal ;
+target
 
 : roomy? ( -- f ) \ past the code, for what is kept
     cp @ h# fff and h# fe0 u< ;
@@ -429,13 +450,14 @@ create of-r 0 , 0 , 0 , 0 ,
 : keep ( -- syncpt cp ) \ before a word is tried
     syncpt @ cp @
     dup d# 8 -  dup syncpt @ max syncpt !
-    over d# 16 + d# 8 imove ;
+    (i>)  dup KEPT-ON +  KEPT cells-move ;
 
 \ true if no more than `more` instructions were added; if not,
 \ the code is as it was
 : fits ( syncpt cp more -- f )
     over + cp @ u< if
-        dup cp !  dup d# 16 + swap d# 8 - d# 8 imove
+        dup cp !  d# 8 - (i>)  dup KEPT-ON + swap
+        KEPT cells-move
         syncpt !  false exit
     then
     drop syncpt !  true ;

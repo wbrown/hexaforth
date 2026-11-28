@@ -511,6 +511,31 @@ static check CHECKS[] = {
      ": t s\"   3    4 +   \" evaluate ; t  : u s\" 5\" evaluate ; u  : v s\"  \" evaluate ; v", 2, {7, 5}},
     {"a string keeps its blanks", ": t s\" a b  c \" nip ; t  : u s\" \" nip ; u", 2, {7, 0}},
     {"a character, by char and by [char]", "char a  char abc  : t [char] z ; t", 3, {97, 97, 122}},
+    // An instruction is fetched from wherever it is in its cell (i@).
+    // Eight are stored past the code, each a different number, and each is
+    // fetched back.  Some have every bit set or the top bit set, so a
+    // fetch that took a bit of the instruction beside it, or lost one of
+    // its own, gives another number.
+    {"an instruction fetched from each place in a cell",
+     "cp @ 400 + -4 and constant z\n"
+     "65535 z i!  32769 z 1+ i!  4660 z 2 + i!  0 z 3 + i!\n"
+     "43981 z 4 + i!  1 z 5 + i!  65534 z 6 + i!  21845 z 7 + i!\n"
+     "z i@  z 1+ i@  z 2 + i@  z 3 + i@  z 4 + i@  z 5 + i@  z 6 + i@  z 7 + i@",
+     8, {65535, 32769, 4660, 0, 43981, 1, 65534, 21845}},
+    // Code is made zero between two instructions (uncoded, placement.fs),
+    // which on a machine of wider cells are anywhere in their cells.
+    // Thirty-two instructions are laid past the code, some of them are made
+    // zero, and every one of the thirty-two must then be as it should: zero
+    // from `f` up to `e`, and as it was laid before and after.  The ranges
+    // start and end at each place in a cell of four instructions, and are
+    // of no instruction, of one, of fewer than a cell and of several cells.
+    {"code made zero between two instructions, wherever in their cells",
+     "cp @ 400 + -4 and constant z  variable f  variable e\n"
+     ": lay ( -- ) z 32 bounds do 4660 i i! loop ;\n"
+     ": right? ( i -- flag ) dup z + i@ 0=  over f @ < 0=  rot e @ <  and = ;\n"
+     ": all? ( -- flag ) true 32 0 do i right? and loop ;\n"
+     ": un ( f e -- flag ) e ! f !  lay  z e @ +  z f @ +  uncoded  all? ;\n"
+     "7 23 un  5 26 un  6 13 un  4 28 un  9 10 un  6 25 un  5 13 un  9 9 un", 8, {-1, -1, -1, -1, -1, -1, -1, -1}},
     // The longest line the tools type (TYPED_MOST, nucleus.h).  Its last
     // character is a number, which is lost if the machine reads less.
     {"a line as long as the machine reads is read whole", FULL_LINE, 2, {1, 2}},

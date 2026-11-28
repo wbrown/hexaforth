@@ -233,6 +233,18 @@ begin dup r@ xor while  2dup @ = while  1+  repeat then
 
 The constant is under the cell's address, so `2dup @ =` is one instruction, and the last cell is on R. `-blanks` tries `spaced` wherever a cell starts, and steps a byte at a time before the first whole cell and after the last. The rest of the scan, to the end of a name or to a delimiter, walks an address up to an end address (`stepped`).
 
+### Instructions and codes, a cell at a time
+
+An instruction is sixteen bits, so a machine with wider cells has two or four in a cell. The kernel fetched or stored one by way of a byte's address and a mask (`i@`, `i!`, `field@`, `field!`), which is the least code. The compiler paid for that wherever it handled instructions one at a time (`doc/fields.md`).
+
+- `i@` has code of its own: the cell is fetched, and the instruction is shifted to the top of the cell and down again. The count of the shift up is the inverse of the instruction's number, times sixteen. A shift takes the low six bits of its count, so on the 64-bit machine no bit of the number has to be masked first.
+
+- A list the compiler searches for every instruction it compiles is a cell to an entry: the instructions that compute a number (`numbers-table` in `folds.fs`, which `makes` searches), and the code of each character (`kcode`, which `>key` reads once for every character of a name). The rules stay packed, because a set of rules is read only where the instruction before could have one. The list of instructions is searched only for an instruction that has the bits they all have, which `joins.c` works out and `makes` tests first (`of-number`).
+- The eight instructions before a word that is tried in line are set aside as the cells they are in, and put back the same way (`keep`, `fits`, `join.fs`). Those cells hold an instruction or more beyond the eight at each end. The ones before are unchanged while the word is tried, and the ones after are past the code.
+- Code is made zero by filling its cells (`uncoded`, `placement.fs`), and only the instructions before the first whole cell and after the last are stored one at a time.
+
+On the 16-bit machine an instruction is a cell, and these are the same work as before.
+
 ### When a cell is one lane
 
 At 16 bits a cell is a single lane, so the code that kept lanes apart is left out (35af94a):
