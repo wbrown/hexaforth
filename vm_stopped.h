@@ -84,6 +84,7 @@ typedef struct {
     int line_ended;             // set when the last key read was the end of that line
     int line_len;               // how many characters of that line were read
     char line_text[STOP_LINE];  // those characters
+    const char *line_after;     // a line to say after that line is named, with its newline, or NULL for none
     int mid_line;               // set while the last character the machine sent to the console did not end a line
     int trace;                  // set while the trace is on
     uint8_t *image;             // one bit per instruction: set if the image had an instruction there when it was loaded

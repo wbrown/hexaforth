@@ -842,3 +842,51 @@ set_tests_properties(evaluated-unfinished PROPERTIES PASS_REGULAR_EXPRESSION "--
 machine_test(evaluated-exit-ok ${FIRST} hexaforth --evaluate "3 4 + .")
 machine_test(evaluated-exit-error ${FIRST} hexaforth --evaluate "3 nosuchword")
 set_tests_properties(evaluated-exit-error PROPERTIES WILL_FAIL TRUE)
+
+# Tests of `hexaforth --trace`, which types its text with the trace on, on
+# the first machine:
+#
+#   traced-text             the text is typed between `trace-on` and
+#                           `trace-off`, after the file and the --evaluate
+#                           text.  The file's definition is reported an
+#                           instruction at a time where the --trace text
+#                           runs it, and is left unreported where the
+#                           --evaluate text runs it
+#   traced-text-unfinished  the text ends inside a definition
+#   traced-text-exit-error  the exit status is non-zero for text with an error
+machine_test(traced-text ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice ." --trace "7 twice .")
+set_tests_properties(traced-text PROPERTIES PASS_REGULAR_EXPRESSION
+        "\\+ twice \\. 14  ok\ntrace-on  ok\n7 twice \\. \ntwice +2 +2 +imm +data: \\$7 \\$2 .*twice\\+1 +\\* . +T->IN +IN\\*N +->T +d-1 +r-1 +RET +alu +data: \\$E .*\n14  ok\ntrace-off  ok")
+machine_test(traced-text-unfinished ${FIRST} hexaforth --trace ": half 2 /")
+set_tests_properties(traced-text-unfinished PROPERTIES PASS_REGULAR_EXPRESSION "--trace: end of the text inside")
+machine_test(traced-text-exit-error ${FIRST} hexaforth --trace "3 nosuchword")
+set_tests_properties(traced-text-exit-error PROPERTIES WILL_FAIL TRUE)
+
+# What a typed run says of the trace, and what the trace calls a word on
+# another page, on the first machine:
+#
+#   typed-says-trace        a run of a file without --trace ends with the
+#                           same run written with --trace
+#   traced-says-nothing     a run with --trace has no such line
+#   traced-far              a word of the system on another page, which is
+#                           called through `execute`, is reported by its
+#                           own name
+machine_test(typed-says-trace ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice .")
+set_tests_properties(typed-says-trace PROPERTIES PASS_REGULAR_EXPRESSION
+        "halted\nto see both stacks after each instruction of this: .*hexaforth --typed test/typed.fs --trace '\\+ twice \\.'")
+machine_test(traced-says-nothing ${FIRST} hexaforth --typed test/typed.fs --trace "7 twice .")
+set_tests_properties(traced-says-nothing PROPERTIES FAIL_REGULAR_EXPRESSION "to see both stacks")
+machine_test(traced-far ${FIRST} hexaforth --typed test/typed-far.fs --trace "17 rem5 .")
+set_tests_properties(traced-far PROPERTIES PASS_REGULAR_EXPRESSION "rem5\\+3 +mod +\\$[0-9A-F]+ +scall +data: \\$2 ")
+
+# The program at the top of the tree (CMakeLists.txt), which is a link to
+# the built hexaforth:
+#
+#   top-link                text typed at ./hexaforth, from the top of the
+#                           tree, is run and reported
+add_test(NAME top-link
+         COMMAND ./hexaforth --evaluate "3 4 + ."
+         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(top-link PROPERTIES PASS_REGULAR_EXPRESSION "3 4 \\+ \\. 7  ok.*data stack: empty\nhalted")
+needs(top-link hexaforth machine-${FIRST})
+on_the_vm(top-link)

@@ -38,6 +38,7 @@ static void stops_key(int key) {
 void stops_say_line(FILE *to) {
     if (!STOPS.line) return;
     fprintf(to, "while running line %ld: %.*s\n", STOPS.line, STOPS.line_len, STOPS.line_text);
+    if (STOPS.line_after) fputs(STOPS.line_after, to);
 }
 
 // ---- the trace (vm_stopped.h)

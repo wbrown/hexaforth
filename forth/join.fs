@@ -505,14 +505,20 @@ create waits 0 ,        \ its xt, or 0
     emit0 ;
 
 \ compiles the instruction after the call of it, and returns to
-\ its caller's caller: each word below compiles one instruction
+\ its caller's caller: each word below compiles one instruction.
+\ Where nothing is being compiled, as in a line typed at the
+\ prompt, it goes on past that instruction into the rest of the
+\ word, which takes its own return address off the return stack,
+\ does there what the instruction does, and puts the address
+\ back.  So a line may put a cell there and take it back.
 : offered ( -- )
-    r> i@ emit1 ;
+    r>  state @ if i@ emit1 exit then
+    1+ >r ;
 inline-operand
-header-imm >r      :noname  offered >r ;fallthru
-header-imm r>      :noname  offered r> ;fallthru
-header-imm r@      :noname  offered r@ ;fallthru
-header-imm rdrop   :noname  offered rdrop ;fallthru
+header-imm >r      :noname  offered >r      r> swap >r >r ;
+header-imm r>      :noname  offered r>      r> r> swap >r ;
+header-imm r@      :noname  offered r@      r> r@ swap >r ;
+header-imm rdrop   :noname  offered rdrop   r> rdrop >r ;
 
 \ an exit: texit makes a call before it a jump; an exit it
 \ compiles instead is taken back and given to join,

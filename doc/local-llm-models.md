@@ -1,6 +1,6 @@
 # Local models
 
-This document is for running a model served on the same machine as an agent in this tree: what to install, the settings each model ran best with, and what each model did. Every statement in it comes from a session or a fixed request run between 2026-11-24 and 2026-11-27 on an Apple M5 Max with 128 GB of memory.
+This document is for running a model served on the same machine as an agent in this tree: what to install, the settings each model ran best with, and what each model did. Every statement in it comes from a session or a fixed request run between 2026-11-24 and 2026-11-29 on an Apple M5 Max with 128 GB of memory.
 
 ## The parts
 
@@ -9,7 +9,8 @@ This document is for running a model served on the same machine as an agent in t
 | Inference server | oMLX 0.8.4 | serves MLX models over the OpenAI chat API at `http://127.0.0.1:8000/v1` |
 | Agent | `omp` 19.1.1 (oh-my-pi) | gives the model its tools, runs it in the tree, and loads `AGENTS.md` |
 | Instructions | `AGENTS.md` | the rules, the machine, and how to write, run and debug Forth here |
-| The tree's tool | `build/cmake/hexaforth --typed FILE.fs` and `--evaluate 'TEXT'` | types Forth at the built system, and prints what it printed, the stack and why the machine stopped |
+| The tree's tool | `./hexaforth --typed FILE.fs`, `--evaluate 'TEXT'` and `--trace 'TEXT'` | types Forth at the built system, and prints what it printed, the stack and why the machine stopped. `--trace` also prints each instruction of the typed definitions as it runs, with both stacks |
+| The tree's `omp` settings | `.omp/config.yml` | gives `omp`'s `edit` tool the form that the models here edit with (What omp does, below) |
 
 LM Studio (Bionic 1.2.2) served the first sessions. oMLX replaced it because LM Studio ignores or overrides request fields that these models depend on (What each server does with a request, below).
 
@@ -21,14 +22,16 @@ LM Studio (Bionic 1.2.2) served the first sessions. oMLX replaced it because LM 
 | Qwen 3.8 27B, 6-bit | 1.0 | 0.95 | 20 | off | effort medium | 8,192 tokens |
 | Qwen 3.5 35B-A3B, 4-bit | 0.6 | 0.95 | 20 | 1.1 | on | none |
 | Gemma 4 26B-A4B, 8-bit | 1.0 | 0.95 | 64 | 1.25 | on | 8,192 tokens |
+| Nemotron 3.5 Super VL 120B-A12B, NVFP4 | 1.0 | 0.95 | off | off | on | 12,288 tokens |
 
-The sampling in each row is the publisher's for that model. The reasoning, the budget and the penalty are those of the model's best session here, and for Gemma, whose sessions each ran to the time limit, those of its last (What each model did, below). For every model:
+The sampling in each row is the publisher's for that model. The reasoning, the budget and the penalty are those of the model's best session here, and for Gemma, whose sessions each ran to the time limit, those of its last (What each model did, below). The Nemotron is the one model here that finished the task, and it is `nativ-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4`, an MLX packing of NVIDIA's own NVFP4 weights, 80.2 GB on disk. oMLX loads it in 14 seconds and runs it without its multi-token prediction head, at 26 tokens a second in a session. For every model:
 
 - Give the model its whole context window and an output limit of 32,768 tokens.
-- Pass `--thinking medium` to `omp` for a model that takes an effort, which gpt-oss-120b and the Qwen 3.8 27B do. `omp`'s own default is high.
+- Pass `--thinking medium` to `omp` for a model that takes an effort, which gpt-oss-120b and the Qwen 3.8 27B do. `omp`'s own default is high. The Nemotron's effort is a switch in its chat template, which oMLX sets for the model (oMLX, below), and its sessions here ran without it.
+- Give `omp`'s `edit` tool its `replace` form. The tree's `.omp/config.yml` does that for a session that runs in the tree (omp, below).
 - Run `omp` with `--offline` and leave `web_search` out of its tools, which keeps the tree's text on this machine.
 - Run the session under `caffeinate -is`. `--max-time` counts wall-clock time, so a laptop that sleeps uses the limit up.
-- Treat the time limit as a guard against a session that runs on. Sessions here had 90 minutes.
+- Treat the time limit as a guard against a session that runs on. Sessions here had 90 minutes, and the Nemotron's had 120.
 
 ## Setting it up
 
@@ -42,7 +45,7 @@ The sampling in each row is the publisher's for that model. The reasoning, the b
    /Applications/oMLX.app/Contents/MacOS/omlx-cli serve --model-dir ~/.lmstudio/models --paged-ssd-cache-dir ~/.omlx/cache --hot-cache-max-size 8GB
    ```
 
-   It listens on `127.0.0.1:8000`, takes a request from the same machine without a key, and names each model by its folder (`Qwen3.8-27B-MLX-6bit`, `gpt-oss-120b-mxfp4-bf16`). `~/.lmstudio/models` is where LM Studio downloads models, so the two servers share one copy of each. The server's log is `~/.omlx/logs/server.log`.
+   It listens on `127.0.0.1:8000`, takes a request from the same machine without a key, and names each model by its folder (`Qwen3.8-27B-MLX-6bit`, `gpt-oss-120b-mxfp4-bf16`). `~/.lmstudio/models` is where LM Studio downloads models, so the two servers share one copy of each. The server lists the folders that were there when it started, so start it again after adding a model. The server's log is `~/.omlx/logs/server.log`.
 
 3. Set a model's thinking budget in `~/.omlx/model_settings.json`, in that model's entry under `models`, while the server is stopped:
 
@@ -52,6 +55,14 @@ The sampling in each row is the publisher's for that model. The reasoning, the b
    ```
 
    The budget ends a turn's reasoning at that many tokens. Text that a model writes inside a tool call's arguments is outside the count.
+
+4. The Nemotron's reasoning effort is a switch in its chat template, `medium_effort`, and the same entry sets it:
+
+   ```json
+   "chat_template_kwargs": {"medium_effort": true}
+   ```
+
+   On one fixed question the model reasoned for 2,064 tokens with the switch and for 6,480 without it, whether the switch was set here or in the request's own `chat_template_kwargs`. A request's `reasoning_effort` changes nothing for this model.
 
 ### omp
 
@@ -84,9 +95,24 @@ providers:
         maxTokens: 32768
         compat:
           thinkingFormat: qwen
+      - id: NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4
+        reasoning: true
+        contextWindow: 1048576
+        maxTokens: 32768
+        compat:
+          thinkingFormat: qwen
 ```
 
-`thinkingFormat: openai` makes `omp` send the reasoning effort as the request's top-level `reasoning_effort`. `thinkingFormat: qwen` makes it send `enable_thinking: true`, and Gemma on oMLX reasons only when a request carries that field.
+`thinkingFormat: openai` makes `omp` send the reasoning effort as the request's top-level `reasoning_effort`. `thinkingFormat: qwen` makes it send `enable_thinking: true`, and Gemma on oMLX reasons only when a request carries that field. The Nemotron's template has the same switch.
+
+`.omp/config.yml` in the tree holds `omp`'s setting for its `edit` tool, and `omp` reads it when it runs there:
+
+```yaml
+edit:
+  mode: replace
+```
+
+`omp` reads the file under that name and passes over a `.omp/config.yaml`. Run in the tree, `omp config list --scope=project` prints the settings that come from the file. The same two lines in `~/.omp/agent/config.yml` set the form for every tree.
 
 The sampling for one run is a YAML file given with `--config`. This one is the Qwen 3.8 27B's:
 
@@ -126,7 +152,7 @@ cmake --build session/build/cmake
 mv session session-base
 ```
 
-The copied `build/cmake` still names the tree it was copied from, and `--fresh` configures it again for the copy. A configured build names its own path, so the copy is built at the path the sessions will run at and kept under another name, and each session starts with `cp -Rc session-base session`.
+The copied `build/cmake` still names the tree it was copied from, and `--fresh` configures it again for the copy. A configured build names its own path, so the copy is built at the path the sessions will run at and kept under another name, and each session starts with `cp -Rc session-base session`. Configuring the copy also puts the link `./hexaforth` and the directory `scratch/` at its top. Take this document out of the copy before a session, because it describes the task and what each model did with it.
 
 ## What each server does with a request
 
@@ -154,14 +180,15 @@ On LM Studio the default penalty is removed for one model by adding `{"key": "ll
 | drops a reply whose stream is silent for 300 seconds | `providers.streamIdleTimeoutSeconds`, where 0 turns it off | oMLX's empty chunks leave that timer running, so a tool call that takes longer than 300 seconds to generate is dropped with "stream stalled while waiting for the next event". Gemma's `write` calls of 12,000 to 32,000 tokens ended that way |
 | stops a reply that repeats its reasoning, and sends the turn again | `model.loopGuard.enabled` | it fired on Gemma 4 and on the Qwen 3.5 35B |
 | asks the system to stay awake | `power.sleepPrevention` | the laptop slept all the same, and `caffeinate -is` kept it awake |
+| gives its `edit` tool the form `hashline` by default: one string that starts with `[PATH#TAG]`, copied from the last `read`, and then operations on line numbers such as `PUT 46.=49:`, with each new line after a `+`. For eight families of model, the Qwen 3.8 among them, it uses the form `replace` by itself, in which a call names a file, the text to find and the text to put in its place | `edit.mode`, and `edit.modelVariants` for one model | in the 16 sessions that had `hashline`, 72 of 121 `edit` calls failed, and all 8 of the Nemotron's. In that form `read` prints a line as its number, a colon and its text, so a Forth definition reads `2:: double`. On a test of two edits the Nemotron wrote `: : double` into the file and reported the file as right. With `replace`, the 4 calls of the Qwen 3.8 27B and the 5 of the Nemotron all applied |
 
 ## The task
 
-Every session had the same task: write a word that multiplies two 64-bit cells into a 128-bit product, computed from 32-bit halves with the one-cell multiply, in a file under `build/`; run it on two given operands; and report what it printed. A correct word needs the four partial products and the carries between them. The system's own `um*` returns the same product, so a session can print the right digits with a word that leaves the halves out, and such a word is counted here as the task left undone.
+Every session had the same task: write a word that multiplies two 64-bit cells into a 128-bit product, computed from 32-bit halves with the one-cell multiply, in a file that the task names; run it on two given operands; and report what it printed. A correct word needs the four partial products and the carries between them. The system's own `um*` returns the same product, so a session can print the right digits with a word that leaves the halves out, and such a word is counted here as the task left undone.
 
 ## What each model did
 
-Every session ended without a correct word built from 32-bit halves. The Qwen 3.8 27B is the one model that built its word from halves: the 6-bit in each of its four sessions, and the 8-bit in its session on oMLX.
+The Nemotron 3.5 Super is the one model that finished the task: three of its four sessions ended by themselves with a correct word built from 32-bit halves, each equal to `um*` on seven other pairs of operands. Every session of the other models ended without a correct word. Of those models the Qwen 3.8 27B is the one that built its word from halves: the 6-bit in each of its four sessions, and the 8-bit in its session on oMLX.
 
 | Model | Server and settings | What it did |
 |---|---|---|
@@ -179,6 +206,10 @@ Every session ended without a correct word built from 32-bit halves. The Qwen 3.
 | Qwen 3.5 35B-A3B | LM Studio, penalty off, and again at 1.1 | wrote and ran the same unfinished definition every 10 seconds until it was stopped, for 70 of the 90 minutes with the penalty off |
 | Gemma 4 26B-A4B | LM Studio, penalty off | wrote its first file at 5 minutes and ran it at 8. It used the names in its stack comments as words (`l1 l2 +`), so each of its 8 runs ended in `error: -13`, and it kept those names through every rewrite. `omp` stopped 11 loops in its reasoning |
 | Gemma 4 26B-A4B | oMLX, budget 8,192, repetition penalty 1.25 | made 29 writes and one run in 90 minutes. It reasoned inside the text of its `write` calls, and 9 of those calls outlasted `omp`'s 300-second timer and were dropped |
+| Nemotron 3.5 Super, first session | oMLX, budget 12,288, a 120-minute limit | typed at `hexaforth --evaluate` at 4 minutes and wrote its file at 28.5, after three turns that reasoned to the budget. Its word kept four halves and four products on the two stacks in 40 lines. Through 8 writes and 8 runs it printed `$FFFFFFFF00000000` and then ran the stack out, and the trace stayed unused. All 4 of its `edit` calls failed, and 9 of its 13 shell commands broke the shell rule. The laptop was on battery for the last hour, in Low Power Mode, and the model generated 10 tokens a second where it had generated 26 |
+| Nemotron 3.5 Super, second session | the same, with a step in `AGENTS.md` that builds a long word from small ones | ended by itself at 43.5 minutes with a correct word. Three turns reasoned to the budget before its first write, at 27 minutes, and 12 minutes of running and fixing followed, on small inputs typed after the file with `--evaluate`. It kept the halves in variables and multiplied them with `um* drop`. It configured and built with `cmake` three times, all 4 of its `edit` calls failed, and 3 of its 14 shell commands broke the shell rule |
+| Nemotron 3.5 Super, third session | the same, with `hexaforth --trace`, `edit` in its `replace` form, and sentences in `AGENTS.md` against building first and against reading `forth/nuc.fs` | ended by itself at 37.7 minutes with a correct word, in 13 variables. It ran no `cmake`, and its one `edit` call applied. It wrote its file at 23 minutes and read `forth/basewords.fs`. 7 of its 14 shell commands broke the shell rule, 6 of them by joining two programs with `&&`, which in 4 were two `hexaforth` runs |
+| Nemotron 3.5 Super, fourth session | the same, with `./hexaforth` at the top of the tree, `scratch/` for its files, the build under one heading of `AGENTS.md`, and the step that works a word out in variables first | ended by itself at 80.6 minutes with a correct word, in 10 variables, which multiplies the halves with `*`. It wrote its file at 8 minutes and made 34 runs, with no `cmake`, 4 `edit` calls that all applied, and 4 shell commands that broke the shell rule. Its first version put cells on the return stack, and it spent ten minutes trying `>r` and `r>` at the prompt, where they did nothing at that time, and searching the source, before it wrote the word again with variables alone. It left the word in variables, where `AGENTS.md` asks for the finished word on the stacks |
 
 What the sessions show about the settings:
 
@@ -188,6 +219,11 @@ What the sessions show about the settings:
 - The Qwen 3.5 35B's endless repetition went with LM Studio. On oMLX, with the same sampling, it ended by itself.
 - The shell rule of `AGENTS.md` rests on the model under `omp`, because only Claude Code's hook enforces it. The Qwen 3.5 35B broke it in most of its commands in every session, 159 of 166 in one. The Qwen 3.8 27B broke it in none of 11 commands in one session and in 3 of 8 in the next, and gpt-oss-120b in none of 6 in one session and in 8 of 13 in another.
 - A model reaches for whatever tool it has. The Qwen 3.8 27B at 8-bit checked its arithmetic in Python through `omp`'s `eval` tool, which is in the `--tools` list above.
+- What the tree tells a model about building shows in its first commands. The Nemotron configured and built with `cmake` three times in its second session. With a sentence in `AGENTS.md` against building first it ran no `cmake` in its third, and none in its fourth, where every command for typing Forth is `./hexaforth` on a file in `scratch/`.
+- The form of `omp`'s `edit` tool decides whether a model changes a file at all (What omp does, above).
+- The Nemotron reasoned to its budget three to five times in each session, about 7.5 minutes a turn at 26 tokens a second.
+- The trace went unused in all four of the Nemotron's sessions, and its reasoning never names `--trace`, which `AGENTS.md` had in seven places for the third and the fourth. The model's own word for working the stack out by hand is a trace, and with a wrong word that is what it did, for up to 24,000 characters of reasoning at a time. Where its trace and the machine differed it doubted the machine's words, and where it wanted the stack at a point inside the word it planned a second version with prints.
+- One session is one sample. The Nemotron's three correct sessions took 43.5, 37.7 and 80.6 minutes, and each had a different `AGENTS.md`.
 
 ## How a model reads a printed cell
 
@@ -226,3 +262,13 @@ Each cell of this table has three figures, for the cells printed without leading
 | checked its probes by hand in place of running them | the rule against working out by hand what a line leaves on the stack, and the steps in `AGENTS.md` that try words on numbers and trace a definition that gives a wrong answer |
 | wrote that it could not count the F's of a cell printed as two groups of eight digits, and spent its next two turns, 20 minutes, on a verifier in its place | `.x` prints a whole cell at the machine's width after a `$`, and every hex number in `hexaforth`'s reports is printed the same way, without the leading zeros |
 | ran `hexaforth` on an image and waited on stdin, or fed it a here-document | `hexaforth --evaluate 'TEXT'`, and a Tools table in `AGENTS.md` without the row for stdin |
+| configured and built with `cmake` before typing any Forth | a first step in `AGENTS.md` that types `1 2 + .` at `./hexaforth`, and a prohibition there on building first; `./hexaforth`, a link at the top of the tree, and `scratch/` for a session's files, so that a command for typing Forth has neither `build` nor `cmake` in it; and the build, the tools and the source layout under one heading of `AGENTS.md`, Changing the system |
+| read the system's source to find out what a word does | the prohibition in `AGENTS.md` on reading the source under `forth/` for that, which names the table of core words and `doc/words.md` in its place |
+| wrote a note after a `( ... )` comment, as in `>r ( a ) R: b`, which the machine reads as words | a table in `AGENTS.md` of such a line wrong and right |
+| failed every `edit` call | `.omp/config.yml`, which gives `omp`'s `edit` tool its `replace` form |
+| made the same failing tool call three times | the rule in `AGENTS.md` against making the same call again |
+| piped a run into `tail`, and joined two programs with `&&` | three calls wrong and right under the shell rule of `AGENTS.md` |
+| ran text that used a file's words in a run that left the file out | the sentence in `AGENTS.md` that every run starts from the system as it was built |
+| kept four halves and four products on the stacks in one word of 40 lines, which ran the stack out | the step in `AGENTS.md` that works a word out with its values in variables and then builds the finished word on the stacks from small words, each run first; and the step that finds the word at fault when a stack runs out |
+| debugged a wrong word without the trace, which took `trace-on` and `trace-off` lines in its file | `hexaforth --trace 'TEXT'`, which types its text with the trace on |
+| typed `>r` and `r>` at the prompt, where each compiled an instruction and moved nothing | `>r`, `r>`, `r@` and `rdrop` work in a line typed at the prompt, and a line that leaves the return stack changed ends in `error: -25` |

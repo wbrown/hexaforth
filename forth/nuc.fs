@@ -1430,13 +1430,19 @@ header numbered
     drop
 ;
 
+\ The text is done a word at a time.  A second copy of the return
+\ address is kept on the return stack while it is: text that ends
+\ with a cell left there, or one taken that it did not put there,
+\ leaves something else on top, and throws -25.
 : interpret
+    r@ >r
     begin
         parse-name dup
     while
         interpret1
     repeat
     2drop
+    r> r@ <> d# 25 -throw
 ;
 
 header catch

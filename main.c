@@ -1,6 +1,6 @@
 //
 // hexaforth [IMAGE.hex | --machine BITS] [--typed FILE.fs] [--evaluate TEXT]
-//           [DISK.img [MEMORY.out]]
+//           [--trace TEXT] [DISK.img [MEMORY.out]]
 //
 // Runs an image on the reference VM (vm.c).
 //
@@ -13,15 +13,18 @@
 //                    which halts the machine.  The default input is stdin.
 //   --evaluate TEXT  Use TEXT as the console's input, followed by `bye`.
 //                    With --typed, TEXT is typed after the file.
+//   --trace TEXT     The same as --evaluate, with the trace on while TEXT
+//                    runs: TEXT is typed between the lines `trace-on` and
+//                    `trace-off`, after the file and the --evaluate text.
 //   DISK.img         The disk image, or several separated by commas, for
 //                    disk 0, disk 1 and so on.
 //   MEMORY.out       Write the machine's memory to this file when the
 //                    machine stops.
 //
-// With --typed or --evaluate, the program prints the data stack and the
-// reason the machine stopped, and for a machine that stopped without
-// halting, the line it was running.  Its exit status is 0 only if the
-// machine halted and every throw was caught.
+// With --typed, --evaluate or --trace, the program prints the data stack
+// and the reason the machine stopped, and for a machine that stopped
+// without halting, the line it was running.  Its exit status is 0 only if
+// the machine halted and every throw was caught.
 //
 // After `trace-on`, the program prints a line for each instruction that
 // runs in a definition made since the image was loaded, with the
@@ -172,7 +175,7 @@ static void stop_it(int signal) {
 }
 
 static void usage(const char* self) {
-    fprintf(stderr, "usage: %s [IMAGE.hex | --machine BITS] [--typed FILE.fs] [--evaluate TEXT] [DISK.img [MEMORY.out]]\n", self);
+    fprintf(stderr, "usage: %s [IMAGE.hex | --machine BITS] [--typed FILE.fs] [--evaluate TEXT] [--trace TEXT] [DISK.img [MEMORY.out]]\n", self);
     exit(EXIT_FAILURE);
 }
 
@@ -181,11 +184,12 @@ static bool is_image(const char* name) {
     return(len > 4 && !strcmp(name + len - 4, ".hex"));
 }
 
-// Returns a stream of the file's contents, then `more`, then the line
-// `bye`.  Either of `path` and `more` may be NULL.
-static FILE* typed_from(const char* path, const char* more) {
-    static const char bye[] = "bye\n";
-    size_t len = 0, extra = more ? strlen(more) : 0;
+// Returns a stream of the file's contents, then `more`, then `traced`
+// between the lines `trace-on` and `trace-off`, then the line `bye`.  Any
+// of `path`, `more` and `traced` may be NULL.
+static FILE* typed_from(const char* path, const char* more, const char* traced) {
+    static const char bye[] = "bye\n", on[] = "trace-on\n", off[] = "trace-off\n";
+    size_t len = 0, extra = more ? strlen(more) : 0, last = traced ? strlen(traced) : 0;
     FILE* file = path ? fopen(path, "rb") : NULL;
     if (path && !file) {
         perror(path);
@@ -196,9 +200,9 @@ static FILE* typed_from(const char* path, const char* more) {
         len = (size_t)ftell(file);
         rewind(file);
     }
-    char* text = malloc(len + 1 + extra + 1 + sizeof(bye));
+    char* text = malloc(len + 1 + extra + 1 + sizeof(on) + last + 1 + sizeof(off) + sizeof(bye));
     if (!text || (file && fread(text, 1, len, file) != len)) {
-        perror(path ? path : "--evaluate");
+        perror(path ? path : "the typed text");
         exit(EXIT_FAILURE);
     }
     if (file) fclose(file);
@@ -206,6 +210,15 @@ static FILE* typed_from(const char* path, const char* more) {
     if (extra) memcpy(text + len, more, extra);
     len += extra;
     if (len && text[len - 1] != '\n') text[len++] = '\n';
+    if (traced) {
+        memcpy(text + len, on, sizeof(on) - 1);
+        len += sizeof(on) - 1;
+        memcpy(text + len, traced, last);
+        len += last;
+        if (text[len - 1] != '\n') text[len++] = '\n';
+        memcpy(text + len, off, sizeof(off) - 1);
+        len += sizeof(off) - 1;
+    }
     memcpy(text + len, bye, sizeof(bye));
     return(fmemopen(text, len + sizeof(bye) - 1, "r"));
 }
@@ -280,6 +293,21 @@ static bool switches_trace(context *ctx, int64_t at) {
     return(false);
 }
 
+// Returns the address that the instructions before `at` push: a number
+// pushed, and then the numbers added to it.  That is how a word on another
+// page is called, with a call of `execute` after them (cross.fs, call,).
+// Returns -1 if the instructions before `at` are anything else.
+static int64_t pushed_before(context *ctx, int64_t at) {
+    int64_t sum = 0;
+    for(int64_t back = at - 1; back > 0; back--) {
+        instruction ins = *(const instruction*)&ctx->memory[back];
+        if (!ins.lit.lit_f || ins.lit.lit_shifts == 3) return(-1);
+        sum += (int64_t)ins.lit.lit_v << (ins.lit.lit_shifts * LIT_BITS);
+        if (!ins.lit.lit_add) return(sum);
+    }
+    return(-1);
+}
+
 // Reports an instruction that has just run (STOPS.trace_say): where it
 // is, what it is called, its fields as vm_opcodes.h writes them, and both
 // stacks as it left them.  A literal is called by its number, a variable
@@ -298,7 +326,12 @@ static void trace_line(context *ctx, int64_t at, int sp, int64_t t, int rsp, int
         snprintf(called, sizeof(called), "%s%llu", ins.lit.lit_add ? "+" : "",
                  (unsigned long long)ins.lit.lit_v << (ins.lit.lit_shifts * LIT_BITS));
     } else if (ins.alu.op_type != OP_TYPE_ALU) {
-        say_place(called, sizeof(called), ctx, branch(at + 1, ins.jmp.target));
+        // A call of `execute` just after an address was pushed is the call
+        // of the word at that address, and is called by that word's name.
+        int64_t to = branch(at + 1, ins.jmp.target);
+        const word* runs = word_around(ctx, to);
+        int64_t far = runs && runs->at == to && !strcmp(runs->name, "execute") ? pushed_before(ctx, at) : -1;
+        say_place(called, sizeof(called), ctx, far >= 0 ? far : to);
     } else {
         const char* name = lookup_opcode(ctx->words, ins);
         instruction plain = ins;
@@ -318,13 +351,32 @@ static void trace_line(context *ctx, int64_t at, int sp, int64_t t, int rsp, int
     free(fields);
 }
 
+// Returns the line that says how to trace, which is the last line of a
+// typed run of a file that ran without the trace (STOPS.line_after).  The
+// end of a run's output is where a wrong answer is read, and a session
+// that meets one there has been seen to work the stack out by hand instead
+// (doc/local-llm-models.md).  With text from --evaluate that fits on a
+// command line as it is, the line is the same run with the trace on.
+// `self` is the name this program was run by.
+static const char* how_to_trace(const char* self, const char* file, const char* text) {
+    static char line[2048];
+    if (text && !strchr(text, '\n') && !strchr(text, '\'')) {
+        snprintf(line, sizeof(line), "to see both stacks after each instruction of this: %s --typed %s --trace '%s'\n", self, file, text);
+    } else {
+        snprintf(line, sizeof(line), "to see both stacks after each instruction of a definition: %s --typed %s --trace 'A LINE THAT RUNS IT'\n", self, file);
+    }
+    return(line);
+}
+
 // Prints the result of a typed run: the data stack and "halted" if the
 // machine halted, and otherwise the reason it stopped.  The stack is
 // printed only after a halt, because at any other stop it also holds the
-// interpreter's working values.  `text` is the --evaluate text, which is
-// the end of the input if there is any, and `file` is the --typed file.
-// Returns true if the machine halted and every throw was caught.
-static bool typed_report(context *ctx, const char* file, const char* text, const char* image, const char* memory_to) {
+// interpreter's working values.  `ended` names the option whose text is
+// the end of the input, --trace or --evaluate, and is NULL if the input
+// ends with the --typed file, `file`.  The last line says how to trace,
+// if the run has such a line (how_to_trace).  Returns true if the machine
+// halted and every throw was caught.
+static bool typed_report(context *ctx, const char* file, const char* ended, const char* image, const char* memory_to) {
     int cells = ctx->SP < 0 ? 0 : ctx->SP > STACK_CELLS ? STACK_CELLS : ctx->SP;
     printf("\n");
     switch (STOPS.reason) {
@@ -339,13 +391,14 @@ static bool typed_report(context *ctx, const char* file, const char* text, const
             // STOPS.counted is the number of uncaught throws (main, below).
             if (!STOPS.counted) {
                 printf("halted\n");
-                return(true);
+            } else {
+                printf("halted after %llu uncaught error%s\n",
+                       (unsigned long long)STOPS.counted, STOPS.counted == 1 ? "" : "s");
             }
-            printf("halted after %llu uncaught error%s\n",
-                   (unsigned long long)STOPS.counted, STOPS.counted == 1 ? "" : "s");
-            return(false);
+            if (STOPS.line_after) fputs(STOPS.line_after, stdout);
+            return(!STOPS.counted);
         case STOP_END_OF_INPUT:
-            if (text) printf("--evaluate: end of the text inside an unfinished definition or [if]\n");
+            if (ended) printf("%s: end of the text inside an unfinished definition or [if]\n", ended);
             else printf("%s: end of file inside an unfinished definition or [if]\n", file);
             return(false);
         default:
@@ -357,11 +410,12 @@ static bool typed_report(context *ctx, const char* file, const char* text, const
 }
 
 int main(int argc, char *argv[]) {
-    const char *image = NULL, *file = NULL, *text = NULL, *bits = NULL, *disks = NULL, *memory_to = NULL;
+    const char *image = NULL, *file = NULL, *text = NULL, *traced = NULL, *bits = NULL, *disks = NULL, *memory_to = NULL;
     for(int idx=1; idx < argc; idx++) {
         const char* arg = argv[idx];
         if (!strcmp(arg, "--typed") && idx + 1 < argc) file = argv[++idx];
         else if (!strcmp(arg, "--evaluate") && idx + 1 < argc) text = argv[++idx];
+        else if (!strcmp(arg, "--trace") && idx + 1 < argc) traced = argv[++idx];
         else if (!strcmp(arg, "--machine") && idx + 1 < argc) bits = argv[++idx];
         else if (arg[0] == '-') usage(argv[0]);
         else if (!image && !disks && is_image(arg)) image = arg;
@@ -374,7 +428,7 @@ int main(int argc, char *argv[]) {
         exit(EXIT_FAILURE);
     }
     if (!image) image = built_nucleus(bits);
-    bool typed = file || text;          // the console's input is a file, text or both, in place of stdin
+    bool typed = file || text || traced;        // the console's input is a file, text or both, in place of stdin
 
     context *ctx = calloc(sizeof(context), 1);
     if (getenv("STOP_AFTER")) {
@@ -400,7 +454,7 @@ int main(int argc, char *argv[]) {
     // already written if it is stopped from outside.
     setvbuf(stdout, NULL, _IOLBF, 0);
     ctx->OUT=stdout;
-    ctx->IN = typed ? typed_from(file, text) : stdin;
+    ctx->IN = typed ? typed_from(file, text, traced) : stdin;
     // DISK.img is one file, or several separated by commas, for disk 0,
     // disk 1 and so on (vm.c).  Each is opened read-write if possible, and
     // read-only otherwise.
@@ -446,11 +500,14 @@ int main(int argc, char *argv[]) {
         STOPS.counted_at = 1;
         if (!STOPS.budget) STOPS.budget = STOP_BUDGET_DEFAULT;
         stops_watch_code(ctx);
+        // A file run without the trace ends with how to trace, wherever
+        // the run ends: at a halt, or where the machine was stopped.
+        if (file && !traced) STOPS.line_after = how_to_trace(argv[0], file, text);
     }
     vm(ctx);
     bool ok = true;
     if (typed) {
-        ok = typed_report(ctx, file, text, image, memory_to);
+        ok = typed_report(ctx, file, traced ? "--trace" : text ? "--evaluate" : NULL, image, memory_to);
     } else {
         printf("\n[%lld instructions executed]\n", ctx->CYCLES);
         if (STOPS.on && STOPS.reason != STOP_HALT) {
