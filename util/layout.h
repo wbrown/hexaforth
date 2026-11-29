@@ -7,7 +7,7 @@
 // first KROM_BYTES bytes are the kernel's ROM.
 //
 // The rest of an image is cells.  The dictionary's headers are found by
-// walking the dictionary as a search does (words.h).  The data starts at
+// following each of its chains as a search does (words.h).  The data starts at
 // the cell VAR_BASE, and the nucleus's variable `dp` holds the byte where
 // the data ends.  Any non-zero cell past that point, outside the headers
 // and the code pages, is data that was placed in an area of its own: what

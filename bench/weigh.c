@@ -1,9 +1,19 @@
 //
 // weigh TYPED IMAGE.sizes COUNTS PIECE...
 //
-// Reports what the nucleus's compiler is worth: what it makes of the
-// system's code compared with what cross.fs makes, and what each of its
-// joins saves, both in the size of the code and when the code runs.
+// Reports what the nucleus's joins are worth: what they make of
+// cross.fs's instructions for the system's code, compared with what
+// cross.fs's own peephole makes of them, and what each join saves, both in
+// the size of the code and when the code runs.
+//
+// It is a report on the joins alone.  The instructions are the ones
+// cross.fs compiles with its peephole off, so cross.fs has already decided
+// which words are in line and has written every number.  The nucleus
+// decides both for itself when it compiles source, and calls a small word
+// that cross.fs puts in line.  What the nucleus compiles from source is
+// reported by other tools, from a machine that booted from its disk:
+// booted.c, compared.c with --booted, and the targets booted-64,
+// booted-work-64 and peephole-booted.
 //
 // TYPED is the output of `typed read`: one line for each run of the
 // system's code, with the word and address, the number of instructions
@@ -23,10 +33,10 @@
 //
 // It prints:
 //   - for each source file, the instructions typed, the number the
-//     nucleus makes of them, and the number cross.fs makes
+//     nucleus's joins make of them, and the number cross.fs makes
 //   - for each piece of work, the instructions it runs, how many more it
-//     would run if the nucleus had compiled the code instead of cross.fs,
-//     and how many the nucleus's joins save
+//     would run if each run were as the nucleus's joins make it, and how
+//     many the nucleus's joins save
 //   - each join the nucleus made: the number of times in the code, what
 //     that saves in each piece of work, and `runs` if it saves at least
 //     SHARE of the instructions of some piece.  A join of instructions
@@ -36,11 +46,17 @@
 //     numbers, so they are totalled in two groups: a variable fetched or
 //     stored by one instruction; and a number computed, added, or moved
 //     across the instruction before it
+//   - the kinds of run that cross.fs makes shorter than the nucleus's
+//     joins do, those that save the work most first: the part of the run
+//     where the two differ, as the joins made it and as cross.fs made it, with a
+//     letter for each number; the number of runs of that kind; the
+//     instructions cross.fs made fewer of them; and how many fewer each
+//     piece of work would run.  COUNTS/kinds.txt has every kind
 //
 // It also writes COUNTS/words.txt.  That file lists each word that has a
-// run the nucleus compiles to a different length than cross.fs does, with
-// the number of instructions each compiler makes of the word and how many
-// more each piece of work would run, most expensive first.  It compares
+// run the nucleus's joins make a different length than cross.fs does, with
+// the number of instructions each makes of the word and how many more each
+// piece of work would run, most expensive first.  It compares
 // lengths and not the instructions themselves: a run that both compilers
 // make the same length is not examined further.
 //
@@ -58,6 +74,7 @@
 #include "files.h"
 
 #define SHARE 0.0001                    // the share of a piece's work a join must save to be marked `runs`.  It is a choice
+#define KINDS_SHOWN 30                  // the number of kinds printed; kinds.txt has them all.  It is a choice
 
 // A piece of work.  `ran` is the number of times each address ran in it,
 // less the number of times that address runs when the machine is only
@@ -208,6 +225,104 @@ static int by_most(const void* a, const void* b) {
     return(x->uses < y->uses ? 1 : x->uses > y->uses ? -1 : strcmp(x->said, y->said));
 }
 
+// A kind of run that the two compilers make different lengths.  It is the
+// part of the run where they differ: what the nucleus made, ` =`, and what
+// cross.fs made, without the instructions that both have before it and
+// after it.  A number in it is a letter, and the same number is the same
+// letter: alone where it is pushed, after a `+` where it is added, and
+// before `@` or `!` where it is a variable fetched or stored.
+typedef struct {
+    char* said;
+    char* first;                        // the first run of the kind, as the word and its address
+    long uses;                          // the number of runs of the kind
+    long fewer;                         // how many instructions fewer cross.fs made of those runs
+    int64_t* saves;                     // how many fewer each piece of work would run
+    int64_t most;                       // the largest of those
+} kind;
+static kind* KIND;
+static long kinds, kinds_room;
+
+// Reads the instructions that follow the `bar`th bar of a TYPED line, up
+// to the next bar, and returns how many there are.  `after` is the line
+// after its word, because a word's name can have a bar in it.
+static long run_after(const char* after, int bar, long** is, long* is_room) {
+    const char* part = after;
+    for(int n=0; n < bar && part; n++) part = strchr(part + 1, '|');
+    long count = 0;
+    for(const char* at = part ? part + 1 : NULL; at; ) {
+        char* end;
+        long ins = strtol(at, &end, 16);
+        if (end == at) break;
+        ONE_MORE(*is, count, *is_room);
+        (*is)[count++] = ins;
+        at = end;
+    }
+    return(count);
+}
+
+// Adds an instruction to a kind's text.  `numbers` has the numbers of the
+// kind so far, and `seen` how many they are.
+static void kind_more(char** said, long ins, long** numbers, long* seen, long* numbers_room) {
+    if (!is_number(ins)) {
+        const char* name = word_of((uint16_t)ins);
+        if (name) text_more(said, " %s", name);
+        else text_more(said, " $%04lx", ins);
+        return;
+    }
+    long number = is_variable(ins) ? (ins & 0x0fff) | 0x10000 : ins & 0x3fff;   // a variable's number is told from a pushed one
+    long which = 0;
+    while (which < *seen && (*numbers)[which] != number) which++;
+    if (which == *seen) {
+        ONE_MORE(*numbers, *seen, *numbers_room);
+        (*numbers)[(*seen)++] = number;
+    }
+    char letter = which < 26 ? (char)('a' + which) : '?';
+    if (is_variable(ins)) text_more(said, " %c%c", letter, ins & 0x4000 ? '!' : '@');
+    else text_more(said, " %s%c", ins & 0x4000 ? "+" : "", letter);
+}
+
+// Returns the record for the kind of a run that the nucleus made as `nuc`
+// and cross.fs as `crs`, creating the record if the kind is new.
+static kind* kind_of(const long* nuc, long nn, const long* crs, long cn, const char* run, size_t run_len) {
+    static long* numbers;
+    static long numbers_room;
+    long before = 0, after = 0, seen = 0;
+    while (before < nn && before < cn && nuc[before] == crs[before]) before++;
+    while (after < nn - before && after < cn - before && nuc[nn - 1 - after] == crs[cn - 1 - after]) after++;
+    char* said = NULL;
+    for(long idx=before; idx < nn - after; idx++) kind_more(&said, nuc[idx], &numbers, &seen, &numbers_room);
+    text_more(&said, " =");
+    for(long idx=before; idx < cn - after; idx++) kind_more(&said, crs[idx], &numbers, &seen, &numbers_room);
+    for(long k=0; k < kinds; k++) if (!strcmp(KIND[k].said, said)) { free(said); return(&KIND[k]); }
+    ONE_MORE(KIND, kinds, kinds_room);
+    kind* new = &KIND[kinds++];
+    new->said = said;
+    new->first = room_for(run_len + 1, 1);
+    memcpy(new->first, run, run_len);
+    new->saves = room_for(pieces, sizeof(int64_t));
+    return(new);
+}
+
+static int by_kind(const void* a, const void* b) {
+    const kind* x = a;
+    const kind* y = b;
+    if (x->most != y->most) return(x->most < y->most ? 1 : -1);
+    return(x->fewer < y->fewer ? 1 : x->fewer > y->fewer ? -1 : strcmp(x->said, y->said));
+}
+
+// Prints the first `most` kinds, or all of them if `most` is negative.
+static void say_kinds(FILE* out, long most) {
+    fprintf(out, "%-58s %5s %5s", "what cross.fs makes shorter:  as joined = cross.fs's", "runs", "fewer");
+    for(int p=0; p < pieces; p++) fprintf(out, " %12s", PIECE[p].name);
+    fprintf(out, "  %s\n", "first in");
+    for(long k=0; k < kinds && (most < 0 || k < most); k++) {
+        const kind* x = &KIND[k];
+        fprintf(out, "%-58s %5ld %5ld", x->said + 1, x->uses, x->fewer);
+        for(int p=0; p < pieces; p++) fprintf(out, " %12lld", (long long)x->saves[p]);
+        fprintf(out, "  %s\n", x->first);
+    }
+}
+
 int main(int argc, char *argv[]) {
     if (argc < 5) {
         fprintf(stderr, "usage: weigh TYPED IMAGE.sizes COUNTS PIECE...\n");
@@ -263,6 +378,16 @@ int main(int argc, char *argv[]) {
         w->is.runs++; w->is.typed += typed; w->is.nucleus += nucleus; w->is.cross += cross;
         w->differ += nucleus != cross;
         for(int p=0; p < pieces; p++) w->more[p] += (nucleus - cross) * ran_at(&PIECE[p], at);
+        if (nucleus != cross) {
+            static long* nuc;
+            static long* crs;
+            static long nuc_room, crs_room;
+            long cn = run_after(line + used, 2, &crs, &crs_room), nn = run_after(line + used, 3, &nuc, &nuc_room);
+            kind* k = kind_of(nuc, nn, crs, cn, line, (size_t)used);
+            k->uses++;
+            k->fewer += nucleus - cross;
+            for(int p=0; p < pieces; p++) k->saves[p] += (nucleus - cross) * ran_at(&PIECE[p], at);
+        }
         const char* bar = line + used;                      // search after the word, because a word's name can have a bar in it
         for(int n=0; n < 4 && bar; n++) bar = strchr(bar + 1, '|');
         for(const char* rest = bar ? bar + 1 : NULL; rest; ) {
@@ -288,7 +413,10 @@ int main(int argc, char *argv[]) {
     fclose(in);
     if (!runs) { fprintf(stderr, "weigh: %s has no runs\n", argv[1]); return(1); }
 
-    printf("%-16s %6s %8s %8s %9s\n", "the code", "runs", "typed", "nucleus", "cross.fs");
+    printf("cross.fs's instructions for each run of the code, passed to the nucleus's emit1 one at a time: what its joins make\n"
+           "of them, beside what cross.fs's peephole makes.  It is not what the nucleus compiles from source, where it also\n"
+           "decides which words are in line and writes each number: booted-64 and booted-work-64 report that, for each machine.\n\n");
+    printf("%-16s %6s %8s %8s %9s\n", "the code", "runs", "typed", "joined", "cross.fs");
     for(int idx=0; idx <= files; idx++) {
         const tally* f = &OF_FILE[idx];
         if (f->runs) printf("%-16s %6ld %8ld %8ld %9ld\n", idx < files ? FILES[idx].file : "the rest", f->runs, f->typed, f->nucleus, f->cross);
@@ -299,7 +427,7 @@ int main(int argc, char *argv[]) {
     for(int p=0; p < pieces; p++) printf(" %12s", PIECE[p].name);
     printf("\n%-30s", "instructions the work runs");
     for(int p=0; p < pieces; p++) printf(" %12lld", (long long)PIECE[p].all);
-    printf("\n%-30s", "more, were it the nucleus's");
+    printf("\n%-30s", "more, as the nucleus joins it");
     for(int p=0; p < pieces; p++) printf(" %12lld", (long long)PIECE[p].more);
     printf("\n%-30s", "  to each hundred");
     for(int p=0; p < pieces; p++) printf(" %12.2f", 100.0 * PIECE[p].more / PIECE[p].all);
@@ -329,6 +457,29 @@ int main(int argc, char *argv[]) {
     printf("\n%ld things are joined in the code, which is %ld instructions fewer; %d save at least %g%% of what some piece of work runs (runs)\n",
            joins, fewer_all, hot, 100 * SHARE);
 
+    // The kinds of run that the two compilers make different lengths: the
+    // first of them here, and all of them in a file beside the counts.
+    static const char kinds_listed[] = "/kinds.txt";
+    char* kinds_path = room_for(strlen(argv[3]) + sizeof(kinds_listed), 1);
+    sprintf(kinds_path, "%s%s", argv[3], kinds_listed);
+    FILE* kinds_out = fopen(kinds_path, "w");
+    if (!kinds_out) { perror(kinds_path); return(1); }
+    long shorter_runs = 0, shorter_by = 0, longer_runs = 0, longer_by = 0;
+    for(long k=0; k < kinds; k++) {
+        kind* x = &KIND[k];
+        x->most = x->saves[0];
+        for(int p=1; p < pieces; p++) if (x->saves[p] > x->most) x->most = x->saves[p];
+        if (x->fewer > 0) { shorter_runs += x->uses; shorter_by += x->fewer; }
+        else { longer_runs += x->uses; longer_by -= x->fewer; }
+    }
+    qsort(KIND, kinds, sizeof(kind), by_kind);
+    printf("\n");
+    say_kinds(stdout, KINDS_SHOWN);
+    say_kinds(kinds_out, -1);
+    fclose(kinds_out);
+    printf("\ncross.fs makes %ld runs shorter than the nucleus's joins do, by %ld instructions, and %ld longer, by %ld; they are %ld kinds, all in %s\n",
+           shorter_runs, shorter_by, longer_runs, longer_by, kinds, kinds_path);
+
     // Write the words that the two compilers make different lengths to a
     // file beside the counts.
     static const char listed[] = "/words.txt";
@@ -341,7 +492,7 @@ int main(int argc, char *argv[]) {
         for(int p=0; p < pieces; p++) if (WORDED[w].more[p] > WORDED[w].most) WORDED[w].most = WORDED[w].more[p];
     }
     qsort(WORDED, words, sizeof(worded), by_more);
-    fprintf(out, "%-24s %5s %6s %6s %8s %9s", "the word", "runs", "differ", "typed", "nucleus", "cross.fs");
+    fprintf(out, "%-24s %5s %6s %6s %8s %9s", "the word", "runs", "differ", "typed", "joined", "cross.fs");
     for(int p=0; p < pieces; p++) fprintf(out, " %12s", PIECE[p].name);
     fprintf(out, "\n");
     for(long w=0; w < words; w++) {
@@ -352,9 +503,9 @@ int main(int argc, char *argv[]) {
         for(int p=0; p < pieces; p++) fprintf(out, " %12lld", (long long)x->more[p]);
         fprintf(out, "\n");
     }
-    fprintf(out, "\n%ld of the code's %ld words have a run that the nucleus makes another length than cross.fs does\n", other, words);
+    fprintf(out, "\n%ld of the code's %ld words have a run that the nucleus's joins make another length than cross.fs does\n", other, words);
     fclose(out);
-    printf("\n%ld of the code's %ld words have a run that the nucleus makes another length than cross.fs does: %s\n",
+    printf("\n%ld of the code's %ld words have a run that the nucleus's joins make another length than cross.fs does: %s\n",
            other, words, path);
     return(0);
 }

@@ -16,7 +16,10 @@
 //               charged c times the cost of one entry to the called word.
 //               So a word's figure is what would be saved if the word were
 //               never called.  The cost of one entry is assumed to be the
-//               same for every caller.  A word reached by `execute` of a
+//               same for every caller.  A word that runs on into the word
+//               after it (cross.fs, ;into) is charged for that word as for
+//               one it calls, and so is a word that branches to the start
+//               of another.  A word reached by `execute` of a
 //               value that is not a number in the code (a vector, a
 //               window's draw routine, a task) has a caller this program
 //               cannot find, and those words are listed at the end.  Read
@@ -225,6 +228,17 @@ static void paths(const char* hex) {
     whole_of = room_for(words, sizeof(*whole_of));
     worked_out = room_for(words, sizeof(char));
     order = room_for(words, sizeof(int));
+    // The addresses that a call, a jump or a branch goes to.  An
+    // instruction at any other address, that is not the start of a word,
+    // runs only when the instruction before it does not go elsewhere.
+    bool* gone_to = room_for(places, sizeof(bool));
+    for(long at=0; at < places; at++) {
+        instruction ins = ins_of(code[at]);
+        if (in_word[at] < 0 || !code[at] || ins.lit.lit_f || ins.alu.op_type == OP_TYPE_ALU) continue;
+        long to = goes_to(at, code[at]);
+        if (to >= 0 && to < places) gone_to[to] = true;
+    }
+    double branched_unseen = 0;         // the number of times a branch to another word ran, where the counts do not say how often it was taken
     for(long at=0; at < places; at++) {
         int w = in_word[at];
         instruction ins = ins_of(code[at]);
@@ -246,7 +260,33 @@ static void paths(const char* hex) {
             comes_round[w] = true;
         } else if (!branch && starts_word(to)) {
             call_from(w, in_word[to])->times += work[at];   // a call, or a jump to another word, which counts as a call
+        } else if (branch && starts_word(to)) {
+            // A conditional branch to the start of another word enters that
+            // word each time it is taken.  It was taken as often as it ran
+            // and the instruction after it did not, where that instruction
+            // runs only after this one.
+            long after = at + 1;
+            if (after < places && in_word[after] == w && !gone_to[after] && !starts_word(after)) {
+                call_from(w, in_word[to])->times += work[at] - work[after];
+            } else {
+                branched_unseen += work[at];
+            }
         }
+    }
+    free(gone_to);
+    // A word that runs on into the word after it (cross.fs, ;into) enters
+    // that word as a call does, each time its last instruction runs.  If
+    // that instruction is a conditional branch, the counts do not say how
+    // often it ran on: nothing is charged, and the report says how many
+    // times such a branch ran.
+    double ran_on_unseen = 0;
+    for(long at=1; at < places; at++) {
+        int before = in_word[at - 1];
+        if (at % PAGE == 0 || !starts_word(at) || before < 0 || before == in_word[at]) continue;
+        if (!code[at - 1] || !runs_on(code[at - 1])) continue;
+        instruction last = ins_of(code[at - 1]);
+        if (!last.lit.lit_f && last.jmp.op_type == OP_TYPE_CJMP) ran_on_unseen += work[at - 1];
+        else call_from(before, in_word[at])->times += work[at - 1];
     }
     for(int n=0; n < calls; n++) called[CALLS[n].to] += CALLS[n].times;
     int rows = 0;
@@ -326,6 +366,14 @@ static void paths(const char* hex) {
     free(hidden);
     say("");
     say("Calls by execute of what is not a number in the code: %.0f", unseen);
+    if (ran_on_unseen) {
+        say("A conditional branch that is a word's last instruction, with the next word after it, ran %.0f times:", ran_on_unseen);
+        say("how often it ran on into that word is not in the counts, and it is charged to no one");
+    }
+    if (branched_unseen) {
+        say("A conditional branch to the start of another word ran %.0f times where the counts do not say how often", branched_unseen);
+        say("it was taken, and what that word cost then is charged to no one");
+    }
 }
 
 // ---- the loops

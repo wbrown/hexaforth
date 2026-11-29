@@ -179,8 +179,40 @@ header names-unload
     rdrop
 ;
 
-: tstop ( -- hdr|0 ) \ how far back the dictionary is walked
-    names? if forth0 @ else d# 0 then
+\ ---- the dictionary, a chain after a chain
+
+: heads ( a -- hdr|0 ) \ the first header of the chains from a
+    begin
+        dup forth CHAINS + xor
+    while
+        dup @ ?dup if nip exit then
+        1+
+    repeat
+    drop d# 0
+;
+
+: next-hdr ( hdr -- hdr'|0 ) \ the one listed after it
+    dup @ ?dup if nip exit then
+    its-chain 1+ heads
+;
+
+\ The headers made since the image are after the cell tstop
+\ gives, and the first of their chains.  With no names from the
+\ disk every header is walked.
+: tstop ( -- a )
+    names? if hdp0 @ 1- else d# 0 then
+;
+
+\ xt ( x hdr -- x' hdr'|0 ) is run with each chain's first
+\ header, until it leaves a header
+: each-chain ( x xt -- x' hdr|0 )
+    >r  CHAINS negate                   ( x -n ) ( R: xt )
+    begin dup while
+        swap over forth CHAINS + + @    ( -n x hdr )
+        r@ execute  ?dup if rot drop rdrop exit then
+        swap 1+
+    repeat
+    rdrop
 ;
 
 : xt>file ( xt -- hdr|0 ) \ a word's header, or a label's record
@@ -190,17 +222,22 @@ header names-unload
     then
 ;
 
+\ of a chain's headers after stop, the one with stmp's xt
+: xt-in ( stop hdr -- stop hdr'|0 )
+    begin
+        2dup u<
+    while
+        dup hxt stmp @ = if exit then
+        @
+    repeat
+    drop d# 0
+;
+
 \ the word at xt: a header, a label, or one the boot kept
 : xt>hdr ( xt -- hdr|0 )
     stmp !  d# 0 slabel !
-    tstop >r forth @
-    begin
-        dup r@ <>
-    while
-        dup hxt stmp @ = if rdrop exit then
-        @
-    repeat
-    rdrop drop  stmp @ xt>file  ?dup if exit then
+    tstop ['] xt-in each-chain nip  ?dup if exit then
+    stmp @ xt>file  ?dup if exit then
     stmp @ own>rec  dup 0<> slabel !
 ;
 
@@ -257,21 +294,23 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
     nip
 ;
 
-\ the newest word, back to stop, that only pushes stmp's number
-: lit-walk ( stop -- hdr|0 )
-    >r forth @
+\ of a chain's headers after stop, one of a word that only
+\ pushes stmp's number and is not the word shown
+: lit-in ( stop hdr -- stop hdr'|0 )
     begin
-        dup r@ <>
+        2dup u<
     while
         dup hxt dup sxt @ <> if
-            pushes if stmp @ = if rdrop exit then then
+            pushes if stmp @ = if exit then then
         else
             drop
         then
         @
     repeat
-    rdrop drop d# 0
+    drop d# 0
 ;
+
+: lit-walk ( stop -- hdr|0 ) ['] lit-in each-chain nip ;
 
 \ a word other than the one shown that only pushes n
 : lit>hdr ( n -- hdr|0 )
@@ -725,33 +764,35 @@ create wto 0 ,    \ and after
     names-unload
 ;
 
-: words-front ( win -- ) drop words-in ;
+\ Each goes along a chain for each-chain.
 
-: nwords ( -- n )
-    d# 0 forth @
-    dup if begin >r 1+ r> @  dup 0= until then
-    drop
-;
+: count-in ( n hdr -- n' 0 ) \ counting its headers
+    begin dup while  @ swap 1+ swap  repeat ;
 
-: nth ( i -- hdr|0 )
-    negate forth @
+: nwords ( -- n ) d# 0 ['] count-in each-chain drop ;
+
+: nth-in ( -i hdr -- -i' hdr'|0 ) \ counting up to 0
     begin
         over 0< over 0<> and
     while
         @ swap 1+ swap
     repeat
-    nip
 ;
 
-: hdr>i ( hdr -- i ) \ -1 if it is not in the dictionary
-    wtmp !  d# 0 forth @
+: nth ( i -- hdr|0 ) negate ['] nth-in each-chain nip ;
+
+: index-in ( i hdr -- i' hdr|0 ) \ counting up to wtmp's header
     begin
         dup
     while
-        dup wtmp @ = if drop exit then
+        dup wtmp @ = if exit then
         @ swap 1+ swap
     repeat
-    2drop d# -1
+;
+
+: hdr>i ( hdr -- i ) \ -1 if it is not in the dictionary
+    wtmp !  d# 0 ['] index-in each-chain if exit then
+    drop d# -1
 ;
 
 : wlines ( -- n ) \ how many lines the window shows
@@ -950,8 +991,27 @@ create hovoy 0 ,
     overlays-on
 ;
 
-: wfirst ( -- ) \ the first time it is drawn
-    true winit !  d# 0 wpick
+\ the header laid last: the highest of the chains' first
+: last-made ( -- hdr|0 )
+    d# 0  forth CHAINS bounds
+    begin 2dup xor while  dup @ >r rot r> max -rot  1+  repeat
+    2drop
+;
+
+create wmade 0 ,  \ the header laid last when the list went
+                  \ to it
+
+\ a word made since: the list goes to it, at its top
+: wnewest ( -- )
+    last-made dup wmade @ = if drop exit then
+    dup wmade !  hdr>i d# 0 max wtop !
+;
+
+: words-front ( win -- ) drop words-in wnewest ;
+
+\ the first time it is drawn: the word made last is shown
+: wfirst ( -- )
+    true winit !  wnewest  wtop @ wpick
     wwin @ CELL2 + @ PXSHIFT rshift d# 2 +  dup hovk 1+ !
     d# 18 * >c halloc hovk !
     ['] words-front wwin @ win-front !
@@ -978,7 +1038,7 @@ create hovoy 0 ,
         dup hname d# 13 min
         d# 2  wi @ d# 4 lshift  draw-text
         d# 0 inverse !
-        @
+        next-hdr
         d# 1 wi +!
     repeat
     drop

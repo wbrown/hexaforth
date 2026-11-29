@@ -64,4 +64,4 @@ include folds.fs        \ the peephole's rules: a table
 \ after all the other data
 include-fused           \ fused.fs: instructions as words, for the decompiler
 
-meta t' forth0 t' tstamp name-tables target
+meta t' hdp0 t' tstamp name-tables target

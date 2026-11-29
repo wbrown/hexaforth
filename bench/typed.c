@@ -3,11 +3,15 @@
 // typed read RUNS OUTPUT                       reads what the nucleus printed
 // typed word TYPED [--differ] NAME...          prints the runs of the named words
 // typed shown TYPED forth/fused.fs             compares the decompiler's table with what the nucleus compiled
+// typed held TYPED IMAGE.hex                   prints the runs that another image has at the same addresses
 //
-// Reports what the nucleus's own compiler makes of the system's code when
-// that code is typed at it.  RUNS is the output of `runs`: one line for
-// each straight-line run, with the word and address, the run as typed, a
-// bar, and the run as cross.fs compiled it.
+// Reports what the nucleus's joins make of cross.fs's instructions for the
+// system's code.  RUNS is the output of `runs`: one line for each
+// straight-line run, with the word and address, the run as cross.fs
+// compiles it with its peephole off (the run "as typed"), a bar, and the
+// run as cross.fs compiled it.  The source is never typed, so the
+// nucleus's own choice of what is in line, and the way it writes a number,
+// have no part in this (bench/weigh.c says which tools report those).
 //
 // `type` writes lines to be typed at the image's prompt.  Each run,
 // without the exit that ends it, is passed one instruction at a time to
@@ -48,6 +52,13 @@
 // table: the decompiler shows those as numbers.  Each is printed with the
 // number of times the nucleus compiled it and the first run it was in.  It
 // fails if the nucleus compiled no ALU instruction at all.
+//
+// `held` reads the same file and an image, and prints the lines of the
+// file whose run is in the image: the instructions cross.fs compiled, at
+// the run's address.  A machine's boot image is its system without the
+// applications, so the system's whole image has the boot image's runs, and
+// work counted on the whole image weighs them (bench/weigh.c).  It fails
+// if the image has none of the runs.
 //
 
 #include "../util/image.h"
@@ -208,15 +219,58 @@ static int shown(const char* typed, const char* fused) {
     return(0);
 }
 
+// Prints the lines of the output of `read` whose run an image has: the
+// instructions cross.fs compiled, at the run's address.  It says on stderr
+// how many runs the image has and how many it lacks.
+static int held(const char* typed, const char* hex) {
+    uint8_t* image;
+    size_t len = load_image(hex, &image);
+    const uint16_t* code = (const uint16_t*)image;
+    long places = (long)(len / sizeof(uint16_t));
+    FILE* in = fopen(typed, "r");
+    if (!in) { perror(typed); return(1); }
+    char* line = NULL;
+    long room = 0, runs = 0, has = 0;
+    while (line_of(in, &line, &room)) {
+        size_t all = strcspn(line, " ");
+        long at = -1;
+        for(size_t idx=0; idx < all; idx++) if (line[idx] == '@') at = strtol(line + idx + 1, NULL, 16);
+        const char* part = line + all;                      // search after the word, because a word's name can have a bar in it
+        for(int n=0; n < 2 && part; n++) part = strchr(part + 1, '|');
+        const char* end = part ? strchr(part + 1, '|') : NULL;
+        if (at < 0 || !end) { fprintf(stderr, "typed: this is not a run: %s", line); return(1); }
+        runs++;
+        int there = 1;
+        const char* is = part + 1;
+        for(long place=at; there; place++) {
+            char* after;
+            long ins = strtol(is, &after, 16);
+            if (after == is || after > end) break;
+            there = place < places && code[place] == (uint16_t)ins;
+            is = after;
+        }
+        if (!there) continue;
+        fputs(line, stdout);
+        has++;
+    }
+    fclose(in);
+    fprintf(stderr, "%s has %ld of the %ld runs of %s where they are there, and lacks %ld\n", hex, has, runs, typed, runs - has);
+    if (!has) { fprintf(stderr, "typed: %s has none of the runs\n", hex); return(1); }
+    return(0);
+}
+
 int main(int argc, char *argv[]) {
-    if (argc < 4 || (strcmp(argv[1], "type") && strcmp(argv[1], "read") && strcmp(argv[1], "word") && strcmp(argv[1], "shown"))) {
+    if (argc < 4 || (strcmp(argv[1], "type") && strcmp(argv[1], "read") && strcmp(argv[1], "word") && strcmp(argv[1], "shown")
+                     && strcmp(argv[1], "held"))) {
         fprintf(stderr, "usage: typed type RUNS IMAGE.hex IMAGE.tables\n       typed read RUNS OUTPUT\n"
-                        "       typed word TYPED [--differ] NAME...\n       typed shown TYPED forth/fused.fs\n");
+                        "       typed word TYPED [--differ] NAME...\n       typed shown TYPED forth/fused.fs\n"
+                        "       typed held TYPED IMAGE.hex\n");
         return(1);
     }
     init_opcodes(FORTH_WORDS);
     if (!strcmp(argv[1], "word")) return(show_words(argv[2], argc - 3, argv + 3));
     if (!strcmp(argv[1], "shown")) return(shown(argv[2], argv[3]));
+    if (!strcmp(argv[1], "held")) return(held(argv[2], argv[3]));
     uint16_t exit_ins = ins_named("exit");
     if (!exit_ins) {
         fprintf(stderr, "typed: exit is not one instruction\n");

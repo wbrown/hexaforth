@@ -427,6 +427,10 @@ function(machine_tests NAME)
                                 ${AT}/booted/disk.img ${AT}/nuc.hex ${AT}/nuc.tables > ${AT}/booted/sizes.txt
             COMMAND           ${ECHO} "what the machine ${NAME} compiled at its boot: ${AT}/booted/sizes.txt"
             COMMAND           ${KEEP} booted ${AT}/boot/nuc.hex ${AT}/booted/sizes.txt)
+    # booted-NAME leaves the machine's memory as it was when it had booted,
+    # and its disk, which has the names of the words it compiled.  A target
+    # that reads either runs it first.
+    owned(booted-${NAME} ${AT}/booted/memory ${AT}/booted/disk.img)
 endfunction()
 
 # After any change to a compiler or a peephole: the image against the image
@@ -467,6 +471,48 @@ function(listed NAME)
             COMMAND           ${ECHO} "the image of the machine ${NAME}, laid out: ${AT}/listing.txt"
             COMMAND           ${KEEP} listing ${AT}/nuc.hex ${AT}/listing.txt ${L}/desktop.counts ${L}/profile.txt
             COMMENT           "The machine ${NAME}'s image as it is laid out (what went wrong, if anything did, is in ${L})")
+endfunction()
+
+# `booted-work-64` and the like: what the nucleus's own compiler costs the
+# desktop's work.  The profile's activities (bench/profile.c) are run on
+# two machines: the system as cross.fs compiles it, and the machine that
+# starts from its ROM and compiles the applications from the source on its
+# disk (boot-system-NAME).  The work is the same, and the boot is in
+# neither.  `compared --booted` then sets each word the machine compiled
+# beside cross.fs's word of the same name: how long each is, and what each
+# ran (bench/compared.c).  This is the measure of what the nucleus compiles
+# from source.  The reports are in build/NAME/booted-work/.  activities.txt
+# has each activity's work on the two machines, and is read first.  Paging
+# through the Words window does other work on a booted machine, whose
+# dictionary is in another order, so the total of all the activities says
+# nothing by itself.  The activities that drew the same on both machines
+# are like for like, and activities.txt totals those by themselves: an
+# activity drew the same if the code of DRAWING_FILES, which cross.fs
+# compiles on both, ran the same instructions for it.  compared.txt has the
+# words.  ONLY in the environment keeps the words to the activities whose
+# names contain its value (bench/profile.c).
+set(DRAWING_FILES display.fs,region.fs,gfx.fs)          # the source that draws, as an image's .sizes names it
+set(DITHER_WORDS ${CMAKE_SOURCE_DIR}/bench/dither.fs)   # the benchmark's dither, which the profile types last (DITHERS)
+function(worked NAME)
+    set(AT ${BUILD}/${NAME})
+    set(BW ${AT}/booted-work)
+    report(booted-work-${NAME}
+            COMMAND           ${MKDIR} ${BW}/built ${BW}/booted
+            COMMAND           ${WITH} DRAWN=${DRAWING_FILES} DITHERS=${DITHER_WORDS}
+                                $<TARGET_FILE:profiler> ${AT}/nuc.hex ${AT}/nuc.tables ${AT}/nuc.sizes ${AT}/disk.img
+                                ${PICTURES} ${PICTURE} forth ${BW}/built > ${BW}/built.txt 2> ${BW}/built.log
+            COMMAND           ${WITH} BOOTED=${BW}/booted/memory DRAWN=${DRAWING_FILES} DITHERS=${DITHER_WORDS}
+                                $<TARGET_FILE:profiler> ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables ${AT}/boot/nuc.sizes
+                                ${AT}/boot/desk.img ${PICTURES} ${PICTURE} forth ${BW}/booted rom
+                                > ${BW}/booted.txt 2> ${BW}/booted.log
+            COMMAND           compared --profiles ${BW}/built.txt ${BW}/booted.txt > ${BW}/activities.txt
+            COMMAND           compared ${AT} ${BW}/built/desktop.counts ${AT}/boot ${BW}/booted/desktop.counts
+                                --booted ${BW}/booted/memory ${BW}/booted/disk.img > ${BW}/compared.txt
+            COMMAND           ${CAT} ${BW}/activities.txt
+            COMMAND           ${ECHO} "the same work by word: ${BW}/compared.txt"
+            COMMAND           ${KEEP} booted-work ${AT}/boot/nuc.hex ${BW}/activities.txt ${BW}/compared.txt ${BW}/built.txt
+                                ${BW}/booted.txt ${BW}/built/desktop.counts ${BW}/booted/desktop.counts
+            COMMENT           "The desktop's work on the machine ${NAME}, booted from its disk and as cross.fs compiles it (what went wrong, if anything did, is in ${BW})")
 endfunction()
 
 # Where a machine's memory goes: memory-map-NAME prints the map (util/map.c)
@@ -543,8 +589,12 @@ endfunction()
 # loops.  What the machine said, the work by place and the reports are in
 # build/NAME/compiling/, where `disasm_hex ... --counts` reads the work to
 # say how often each instruction of a word was run.  And the reference VM
-# that watches the dictionary searched (bench/finds.c), for finding-NAME.
+# that watches the dictionary searched (bench/finds.c), for finding-NAME,
+# and the one that watches what the peephole asks its model
+# (bench/asked.c), for asked-NAME.
 machine_tool(finds bench/finds.c)
+machine_tool(asked bench/asked.c)
+set(PEEPHOLE_FILES join.fs,compose.fs)                  # the source of the nucleus's peephole, as an image's .sizes names it
 function(compiled NAME)
     set(AT ${BUILD}/${NAME})
     set(CP ${AT}/compiling)
@@ -560,12 +610,29 @@ function(compiled NAME)
             COMMAND           ${KEEP} compiling ${AT}/boot/nuc.hex ${CP}/work ${CP}/boot.out ${CP}/costs.txt
                                 ${CP}/paths.txt ${CP}/loops.txt ${CP}/vars.txt
             VERBATIM)
+    # compiling-NAME makes the work by place.  A target that reads that
+    # file runs it first.
+    owned(compiling-${NAME} ${CP}/work)
+
+    # `shorter-peephole-64` and the like: what would make the nucleus's
+    # peephole (PEEPHOLE_FILES) cost that boot less.  Every run of its
+    # words and every loop there is searched for the fewest instructions
+    # that do it, and each is weighed by how often the boot ran it (shorter
+    # --files).  It takes as long as its searches do: what is found is in
+    # build/NAME/compiling/shorter-peephole.txt, and the run each search is
+    # of in shorter-peephole.log there.
+    report(shorter-peephole-${NAME}
+            COMMAND           shorter ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables
+                                --files ${AT}/boot/nuc.sizes ${PEEPHOLE_FILES} ${CP}/work ${CP}/shorter-peephole.txt
+                                2> ${CP}/shorter-peephole.log
+            COMMAND           ${KEEP} shorter-peephole ${AT}/boot/nuc.hex ${CP}/shorter-peephole.txt
+            VERBATIM)
 
     # `finding-64` and the like: what that boot asks the dictionary for.
     # The same machine is run on the reference VM that watches sfind
     # (bench/finds.c): how often it is asked, how many headers it looks at,
-    # what it would look at were the dictionary several chains, and each
-    # name by what was looked at for it.  It is in
+    # what each chain of the dictionary had of both, and each name by what
+    # was looked at for it.  It is in
     # build/NAME/compiling/finds.txt.
     report(finding-${NAME}
             COMMAND           ${MKDIR} ${CP}
@@ -576,6 +643,83 @@ function(compiled NAME)
             COMMAND           ${CAT} ${CP}/finds.txt
             COMMAND           ${KEEP} finding ${AT}/boot/nuc.hex ${CP}/finds.txt
             VERBATIM)
+
+    # `asked-64` and the like: what that boot asks the peephole's model.
+    # The same machine is run on the reference VM that watches jtwo and
+    # jthree (bench/asked.c): how often two or three instructions are
+    # given to be made one, how many different questions that is, how many
+    # have an answer, and the instructions run to answer a question that
+    # was asked before.  It is in build/NAME/compiling/asked.txt.
+    report(asked-${NAME}
+            COMMAND           ${MKDIR} ${CP}
+            COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/desk.img
+            COMMAND           ${WITH} ASKED=${CP}/asked.txt ASKED_QUESTIONS=${CP}/questions.txt
+                                ASKED_NAMES=${AT}/boot/nuc.tables
+                                $<TARGET_FILE:asked> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
+                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/asked.out 2>&1
+            COMMAND           ${CAT} ${CP}/asked.txt
+            COMMAND           ${KEEP} asked ${AT}/boot/nuc.hex ${CP}/asked.txt ${CP}/questions.txt
+            VERBATIM)
+    # asked-NAME writes every question the boot asked.  A target that reads
+    # that file runs it first.
+    owned(asked-${NAME} ${CP}/questions.txt)
+
+    # `never-64` and the like: what a table of the kinds of instruction
+    # that are never one instruction together spares the model, of those
+    # questions (util/pairs.c, never, which says what a kind is and what
+    # the step is asked), for several choices of what a kind is, each with
+    # the table's size.  The nucleus has such a table (util/joins.c), so
+    # the questions are the ones it let through.  It is in
+    # build/NAME/compiling/never.txt.
+    report(never-${NAME}
+            COMMAND           pair-rules never ${AT}/boot/nuc.hex ${CP}/questions.txt > ${CP}/never.txt
+            COMMAND           ${CAT} ${CP}/never.txt
+            COMMAND           ${KEEP} never ${AT}/boot/nuc.hex ${CP}/never.txt
+            VERBATIM)
+endfunction()
+
+# `peephole-64` and the same target for each other machine: what the
+# nucleus's joins make of cross.fs's instructions for a machine's code,
+# beside what cross.fs's peephole makes of them (bench/weigh.c, which says
+# why this is not what the nucleus compiles from source: booted-work-NAME
+# reports that).  The target `peephole` reports this for the whole
+# system on the first machine, which is the only machine that holds the
+# whole system built with the peephole off (cmake/reports.cmake).  This
+# target reports it for the code of the machine's boot image, which is the
+# system without the applications.  tabled() passes each run of that code
+# to the nucleus's emit1 (cmake/default-machine.cmake).  The whole image has the
+# same runs at the same addresses, and `typed held` keeps exactly those
+# runs, so the work of the desktop and of the drawing benchmark, counted on
+# the whole image, weighs them.  The report is
+# build/NAME/peephole/peephole.txt.  Beside it, kinds.txt has every kind of
+# run that cross.fs makes shorter, and words.txt has the words.
+tool(weigh bench/weigh.c vm_opcodes.c vm_debug.c)
+machine_tool(desktop_test_counted test/desktop_test.c ${DESK_SOURCES} ${COUNTED_SOURCES})
+target_compile_definitions(desktop_test_counted PRIVATE COUNTING_A_TEST)
+function(weighed NAME)
+    set(AT ${BUILD}/${NAME})
+    set(PH ${AT}/peephole)
+    report(peephole-${NAME}
+            COMMAND           ${MKDIR} ${PH}/desktop
+            COMMAND           typed held ${AT}/untabled/boot/typed.txt ${AT}/nuc.hex
+                                > ${PH}/typed.txt 2> ${PH}/held.txt
+            COMMAND           ${COPY} ${AT}/disk.img ${PH}/disk.img
+            COMMAND           ${REMOVE} ${PH}/idle.counts ${PH}/draw.counts ${PH}/desktop.counts
+            COMMAND           ${WITH} RUN_COUNTS=${PH}/idle.counts
+                                $<TARGET_FILE:counting> ${AT}/nuc.hex ${PH}/disk.img
+                                < bench/idle.fs > ${PH}/idle.log 2>&1
+            COMMAND           ${WITH} RUN_COUNTS=${PH}/draw.counts
+                                $<TARGET_FILE:counting> ${AT}/nuc.hex ${PH}/disk.img
+                                < bench/draw.fs > ${PH}/draw.log 2>&1
+            COMMAND           ${WITH} RUN_COUNTS=${PH}/desktop.counts
+                                $<TARGET_FILE:desktop_test_counted> ${AT}/nuc.hex ${PH}/disk.img ${PICTURES}
+                                ${PICTURE} forth ${PH}/desktop names > ${PH}/desktop.log 2>&1
+            COMMAND           weigh ${PH}/typed.txt ${AT}/nuc.sizes ${PH} desktop draw
+                                > ${PH}/peephole.txt 2> ${PH}/weigh.log
+            COMMAND           ${CAT} ${PH}/held.txt ${PH}/peephole.txt
+            COMMAND           ${KEEP} peephole-${NAME} ${AT}/nuc.hex ${PH}/peephole.txt ${PH}/kinds.txt ${PH}/words.txt
+                                ${PH}/typed.txt ${PH}/held.txt
+            COMMENT           "The nucleus's joins on cross.fs's instructions for the machine ${NAME}'s boot code, weighed (each step's log is in ${PH})")
 endfunction()
 
 # util/machines, a line a machine: the bits of a cell, the log2 of memory's
@@ -609,6 +753,8 @@ foreach(LINE ${MACHINE_LINES})
         listed(${CELL})
         mapped(${CELL})
         compiled(${CELL})
+        weighed(${CELL})
+        worked(${CELL})
         if(ADDR EQUAL 16)                               # 64K cells
             picture_system(${CELL})
         endif()

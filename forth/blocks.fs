@@ -150,7 +150,8 @@ header stay-xt create stay-xt 0 ,
 nearby
 : begins? ( -- f ) \ is nothing being defined?
     state @ if false exit then
-    lastword @ dup 0= swap forth @ = or
+    lastword @ ?dup 0= if true exit then
+    dup its-chain @ =
 ;
 : begins ( -- ) \ a definition may begin here
     code-room

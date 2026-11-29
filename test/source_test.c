@@ -116,6 +116,14 @@ static void disk_is(const char* path) {
 }
 
 static void run(const check* test, bool block) {
+    // A check with more cells than it has room for was cut short where it
+    // is written, with only a warning from the compiler.
+    const int room = (int)(sizeof(test->leaves) / sizeof(test->leaves[0]));
+    if (test->count > room) {
+        printf("FAIL %s: it leaves %d cells, and a check has room for %d\n", test->label, test->count, room);
+        checks++, failed++;
+        return;
+    }
     start();
     line("%d", UNDER);
     if (block) {

@@ -40,6 +40,10 @@
 // Every character a name can have that is not a letter.
 #define EVERY "!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~"
 
+// A line of TYPED_MOST characters: a 1, blanks, and a 2 as its last.
+#define BLANKS "                "
+#define FULL_LINE "1" BLANKS BLANKS BLANKS BLANKS BLANKS BLANKS BLANKS "              " "2"
+
 typedef struct {
     const char* label;
     const char* typed;
@@ -238,6 +242,22 @@ static check CHECKS[] = {
     {"false and true after a drop are one instruction",
      ": a drop false ; long a  : b 2drop true ; long b  1 2 a  3 4 5 b", 6, {1, 1, 1, 0, 3, -1}},
     {"and so is -1 after a drop", ": c drop -1 ; long c  6 7 c", 3, {1, 6, -1}},
+    // A dup, a variable fetched with a number added to it, and a fetch
+    // that compares: the cell is compared with the top and the top stays.
+    // The dup is joined into the compare, which leaves three instructions.
+    // `gw` gives `gq` a table through blk, a variable one instruction
+    // fetches.
+    {"a dup before a variable's cell that is fetched and compared",
+     "create gt 10 , 20 , 30 ,  : gq dup blk @ 2 + @ u< ; long gq  : gw blk @ >r gt blk ! gq r> blk ! ;  25 gw  35 gw",
+     5, {3, 25, -1, 35, 0}},
+    // A dup, r@ or r>, and an instruction that uses the copy and what
+    // was pushed: a store, an add, an or.  The dup is joined into that
+    // instruction, the push then joins the >r before it, and each word
+    // comes to one instruction.
+    {"a dup before r@, and a store that uses both",
+     ": sq >r dup r@ ! r> drop ; long sq  variable sv  7 sv sq  sv @", 3, {1, 7, 7}},
+    {"a dup before r@ or r>, and an add or an or that uses both",
+     ": aq >r dup r@ + r> drop ; long aq  : oq >r dup r> or ; long oq  3 4 aq  5 2 oq", 6, {1, 1, 3, 7, 5, 7}},
     // `0=` after an instruction that leaves a flag is `invert`.  After
     // such an instruction, `dup 0=` is `dup invert`, which is one
     // instruction.
@@ -441,7 +461,10 @@ static check CHECKS[] = {
     // the same as its lower-case letter.  A name that is a prefix of
     // another name is a different name, whichever cell the two first
     // differ in.  Every character a name can have is distinct, and comes
-    // back unchanged when the name is read out of the header (name>).
+    // back unchanged when the name is read out of the header (name>).  The
+    // header of the word defined last is the first of its chain, and is
+    // the one at the highest address of the chains' firsts (NEWEST).
+#define NEWEST ": newest 0 forth CHAINS bounds do i @ max loop ; "
     {"a capital is its letter", ": a-b!? 7 ; a-b!? A-B!?", 2, {7, 7}},
     {"a name that is the start of another", ": abc 1 ; : abcd 2 ; : ab 3 ; abc abcd ab", 3, {1, 2, 3}},
     {"names that part in each cell",
@@ -449,14 +472,87 @@ static check CHECKS[] = {
      5, {1, 2, 3, 4, 5}},
     {"every character a name can have", ": " EVERY " 5 ; " EVERY, 1, {5}},
     {"and they come back as they were",
-     ": " EVERY " 5 ; forth @ 2 + name> type", 0, {0}, "type " EVERY " ok"},
+     NEWEST ": " EVERY " 5 ; newest 2 + name> type", 0, {0}, "type " EVERY " ok"},
     {"a name of every letter",
-     ": abcdefghijklmnopqrstuvwxyz 6 ; forth @ 2 + name> type", 0, {0}, "type abcdefghijklmnopqrstuvwxyz ok"},
+     NEWEST ": abcdefghijklmnopqrstuvwxyz 6 ; newest 2 + name> type", 0, {0}, "type abcdefghijklmnopqrstuvwxyz ok"},
+
+    // Text is read a name at a time (parse-name) and up to a delimiter
+    // (parse).  Blanks before a name are passed over, however many there
+    // are and wherever in a cell they start and end.  A blank is a space
+    // or any character below one, so a tab is a blank.  Text can start and
+    // end at any byte: each line here has a different number of
+    // characters before the words that are parsed, and the text of s" is
+    // wherever its definition's code put it.
+#define PN ": pn parse-name nip ; "
+#define PD ": pd [char] ) parse nip ; "
+    {"blanks before a name, of every length up to two cells of 64 bits",
+     "1 2  3   4    5     6      7       8        9\n"
+     "         10          11           12            13\n"
+     "             14              15               16\n"
+     "                17 + + + + + + + + + + + + + + + +",
+     1, {153}},
+    {"a tab is a blank", "1\t2\t+\t \t 4 +", 1, {7}},
+    {"a name's length, a character more each time",
+     PN "pn a pn ab pn abc pn abcd pn abcde pn abcdef pn abcdefg pn abcdefgh", 8,
+     {1, 2, 3, 4, 5, 6, 7, 8}},
+    {"and of names longer than a cell", PN "pn abcdefghi pn abcdefghijklmnopq pn abcdefghijklmnopqrstuvwxyz0123456", 3,
+     {9, 17, 33}},
+    {"a name where a line ends, and no name after it", PN "pn\n" "pn   \n" "pn x", 3, {0, 0, 1}},
+    {"the word after a name is read from the right place",
+     PN "pn a 1 pn abc 3 pn abcdefgh 8 pn abcdefghi 9", 8, {1, 1, 3, 3, 8, 8, 9, 9}},
+    {"text up to a delimiter, which may be at once or missing",
+     PD "pd abc) pd ) pd  two words) pd a much longer run of text than any cell holds) 5\n" "pd the rest", 6,
+     {3, 0, 10, 45, 5, 8}},
+    {"the blanks before a delimiter are kept", PD "pd    ) pd x   ) pd         )", 3, {3, 4, 8}},
+    {"a comment in brackets, and one to the end of the line",
+     "1 ( two ) 2 ( three) ( ) 3 \\ 4 5\n" "+ +", 1, {6}},
+    {"a character above the letters, before a blank", "( caf\xc3\xa9 ) 7 ( \xc3\xa9) 8", 2, {7, 8}},
+    {"text compiled into a definition, with blanks at its start and its end",
+     ": t s\"   3    4 +   \" evaluate ; t  : u s\" 5\" evaluate ; u  : v s\"  \" evaluate ; v", 2, {7, 5}},
+    {"a string keeps its blanks", ": t s\" a b  c \" nip ; t  : u s\" \" nip ; u", 2, {7, 0}},
+    {"a character, by char and by [char]", "char a  char abc  : t [char] z ; t", 3, {97, 97, 122}},
+    // An instruction is fetched from wherever it is in its cell (i@).
+    // Eight are stored past the code, each a different number, and each is
+    // fetched back.  Some have every bit set or the top bit set, so a
+    // fetch that took a bit of the instruction beside it, or lost one of
+    // its own, gives another number.
+    {"an instruction fetched from each place in a cell",
+     "cp @ 400 + -4 and constant z\n"
+     "65535 z i!  32769 z 1+ i!  4660 z 2 + i!  0 z 3 + i!\n"
+     "43981 z 4 + i!  1 z 5 + i!  65534 z 6 + i!  21845 z 7 + i!\n"
+     "z i@  z 1+ i@  z 2 + i@  z 3 + i@  z 4 + i@  z 5 + i@  z 6 + i@  z 7 + i@",
+     8, {65535, 32769, 4660, 0, 43981, 1, 65534, 21845}},
+    // Code is made zero between two instructions (uncoded, placement.fs),
+    // which on a machine of wider cells are anywhere in their cells.
+    // Thirty-two instructions are laid past the code, some of them are made
+    // zero, and every one of the thirty-two must then be as it should: zero
+    // from `f` up to `e`, and as it was laid before and after.  The ranges
+    // start and end at each place in a cell of four instructions, and are
+    // of no instruction, of one, of fewer than a cell and of several cells.
+    {"code made zero between two instructions, wherever in their cells",
+     "cp @ 400 + -4 and constant z  variable f  variable e\n"
+     ": lay ( -- ) z 32 bounds do 4660 i i! loop ;\n"
+     ": right? ( i -- flag ) dup z + i@ 0=  over f @ < 0=  rot e @ <  and = ;\n"
+     ": all? ( -- flag ) true 32 0 do i right? and loop ;\n"
+     ": un ( f e -- flag ) e ! f !  lay  z e @ +  z f @ +  uncoded  all? ;\n"
+     "7 23 un  5 26 un  6 13 un  4 28 un  9 10 un  6 25 un  5 13 un  9 9 un", 8, {-1, -1, -1, -1, -1, -1, -1, -1}},
+    // The longest line the tools type (TYPED_MOST, nucleus.h).  Its last
+    // character is a number, which is lost if the machine reads less.
+    {"a line as long as the machine reads is read whole", FULL_LINE, 2, {1, 2}},
     {""}};
+_Static_assert(sizeof(FULL_LINE) - 1 == TYPED_MOST, "FULL_LINE is to be a line of exactly TYPED_MOST characters");
 
 static int checks, compared, failed;
 
 static void run(const check* test) {
+    // A check with more cells than it has room for was cut short where it
+    // is written, with only a warning from the compiler.
+    const int room = (int)(sizeof(test->leaves) / sizeof(test->leaves[0]));
+    if (test->count > room) {
+        printf("FAIL %s: it leaves %d cells, and a check has room for %d\n", test->label, test->count, room);
+        checks++, failed++;
+        return;
+    }
     start();
     line("code-on");            // continue compiling after all the existing code (placement.fs)
     line("%d constant var-base", (int)VAR_BASE);

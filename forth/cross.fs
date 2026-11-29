@@ -417,6 +417,9 @@ variable saids#     0 saids# !
     file-now @ r@ !  latest name>string r> cell+ 2!
     1 saids# +!
 ;
+variable said-order  0 said-order !         \ the headers' numbers in the order of use, a cell each (headers-ordered)
+: ordered-header ( i -- a ) \ the cell the i'th header in that order is at
+    cells said-order @ + @ said-at 3 cells + @ ;
 
 \ ---- how often the source says each name
 \
@@ -755,7 +758,7 @@ display-ok
 addr-bits #16 > 0= constant small           \ a machine whose memory is 64K cells
 small [if] $6000 [else] cell-bits #64 < [if] $c000 [else] $a800 [then] [then] constant hdr-base
 hdr-base thp !
-data-base cell-bytes + tdp !                \ the first cell of the data is `forth`
+data-base dict-chains cell-bytes * + tdp !  \ the first cells of the data are `forth`: a cell for each chain
 small [if] $4000 [else] $8000 [then] constant code-base
 small [if] $4000 [else] $8000 [then] constant code-size
 code-base 2* page-min !
@@ -908,13 +911,19 @@ variable top-kept  0 top-kept !     \ the cells at the top of memory that the RO
 \ added.  A wider number is its high part shifted left 36 and the
 \ rest added; a negative one is its complement and an invert.
 
+\ A chunk that is added is part of a number that is still being
+\ compiled.  At such a chunk the machine is asked about the
+\ number alone, and about the run it ends when what follows the
+\ number is compiled (fuse-lit).
+variable mid-number  false mid-number !
+
 : chunks ( u36 push? -- ) \ the chunks that are not zero, highest first
     swap
     3 0 do
         dup 2 i - 12 * rshift $fff and ?dup if
             2 i - 12 lshift or  h# 8000 or
-            2 pick 0= if h# 4000 or then
-            tcode,
+            2 pick 0= if h# 4000 or  true mid-number ! then
+            tcode,  false mid-number !
             nip false swap
         then
     loop
@@ -942,8 +951,8 @@ variable top-kept  0 top-kept !     \ the cells at the top of memory that the RO
 \ A run with a number in it is given to the machine whole
 \ (machine-lit), as tokens: an ALU instruction, a push of a
 \ number, an add of one, or a variable's instruction.  A run is
-\ up to four tokens and the one being compiled, which may be a
-\ conditional branch: that stays.
+\ up to tk-most tokens and the one being compiled, which may be
+\ a conditional branch: that stays.
 
 : lval ( insn -- n ) dup h# fff and swap 12 rshift 3 and 12 * lshift ;
 : alu-tok? ( insn -- f ) dup h# e000 and h# 6000 =  swap h# 1000 and 0=  and ;
@@ -992,14 +1001,15 @@ variable top-kept  0 top-kept !     \ the cells at the top of memory that the RO
     0 0
 ;
 
-create tk-at   4 cells allot    \ of each token found: where it starts,
-create tk-kind 4 cells allot    \ its kind,
-create tk-val  4 cells allot    \ and what it is
+5 constant tk-most              \ the most tokens of a run before the one being compiled
+create tk-at   tk-most cells allot  \ of each token found: where it starts,
+create tk-kind tk-most cells allot  \ its kind,
+create tk-val  tk-most cells allot  \ and what it is
 variable tk-n                   \ how many were found
-: toks ( -- ) \ the tokens before tcp, nearest first, up to four
+: toks ( -- ) \ the tokens before tcp, nearest first, up to tk-most
     0 tk-n !  tcp @
     begin
-        tk-n @ 4 <
+        tk-n @ tk-most <
     while
         tok  over 0= if 2drop drop exit then
         tk-n @ cells >r
@@ -1066,6 +1076,7 @@ variable fl-run#
     dup h# e000 and h# 2000 = if 2 fl-trig ! else
     false exit then then then then
     toks
+    mid-number @ if tk-n @ 1 min tk-n ! then        \ the number alone
     tk-n @ 0= if false exit then
     tk-kind @ 2 = if                                \ a push that has a shorter form
         tcp @ tk-at @ - 2/  dup tk-val @ litcost >  over fusable? and if
@@ -1216,9 +1227,11 @@ variable nksh                               \ and the bit of the last cell the n
 
 : tname, ( c-addr u -- ) name-pack  nk# @ 0 ?do nk i cells + @ tcell, loop ;
 
-\ the same codes as two tables for the machine, a byte an entry:
-\ the code of each character, and the character of each code
-: codes-of-chars, ( -- ) 128 0 do i 33 < i 127 = or if 29 else i n-code then tc, loop ;
+\ the same codes as two tables for the machine: the code of each
+\ character, a cell an entry, which is read for every character of
+\ a name that is looked up; and the character of each code, a byte
+\ an entry
+: codes-of-chars, ( -- ) 128 0 do i 33 < i 127 = or if 29 else i n-code then tcell, loop ;
 : chars-of-codes, ( -- )
     0 tc,  [char] z 1+ [char] a do i tc, loop
     n-directs 0 do n-direct i + c@ tc, loop  0 tc, 0 tc,
@@ -1279,7 +1292,10 @@ create into-name 64 allot                   \ the name it gave, counted
     into-given @ abort" a word runs on into a definition that is not the one it says (;into)"
 ;
 
+variable ordered  false ordered !           \ true once the headers are linked into their chains (headers-ordered)
+
 : (header) ( immediate? "name" -- ) \ a header for the definition that starts here
+    ordered @ abort" a header after the image's headers were linked into their chains"
     ?own-page
     into-header
     label
@@ -1709,10 +1725,11 @@ variable nt#  0 nt# !
 \ The file: a block that says where the rest is (name-tables),
 \ then blocks that are how many records each has and the records.
 disk-block cell-bytes / constant nt-blk     \ cells in a block of the disk
-create ntf nt-room cells allot
+disk-names-blocks nt-blk * constant ntf-room    \ and in the blocks a disk has for the file
+create ntf ntf-room cells allot
 variable ntf#
 : ntf, ( x -- )
-    ntf# @ nt-room = abort" the file of names is longer than there is room for"
+    ntf# @ ntf-room = abort" the file of names is longer than the blocks a disk has for it"
     ntf ntf# @ cells + !  1 ntf# +!
 ;
 create nti nt-blk cells allot               \ the first key of each block of the runs
@@ -1785,20 +1802,18 @@ variable nt-at                              \ the cell the block being filled st
         dup lbl-val lbl-data? 0= if dup true over lbl-val $ffff and nt-add then
         lbl-link
     repeat drop
-    link @ begin dup while dup false over hdr-xt nt-add  hdr-link repeat drop
+    saids# @ 0 ?do i ordered-header  dup false rot hdr-xt nt-add  loop
     nt-lay
 ;
 \ words that only push a number, by the number; and labels of
 \ data, by the address
 : number-table ( -- )
-    link @ begin
-        dup
-    while
-        dup hdr-xt thval if
+    saids# @ 0 ?do
+        i ordered-header  dup hdr-xt thval if
             over false rot nt-add
         then
-        hdr-link
-    repeat drop
+        drop
+    loop
     llink @ begin
         dup
     while
@@ -2087,7 +2102,8 @@ both-flag:: LEFT-LOW?  disp-left-low 0<> ;
 ( Memory )
 
 both:: VARS       var-base literal ;                \ the first cell one instruction can fetch
-:: forth          var-base literal ;                \ which holds the address of the header a search starts at
+:: forth          var-base literal ;                \ from which a cell for each chain holds the address of its first header
+both:: CHAINS     dict-chains literal ;             \ how many chains the dictionary is
 both:: HDR-BASE   hdr-base literal ;
 both:: HDR-LIMIT  code-base 2* literal ;            \ where headers made at run time stop: a byte
 both:: DATA-LIMIT data-limit literal ;
@@ -2152,6 +2168,10 @@ both-flag:: BOOTING? booting ;
 
 both:: (>c)      byte-shift literal s" lshift" evaluate ;  \ a cell's byte address
 both:: (c>)       byte-shift literal s" rshift" evaluate ;  \ the cell a byte is in
+\ the cell an instruction is in
+:: (i>)  byte-shift 1 > if byte-shift 1- literal s" rshift" evaluate then ;
+\ the first instruction of a cell
+:: (>i)  byte-shift 1 > if byte-shift 1- literal s" lshift" evaluate then ;
 both:: RAW>SRC    disp-ink-black 0= if s" invert" evaluate then ;   \ a set bit is black
 both:: PIXR   disp-left-low if s" lshift" else s" rshift" then evaluate ;  \ pixels to the right
 both:: PIXL   disp-left-low if s" rshift" else s" lshift" then evaluate ;
@@ -2348,17 +2368,23 @@ create ntb 8 allot
 ;
 \ ---- the order the image's headers are searched in
 \
-\ The image's headers are linked in the order of how often the
-\ source uses each one's name (said-counts): the one used most
-\ is the first looked at (sfind, nuc.fs).  Headers of one name
-\ stay newest first.
-variable ordered  false ordered !
+\ The dictionary is chains, and a name's first cell says which
+\ it is in (chains.fs).  The headers of a chain are linked in
+\ the order of how often the source uses each one's name
+\ (said-counts): the one used most is the first looked at
+\ (sfind, nuc.fs).  Headers of one name stay newest first.
+create heads  dict-chains cells allot       \ the cell the first header of each chain is at, or 0
+heads dict-chains cells erase
+variable 'chain#  0 'chain# !               \ chains.fs's chain#, as gforth compiled it
+: hdr-chain ( a -- n ) \ the chain the header at the cell a is in
+    2 + hdr-link  'chain# @ execute ;
 : said-times ( i -- n ) said-at cell+ 2@ said-count dup if @ then ;
 : header-of ( i -- a ) said-at 3 cells + @ ;
 : headers-ordered ( -- )
     ordered @  saids# @ 0=  or if exit then
     true ordered !
-    here  saids# @ cells allot  { order }           \ which header is looked at first, second and so on
+    here  saids# @ cells allot  { order }           \ which header is used most, second most and so on
+    order said-order !
     saids# @ 0 ?do  saids# @ 1- i -  order i cells + !  loop    \ as they are: the newest first
     saids# @ 1 ?do                                  \ each is put before those used less often
         order i cells + @ { h }
@@ -2371,21 +2397,23 @@ variable ordered  false ordered !
         repeat
         cells order + h swap !
     loop
-    saids# @ 0 ?do                                  \ each is linked to the next, and the last to 0
-        i 1+ saids# @ < if  order i 1+ cells + @ header-of  else 0 then
-        order i cells + @ header-of  tvar!
-    loop
+    0 saids# @ 1- do                                \ from the one used least, each goes before the rest of its chain
+        order i cells + @ header-of { h }
+        h hdr-chain cells heads + { c }
+        c @ h tvar!  h c !
+    -1 +loop
     order @ header-of link !
 ;
 
-\ forth0 and stamp are two variables of the image: the first is
-\ set to the first of the image's headers, the second to the stamp
-: name-tables ( forth0 stamp -- )
+\ hdp0 and stamp are two variables of the image: the first is
+\ set to the cell the image's headers end at, the second to the
+\ stamp
+: name-tables ( hdp0 stamp -- )
     headers-ordered
-    link @  tcp @ 16 lshift xor  lp @ 7 lshift xor  cell-mask and   ( forth0 stamp x )
-    dup rot tvar!                                       ( forth0 x )
-    link @ rot tvar!                                    ( x )
-    ntf nt-room cells erase  nt-blk ntf# !  0 nti# !
+    link @  tcp @ 16 lshift xor  lp @ 7 lshift xor  cell-mask and   ( hdp0 stamp x )
+    dup rot tvar!                                       ( hdp0 x )
+    thp @ cell-bytes 1- + byte-shift rshift  rot tvar!  ( x )
+    ntf ntf-room cells erase  nt-blk ntf# !  0 nti# !
     xt-table  nti# @  number-table                      ( x blocks )
     ntf# @ >r  0 ntf# !
     swap ntf,  dup ntf,  nti# @ swap - ntf,
@@ -2525,6 +2553,8 @@ s" literals.fs" false host-included
 s" conditional.fs" true host-included
 s" divide.fs" true host-included
 s" pixels.fs" false host-included
+s" chains.fs" false host-included
+s" chain#" common-wordlist search-wordlist 0= [if] .( chains.fs has no chain#) abort [then] 'chain# !
 
 1 file-now !  1 file-open cell+ !
 2dup false said-in
@@ -2693,7 +2723,7 @@ needs-written
 machine-written
 
 headers-ordered                         \ an image with no tables of names has not had it done
-link @ var-base tvar!
+:noname dict-chains 0 do  heads i cells + @  var-base i +  tvar!  loop ; execute
 plain @ 0= [if]
     inline-name create-output-file  dup inl-map call# @ rot write-file throw  close-file throw
 [then]

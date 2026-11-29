@@ -83,10 +83,18 @@ void line(const char* format, ...) {
     int more = vsnprintf(NULL, 0, format, args);        // measure the text first, then format it
     va_end(args);
     AS_MANY(typed, (long)typed_len + more + 2, typed_room);
+    const char* text = typed + typed_len;
     typed_len += vsnprintf(typed + typed_len, more + 1, format, again);
     va_end(again);
     typed[typed_len++] = '\n';
     typed[typed_len] = '\0';
+    for(const char* at = text; *at; at += strcspn(at, "\n") + 1) {
+        size_t len = strcspn(at, "\n");
+        if (len <= TYPED_MOST) continue;
+        fprintf(stderr, "this line is %zu characters, and the nucleus reads %d of a line and drops the rest:\n%.*s\n",
+                len, TYPED_MOST, (int)len, at);
+        exit(EXIT_FAILURE);
+    }
 }
 
 void keys(const void* bytes, size_t count) {

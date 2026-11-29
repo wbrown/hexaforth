@@ -15,9 +15,33 @@ header unbulk : cw-unbulk ( -- ) bulk-swap ;
 header high : cw-high ( -- ) bulk-swap ;
 header unhigh : cw-unhigh ( -- ) bulk-swap ;
 
+W32+? [if]
+\ ICELL-ROUND added to an instruction's number, and ICELL-MASK
+\ kept, is the next instruction that begins a cell
+meta
+:: ICELL-ROUND cell-bytes 2/ 1- literal ;
+:: ICELL-MASK cell-bytes 2/ negate literal ;
+target
+
+: unlaid ( end from -- ) \ zero, an instruction at a time
+    begin 2dup xor while  d# 0 over i!  1+  repeat  2drop ;
+
+\ whole cells are filled, and the instructions before the first
+\ and after the last are done one at a time
 header uncoded
 : uncoded ( end from -- ) \ the code between is made zero
-    begin 2dup xor while  d# 0 over i!  1+  repeat  2drop ;
+    2dup - d# 8 u< if unlaid exit then
+    dup ICELL-ROUND + ICELL-MASK and      ( end from up )
+    tuck swap unlaid                      ( end up )
+    over ICELL-MASK and >r                ( end up ) ( R: down )
+    d# 0 over (i>)  r@ (i>) over -        ( end up 0 a n )
+    cells-fill
+    drop r> unlaid ;
+[else]
+header uncoded
+: uncoded ( end from -- ) \ the code between is made zero
+    tuck - d# 0 -rot cells-fill ;
+[then]
 
 \ ---- the scratch
 

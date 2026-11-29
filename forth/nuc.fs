@@ -193,7 +193,14 @@ header field! : field! ( x c-addr mask -- )
 \ more, the two bytes at twice the instruction's number.
 W32+? [if]
 header i@
-: i@ ( ia -- w ) 2* ;into uw@
+: i@ ( ia -- w ) \ shifted to the top of its cell, and down
+    dup >r (i>) @                           ( x ) ( R: ia )
+    r> invert
+W32? [if]
+    d# 1 and
+[then]
+    d# 4 lshift lshift                      \ a count's low six bits shift
+    TOP16 rshift ;
 [then]
 header uw@
 : uw@ ( c-addr -- w ) h# ffff field@ ;
@@ -231,7 +238,7 @@ create "boot"
 create "error:"
     'e' c, 'r' c, 'r' c, 'o' c, 'r' c, ':' c, $20 c,
 
-\ forth, the header a search starts at, is the first cell of the data (cross.fs)
+\ forth, the first headers of the dictionary's chains, is the first cells of the data (cross.fs)
 create cp       0 ,         \ Code pointer, grows up,
 create cpn      0 ,         \ and where it goes on from after page 1
 create cpr      $e00 ,      \ and how far into a page a definition may begin
@@ -494,6 +501,10 @@ header cells-fill
 \ bits of a cell, and the top bit of its last cell is set
 \ (cross.fs lists the codes).  A name is looked up by packing it
 \ the same way into skey and comparing cells.
+\
+\ The dictionary is CHAINS chains of headers.  The cells from
+\ forth each hold the first header of one, or 0, and a name's
+\ first cell says which chain it is in (chains.fs).
 
 \ fields packed into cells
 create pto 0 ,              \ the cell in hand: the last with a field in it,
@@ -521,9 +532,11 @@ create pfull 0 ,            \ and how many bits of a cell fields have
 ;
 
 create skey #96 allot       \ 63 characters of two codes each, and a cell
+high
 create kcode codes-of-chars,    \ a character's code, plus 32 or 64 if it is of one of the two further lots
+unhigh
 
-: kcode@ ( c -- what ) h# 7f and kcode >c + c@ ;
+: kcode@ ( c -- what ) h# 7f and kcode + @ ;
 
 header >key
 : >key ( c-addr u -- n ) \ pack a name into skey; n is its size in cells
@@ -559,13 +572,22 @@ header samename?
     2drop false
 ;
 
-\ The search goes from forth's header along the links.  A header
-\ made here is linked before the rest; the image's are linked in
-\ order of use (cross.fs, headers-ordered).
+include chains.fs
+
+header its-chain
+: its-chain ( hdr -- a ) \ the cell that holds its chain's first
+    CELL2 + @ ;into chain
+header chain
+: chain ( x -- a ) \ and that of a name whose first cell is x
+    chain# forth + ;
+
+\ The search goes along the links of the name's chain.  A header
+\ made here is linked before the rest of its chain; the image's
+\ are linked in order of use (cross.fs, headers-ordered).
 header sfind
 : sfind ( c-addr u -- c-addr u 0 | xt flag ) \ flag: 1 immediate, -1 not
     2dup >key drop
-    skey @  forth @                         ( c-addr u key wp )
+    skey @  dup chain @                     ( c-addr u key wp )
     begin
         dup
     while
@@ -621,16 +643,17 @@ header name>
     nbuf >c  pto @ nbuf - >c  psh @ d# 3 rshift +
 ;
 
-header words : words ( -- ) \ prints every name, in search order
-    forth @
+\ prints every name: a chain after a chain, each in search order
+header words : words ( -- )
+    forth CHAINS bounds
     begin
-        dup
+        2dup xor
     while
-        dup CELL2 + name> type
-        space
-        @
+        dup @
+        begin dup while  dup CELL2 + name> type space  @  repeat
+        drop  1+
     repeat
-    drop
+    2drop
 ;
 
 \ In kcode a letter is its place in the alphabet, a figure 33-42.
@@ -712,27 +735,61 @@ header isspace?
     h# 21 u< ;
 
 
-: xt-skip   ( addr1 n1 xt -- addr2 n2 ) \ gforth
-    \ skip all characters satisfying xt ( c -- f )
+\ Text is read between two addresses of bytes: b, where the
+\ reading has got to, and e, where the text ends.
+
+\ b steps on while xt ( c -- f ) says yes to its character
+: stepped ( b e xt -- b' e )
     >r
-    BEGIN
+    begin
+        2dup xor
+    while
         over c@ r@ execute
-        over and
-    WHILE
-        d# 1 /string
-    REPEAT
-    rdrop ;
+    while
+        swap 1+ swap
+    repeat then
+    rdrop
+;
+
+create blank-cell  meta $2020202020202020 cell-mask and target ,
+
+\ past the cells of spaces from b that end by e, if a cell
+\ starts at b
+: spaced ( b e -- b' e )
+    over OFFSET-MASK and if exit then
+    dup (c>) >r  swap (c>)                  ( e c ) ( R: the last )
+    blank-cell @ swap                       ( e x c )
+    begin
+        dup r@ xor
+    while
+        2dup @ =
+    while
+        1+
+    repeat then
+    nip (>c) swap rdrop
+;
+
+\ past the blanks from b: by the cell where a cell is spaces
+: -blanks ( b e -- b' e )
+    begin
+        spaced  2dup xor
+    while
+        over c@ isspace?
+    while
+        swap 1+ swap
+    repeat then
+;
 
 header parse-name
 : parse-name ( "name" -- c-addr u )
-    unparsed
-    ['] isspace? xt-skip  over -rot
-    ['] isnotspace? xt-skip
+    unparsed bounds swap -blanks            ( start e )
+    over swap ['] isnotspace? stepped
 ;into parsed
 \ >in goes past what was parsed and the character that ended it
-: parsed ( start end rest -- c-addr u )
-    2dup d# 1 min + source drop - >in !
-    drop over -
+: parsed ( start end e -- c-addr u )
+    over = over + 1+                        ( start end next )
+    source drop - >in !
+    over -
 ;
 
 header isnotdelim
@@ -743,8 +800,8 @@ header isnotdelim
 header parse
 : parse ( c "ccc<c>" -- c-addr u )
     delim !
-    unparsed  over -rot
-    ['] isnotdelim xt-skip
+    unparsed bounds swap  over swap
+    ['] isnotdelim stepped
     parsed
 ;
 
@@ -920,9 +977,9 @@ header-imm begin
     dup d# 12 rshift if h# fff and h# 1000 or then
 ;
 
-: attach
+: attach ( -- ) \ the header being defined is its chain's first
     lastword @ ?dup if
-        forth !
+        dup its-chain !
     then
 ;
 
@@ -944,7 +1001,7 @@ header s,
     parse-name >key                         ( n )
     hdp @ over + CELL2 +  hdl @ u> d# 8 -throw
     \ the link
-    forth hdp @ swap >r dup                 ( n h h ) ( R: forth )
+    skey @ chain  hdp @ swap >r dup         ( n h h ) ( R: chain )
     lastword !                              ( n h )
     meta R->IN [IN] ->[T] d+1 alu target    ( n h h )       \ r@ @ over ! dup
     cp @ tuck rdrop                         ( n h xt h xt )

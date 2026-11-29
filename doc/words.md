@@ -66,7 +66,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `field@` | `( c-addr mask -- x )` |  |
 | `c!` | `( c c-addr -- )` |  |
 | `field!` | `( x c-addr mask -- )` |  |
-| `i@` | `( ia -- w )` |  |
+| `i@` | `( ia -- w )` | shifted to the top of its cell, and down |
 | `uw@` | `( c-addr -- w )` |  |
 | `i!` | `( w ia -- )` |  |
 | `w!` | `( w c-addr -- )` |  |
@@ -109,9 +109,11 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `cells-fill` | `( x a n -- )` |  |
 | `>key` | `( c-addr u -- n )` | pack a name into skey; n is its size in cells |
 | `samename?` | `( wp -- f )` | has the header that name? |
+| `its-chain` | `( hdr -- a )` | the cell that holds its chain's first |
+| `chain` | `( x -- a )` | and that of a name whose first cell is x |
 | `sfind` | `( c-addr u -- c-addr u 0 \| xt flag )` | flag: 1 immediate, -1 not |
 | `name>` | `( a -- c-addr u )` | the name whose cells start at a |
-| `words` | `( -- )` | prints every name, in search order |
+| `words` | `( -- )` |  |
 | `>number` | `( ud1 c-addr1 u1 -- ud2 c-addr2 u2 )` |  |
 | `cmove` | `( addr1 addr2 u -- )` |  |
 | `recurse` | `( -- )` | immediate |
@@ -379,12 +381,14 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `disp-banks` |  |  |
 | `disp-bank-step` |  |  |
 | `krom-bytes` |  |  |
+| `dict-chains` |  |  |
 | `disk-block` |  |  |
 | `disk-line` |  |  |
 | `disk-source-block` |  |  |
 | `disk-block-bits` |  |  |
 | `disk-drives` |  |  |
 | `disk-names-block` |  |  |
+| `disk-names-blocks` |  |  |
 | `disk-canvas-block` |  |  |
 | `disk-masks-block` |  |  |
 | `disk-mask32-block` |  |  |
@@ -427,6 +431,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `PXMASK` |  |  |
 | `PXSHIFT` |  |  |
 | `VARS` |  |  |
+| `CHAINS` |  |  |
 | `HDR-BASE` |  |  |
 | `HDR-LIMIT` |  |  |
 | `DATA-LIMIT` |  |  |
@@ -488,7 +493,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 
 | Word | Stack | Description |
 |---|---|---|
-| `forth0` | `( -- a )` | the image's first header |
+| `hdp0` | `( -- a )` | the cell its headers end at |
 | `tstamp` | `( -- a )` | the stamp of its names |
 | `fused-at` | `( -- a )` | where fused.fs's table is |
 

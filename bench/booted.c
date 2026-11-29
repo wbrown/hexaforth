@@ -1,5 +1,5 @@
 //
-// booted BOOT.hex BOOT.tables MEMORY DISK.img WHOLE.hex WHOLE.tables
+// booted BOOT.hex BOOT.tables MEMORY DISK.img WHOLE.hex WHOLE.tables [TYPED]
 //
 // Compares what a machine compiled when it booted with the same words as
 // cross.fs compiles them.
@@ -47,6 +47,17 @@
 // compared.  It also fails if none of cross.fs's words is in the boot
 // image, because then the two images are not the same system.
 //
+// With TYPED, the report is another one.  TYPED is the output of `typed
+// read` for WHOLE.hex (bench/typed.c, which the target `peephole` keeps):
+// what the nucleus's joins make of cross.fs's instructions for each run,
+// when the instructions are passed to it one at a time.  The machine
+// compiled the same words from their source, where its compiler also
+// decides which words are in line and how a number is written.  For each
+// word the report gives both, as instructions more than cross.fs's word,
+// and lists the words for which the two differ.  Where they differ,
+// TYPED does not show what the machine compiles.  It fails if TYPED has
+// no run of a word the machine compiled.
+//
 
 #include <stdbool.h>
 #include "../util/image.h"
@@ -59,6 +70,7 @@ typedef struct {
     long far_here, far_there;           // the calls to another page in each build
     long more_here, more_there;         // how many more instructions those take than one-instruction calls
     bool immediate, number;             // for the machine's word: it is a :: word; it only pushes a number
+    long typed_runs, typed_more;        // with TYPED: its runs there, and how many instructions more the nucleus's joins made them
 } line;
 
 static line* LINES;
@@ -137,9 +149,90 @@ static uint8_t* whole_of(const char* path, size_t* len) {
     return(bytes);
 }
 
+// How far a word's two figures are apart: what the machine compiled more
+// than cross.fs, without what its calls to another page are more, and what
+// the nucleus's joins made more of cross.fs's instructions.
+static long machine_more(const line* l) { return((l->here - l->more_here) - (l->there - l->more_there)); }
+static long apart(const line* l) { return(labs(machine_more(l) - l->typed_more)); }
+
+static int by_apart(const void* a, const void* b) {
+    const line* x = a;
+    const line* y = b;
+    if (apart(x) != apart(y)) return(apart(x) < apart(y) ? 1 : -1);
+    return(strcmp(x->name, y->name));
+}
+
+// Reads TYPED, the output of `typed read` (bench/typed.c): for each run,
+// the word and address, the instructions typed, the number the nucleus's
+// joins made of them and the number cross.fs made.  Each run is added to
+// the line of its word, if the machine compiled a word of that name.
+// Returns the number of runs that were.
+static long typed_into_lines(const char* typed) {
+    FILE* in = fopen(typed, "r");
+    if (!in) { perror(typed); exit(EXIT_FAILURE); }
+    char* text = NULL;
+    long room = 0, runs = 0;
+    while (line_of(in, &text, &room)) {
+        long instructions, nucleus, cross;
+        int used = 0;
+        if (sscanf(text, "%*s%n %ld %ld %ld", &used, &instructions, &nucleus, &cross) != 3) continue;
+        int name_len = 0;
+        for(int idx=0; idx < used; idx++) if (text[idx] == '@') name_len = idx;
+        for(long n=0; n < lines; n++) {
+            line* l = &LINES[n];
+            if (!l->there || (int)strlen(l->name) != name_len || strncmp(l->name, text, name_len)) continue;
+            l->typed_runs++;
+            l->typed_more += nucleus - cross;
+            runs++;
+            break;
+        }
+    }
+    fclose(in);
+    free(text);
+    return(runs);
+}
+
+// Prints, for the words that the machine compiled and TYPED has runs of,
+// the two figures side by side: all of them summed, and each word whose
+// two figures differ, the furthest apart first.
+static int say_typed(const char* typed, const char* whole) {
+    if (!typed_into_lines(typed)) {
+        fprintf(stderr, "booted: %s has no run of a word the machine compiled: nothing was compared\n", typed);
+        return(1);
+    }
+    long words = 0, same = 0, longer = 0, longer_by = 0, shorter = 0, shorter_by = 0, joins_more = 0, really_more = 0;
+    for(long n=0; n < lines; n++) {
+        const line* l = &LINES[n];
+        if (!l->typed_runs) continue;
+        long by = machine_more(l) - l->typed_more;
+        words++, joins_more += l->typed_more, really_more += machine_more(l);
+        if (!by) same++;
+        else if (by > 0) longer++, longer_by += by;
+        else shorter++, shorter_by -= by;
+    }
+    printf("what the nucleus's joins made of cross.fs's instructions (%s), beside what the machine compiled from source\n", typed);
+    printf("each is in instructions more than the word in %s; the machine's is without what its calls to another page are more\n\n",
+           whole);
+    printf("%-52s %6s %10s %12s\n", "", "words", "the joins", "the machine");
+    printf("%-52s %6ld %+10ld %+12ld\n", "words the machine compiled that have runs there", words, joins_more, really_more);
+    printf("%-52s %6ld\n", "  the two figures are the same for", same);
+    printf("%-52s %6ld %10s %+12ld\n", "  the machine's word is longer than the joins say", longer, "", longer_by);
+    printf("%-52s %6ld %10s %+12ld\n\n", "  the machine's word is shorter than the joins say", shorter, "", -shorter_by);
+
+    qsort(LINES, lines, sizeof(line), by_apart);
+    printf("the words whose two figures differ, the furthest apart first\n");
+    printf("%-28s %10s %12s %8s\n", "word", "the joins", "the machine", "apart");
+    for(long n=0; n < lines; n++) {
+        const line* l = &LINES[n];
+        if (!l->typed_runs || !apart(l)) continue;
+        printf("%-28s %+10ld %+12ld %+8ld\n", l->name, l->typed_more, machine_more(l), machine_more(l) - l->typed_more);
+    }
+    return(0);
+}
+
 int main(int argc, char *argv[]) {
-    if (argc != 7) {
-        fprintf(stderr, "usage: booted BOOT.hex BOOT.tables MEMORY DISK.img WHOLE.hex WHOLE.tables\n");
+    if (argc != 7 && argc != 8) {
+        fprintf(stderr, "usage: booted BOOT.hex BOOT.tables MEMORY DISK.img WHOLE.hex WHOLE.tables [TYPED]\n");
         return(1);
     }
     init_opcodes(FORTH_WORDS);
@@ -255,6 +348,7 @@ int main(int argc, char *argv[]) {
     printf("%-52s %6ld %10ld %10s %+8ld\n", "a word that only pushes a number", numbers, number_code, "", number_code);
     printf("%-52s %6ld %10ld %10s %+8ld\n", "the rest that cross.fs lays no word of", rest, rest_code, "", rest_code);
     printf("%-52s %6ld %10ld %10ld %+8ld\n\n", "all of it", lines, instructions, both_there, instructions - both_there);
+    if (argc == 8) return(say_typed(argv[7], argv[5]));
 
     qsort(LINES, lines, sizeof(line), by_more);
     printf("the words both have, by how many instructions more the machine's is\n");

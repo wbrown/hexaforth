@@ -144,11 +144,11 @@ static check CHECKS[] = {
     // ^W brings the window at the back to the front, and is repeated until
     // the Words window is in front.  Its list is inset 2 pixels from the
     // edge of its content, and the definition 112 pixels.  The list is the
-    // dictionary in the order it is searched.  sq, defined in the Forth
-    // window above, is the newest word and so is listed first.  The two
-    // after it are whatever the machine's dictionary has next (%1, %2),
-    // which the test reads from the machine.  A click on a name shows that
-    // word's definition.
+    // dictionary, a chain after a chain.  The window opens with the word
+    // defined last at the top of its list, which is sq, defined in the
+    // Forth window above.  The two after it are whatever the machine's
+    // dictionary lists next (%1, %2), which the test reads from the
+    // machine.  A click on a name shows that word's definition.
     {"the Words window lists the dictionary", "cycle:words click:words+10+8 away", "8-words",
      {{"names", 0, '=', "sq"}, {"names", 1, '=', "%1"}, {"names", 2, '=', "%2"}}},
     // The body of a definition is indented three columns for each level.
@@ -909,14 +909,14 @@ static int listed(const char* name) {   // returns the row a name is on, or -1
     return(-1);
 }
 
-// The machine's dictionary.  The Words window lists it in the order it is
-// searched: first the words defined on the machine, newest first, and
-// then the image's words in the order cross.fs linked them, which is by
-// how often the source uses each name (headers-ordered).  So this file
-// cannot know which word is where in the list.  It reads the machine's
-// memory and walks the headers the way the tools walk an image's
+// The machine's dictionary.  The Words window lists it a chain after a
+// chain.  A chain has first the words defined on the machine, newest
+// first, and then the image's words in the order cross.fs linked them,
+// which is by how often the source uses each name (headers-ordered).  So
+// this file cannot know which word is where in the list.  It reads the
+// machine's memory and walks the headers the way the tools walk an image's
 // (vm_opcodes.c).
-static char (*words)[NAME_ROOM];        // the names, in search order
+static char (*words)[NAME_ROOM];        // the names, in the order they are listed
 static long nwords, words_room;         // the number of names, and the allocated size
 
 // Reads the dictionary's names from the machine's memory.
@@ -1964,9 +1964,10 @@ static void block1_read(void) {
     first_line[wide] = '\0';
 }
 
-// Copies a check's text to `out`, replacing %1 and %2 with the second and
-// third words of the machine's dictionary as it is now (which is read if
-// they are needed), and %b with the first line of block 1 of its disk.
+// Copies a check's text to `out`, replacing %1 and %2 with the first and
+// the second word the machine's dictionary lists after sq, as it is now
+// (which is read if they are needed), and %b with the first line of block
+// 1 of its disk.  sq is the word the checks define in the Forth window.
 static void with_names(const char* text, char* out, size_t len) {
     size_t n = 0;
     bool read = false;
@@ -1975,7 +1976,8 @@ static void with_names(const char* text, char* out, size_t len) {
         if (text[0] == '%' && (text[1] == '1' || text[1] == '2')) {
             if (!read) words_read();
             read = true;
-            is = text[1] - '0' < nwords ? words[text[1] - '0'] : "";
+            long at = word_at("sq");
+            is = at >= 0 && at + (text[1] - '0') < nwords ? words[at + (text[1] - '0')] : "";
         }
         if (is) n += snprintf(out + n, len - n, "%s", is), text++;
         else out[n++] = *text;

@@ -53,7 +53,7 @@ Fetching is a choice of input and storing is a choice of output, so an operation
 
 The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 415 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 419 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -88,7 +88,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | | 64-bit cells | 32-bit | 16-bit |
 |---|---|---|---|
 | colour, full size | 22.0 | 32.0 | 30.9 |
-| colour, half size | 11.9 | 17.7 | 17.7 |
+| colour, half size | 11.9 | 17.6 | 17.7 |
 
 **On an FPGA** (`synth`). The 64-bit system, placed and routed for an 85k ECP5, is 15,836 LUTs and 1,039 flip-flops, at 27.49 MHz.
 
@@ -96,23 +96,23 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | words | bytes of code |
 |---|---|---|
-| The kernel, in a 4,096-byte ROM | 268 | 3,524 |
-| All drawing: fills, copying, text | 156 | 5,242 |
-| Regions | 37 | 1,406 |
-| The window manager | 116 | 3,536 |
-| The TIFF reader and the dither | 121 | 3,912 |
-| Text kept as lines, which two windows scroll | 44 | 1,144 |
+| The kernel, in a 4,096-byte ROM | 272 | 3,622 |
+| All drawing: fills, copying, text | 156 | 5,208 |
+| Regions | 37 | 1,386 |
+| The window manager | 116 | 3,534 |
+| The TIFF reader and the dither | 121 | 3,906 |
+| Text kept as lines, which two windows scroll | 44 | 1,138 |
 | The Forth window | 22 | 692 |
 | The block editor | 9 | 386 |
-| The picture viewer, and its picture kept as gray | 158 | 4,272 |
+| The picture viewer, and its picture kept as gray | 158 | 4,248 |
 | The calculator | 17 | 634 |
-| The paint program | 51 | 2,232 |
-| The decompiler and the Words window | 134 | 4,784 |
-| Files on the disks, found by label, and the boot's console | 47 | 1,540 |
-| The compiler's peephole, for typed code | 108 | 3,546 |
-| Everything | 1,570 | 40,596 |
+| The paint program | 51 | 2,230 |
+| The decompiler and the Words window | 144 | 4,916 |
+| Files on the disks, found by label, and the boot's console | 49 | 1,588 |
+| The compiler's peephole, for typed code | 113 | 3,658 |
+| Everything | 1,595 | 40,900 |
 
-The dictionary holds 640 names in 5,984 bytes, at five bits per character.
+The dictionary holds 645 names in 6,036 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 800 bytes:
 
@@ -145,7 +145,7 @@ The kernel is the first 4KB of page 0, the part that sits in ROM, and it is ever
 | The console and the ports | `key key? emit uart-emit 'emit 'console cr space bl type . .x .x2 hex1 accept io@ io!` |
 | The interpreter | `source source-id sourceid >in parse parse-name isspace? isnotspace? isnotdelim >number base decimal hex state interpret1 numbered refill evaluate quit execute \ (` |
 | The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole, which comes straight after the kernel, and so does `[']` on a machine with a display |
-| The dictionary | `forth sfind >key samename? name> words here allot dp cp` |
+| The dictionary | `forth chain its-chain sfind >key samename? name> words here allot dp cp` |
 | Errors | `catch throw -throw` |
 | Tasks | `up sbase spawn pause` |
 | Blocks | `blk 'blk-read 'blk-write` |

@@ -31,8 +31,8 @@
 // equivalent to pushing 8 and then a shift that takes its input from the
 // return stack.  A rule holds for every instruction it matches and for
 // anything pushed: a number, a variable, a number that takes two
-// instructions (a push and an add), or `false` or `true`, which the
-// nucleus compiles for 0 and -1.  To establish that, the step runs with a
+// instructions (a push and an add), a variable with a number added to it,
+// or `false` or `true`, which the nucleus compiles for 0 and -1.  To establish that, the step runs with a
 // number it knows nothing about (fuse.h, any_number).  Each rule is then
 // run on vm.c with the named instructions it was derived from and each
 // kind of push, like every other answer from fuse.h.
@@ -47,6 +47,15 @@
 // gives the bits to invert in X.  The comments at ZEROS and BEFORES
 // describe the sets.
 //
+// The file has one more table, of the kinds of instruction that are never
+// one instruction together.  The nucleus asks its model whether an
+// instruction and the one before it are one instruction (forth/compose.fs),
+// and most of the time they are not.  A kind is some bits of an
+// instruction (FIRST_KIND, SECOND_KIND).  The table has a bit for each
+// pair of kinds, set if some first instruction of the one kind and some
+// second of the other are one instruction, by the step (one.h).  The
+// nucleus looks there first, and where the bit is clear it steps nothing.
+//
 // This file does not encode what any instruction does or what its fields
 // mean.  All of that comes from the step (vm_step.h), which fuse.h runs on
 // terms.
@@ -58,6 +67,18 @@
 // check, it prints which one and stops.
 //
 #include "fuse.h"
+#include "one.h"
+
+// The kinds of the table of instructions that are never one instruction
+// together (never-table): the bits of the first instruction that make its
+// kind, and those of the second.  Each is a run of bits next to each
+// other, so that the nucleus gets a kind with one shift and one mask.
+// These two runs are the ones that spare a boot most for a table of this
+// size, on every machine, which `pairs never` measures (the target
+// never-64).  A table is right whatever bits it is made from: the bits
+// decide only how often it can say no.
+#define FIRST_KIND  0x07f8
+#define SECOND_KIND 0x000c
 
 #define MOST COUNT(FORTH_WORDS)         // the number of words in vm_opcodes.h: an upper bound on the named
                                         // instructions, and on the rules, since each rule starts from one
@@ -123,11 +144,19 @@ static int nones;
 // Writes the instructions of one kind of push to `out`, and returns how
 // many there are.  The kinds are a literal number, a fetch of a variable,
 // a number that takes two instructions (a literal, then a literal that
-// adds), and each of the OF_NONE_INS instructions.  While any_number is
-// set, the step treats the number and the variable's address as unknown.
-enum { A_NUMBER_PUSHED, A_VARIABLE, A_NUMBER_OF_TWO, LITERAL_PUSHES };
+// adds), a variable with a number added to it (a fetch of the variable,
+// then a literal that adds), and each of the OF_NONE_INS instructions.
+// While any_number is set, the step treats the number and the variable's
+// address as unknown.  The kinds from PUSHED on are the pushes from the
+// return stack (FROM_R), one kind each.
+enum { A_NUMBER_PUSHED, A_VARIABLE, A_NUMBER_OF_TWO, A_VARIABLE_ADDED_TO, LITERAL_PUSHES };
 #define PUSHED (LITERAL_PUSHES + nones)
+static const char* const FROM_R[] = { "r@", "r>" };
 static int a_push(int what, uint16_t* out) {
+    if (what >= PUSHED) {
+        out[0] = ins_named(FROM_R[what - PUSHED]);
+        return(1);
+    }
     if (what >= LITERAL_PUSHES) {
         out[0] = OF_NONE_INS[what - LITERAL_PUSHES];
         return(1);
@@ -135,9 +164,10 @@ static int a_push(int what, uint16_t* out) {
     instruction ins = {0};
     ins.lit.lit_f = true;
     ins.lit.lit_v = 1;
-    if (what == A_VARIABLE) ins.lit.lit_shifts = 3;
+    if (what == A_VARIABLE || what == A_VARIABLE_ADDED_TO) ins.lit.lit_shifts = 3;
     out[0] = *(uint16_t*)&ins;
-    if (what != A_NUMBER_OF_TWO) return(1);
+    if (what != A_NUMBER_OF_TWO && what != A_VARIABLE_ADDED_TO) return(1);
+    ins.lit.lit_shifts = 0;
     ins.lit.lit_add = true;
     out[1] = *(uint16_t*)&ins;
     return(2);
@@ -154,13 +184,18 @@ static void crossing(uint16_t across, uint16_t p, uint16_t y, int what, uint16_t
     after[(*alen)++] = y;
 }
 
+// The kinds of push that the rules being found hold for: every kind below
+// PUSHED for a set of SET, and one push from the return stack for a set of
+// FROM_R_SET.
+static int pushes_from, pushes_to;
+
 // Returns 1 if `across`, a push and p are equivalent to the push and y,
-// for every kind of push.
+// for every one of those kinds of push.
 static int crosses(uint16_t across, uint16_t p, uint16_t y) {
     if (alu_at[y] < 0 || returns(y)) return(0);
     int is = 1;
     any_number = 1;
-    for(int what=0; what < PUSHED && is; what++) {
+    for(int what=pushes_from; what < pushes_to && is; what++) {
         uint16_t before[4], after[3];
         int blen, alen;
         crossing(across, p, y, what, before, &blen, after, &alen);
@@ -189,12 +224,22 @@ static uint16_t crossed(uint16_t across, uint16_t p) {
 typedef struct { uint16_t mask, is, change; } rule;
 typedef struct {
     uint16_t across;
+    uint16_t push;                      // in a set of FROM_R_SET: the push from the return stack that it is for
     rule rules[MOST];
     int n;
 } rule_set;
 static const char* const ACROSS[] = { "dup", "r@", "r>" };
 static rule_set SET[COUNT(ACROSS)];
 static int sets;
+
+// A push from the return stack moves across the same instructions, by
+// rules of its own: `dup r@ !` is `r@` and a store that keeps the cell
+// under the address.  A rule for a pushed number may be false for a push
+// from the return stack, because `r>` changes what `r@` reads.  So there
+// is a set for each pair of an instruction of ACROSS and a push of FROM_R
+// that has a rule.
+static rule_set FROM_R_SET[COUNT(ACROSS) * COUNT(FROM_R)];
+static int from_r_sets;
 
 // Returns 1 if the nucleus's peephole can be given this instruction: it is
 // an ALU instruction and does not return.  The step on terms does not
@@ -246,7 +291,7 @@ static void find_rules(rule_set* s) {
         uint16_t p = NAMED[at];
         for(int r=0; r < s->n; r++) {
             if ((p & s->rules[r].mask) != s->rules[r].is) continue;
-            for(int what=0; what < PUSHED; what++) {
+            for(int what=pushes_from; what < pushes_to; what++) {
                 uint16_t before[4], after[3];
                 int blen, alen;
                 crossing(across, p, p ^ s->rules[r].change, what, before, &blen, after, &alen);
@@ -808,6 +853,8 @@ int main(int argc, char *argv[]) {
         OF_NONE_INS[nones - 1] = ZERO;
     }
     int rules = 0;                      // the total over all the sets
+    pushes_from = 0;
+    pushes_to = PUSHED;
     for(int at=0; at < COUNT(ACROSS); at++) {
         rule_set* s = &SET[sets];
         s->across = ins_named(ACROSS[at]);
@@ -820,6 +867,39 @@ int main(int argc, char *argv[]) {
         rules += s->n;
         sets++;
     }
+    // The sets for a push from the return stack.  The nucleus looks at
+    // the sets only where the push and the instruction before it could
+    // have one (`of-r`, join.fs): the pushes that have a set share some
+    // bits, and so do the instructions they move across.  Each is a mask
+    // and the value under it.
+    int from_r_rules = 0;
+    uint16_t from_r_mask = 0xffff, from_r_is = 0, after_mask = 0xffff, after_is = 0;
+    for(int k=0; k < COUNT(FROM_R); k++) {
+        uint16_t push = ins_named(FROM_R[k]);
+        if (!push) {
+            fprintf(stderr, "joins: %s is not one instruction\n", FROM_R[k]);
+            return(1);
+        }
+        pushes_from = PUSHED + k;
+        pushes_to = pushes_from + 1;
+        for(int at=0; at < COUNT(ACROSS); at++) {
+            rule_set* s = &FROM_R_SET[from_r_sets];
+            s->across = ins_named(ACROSS[at]);
+            s->push = push;
+            s->n = 0;
+            find_rules(s);
+            if (!s->n) continue;
+            if (!from_r_sets) { from_r_is = push; after_is = s->across; }
+            from_r_mask &= ~(push ^ from_r_is);
+            after_mask &= ~(s->across ^ after_is);
+            from_r_rules += s->n;
+            from_r_sets++;
+        }
+    }
+    from_r_is &= from_r_mask;
+    after_is &= after_mask;
+    pushes_from = 0;
+    pushes_to = PUSHED;
 
     const uint16_t same = ins_named("=");
     for(int at=0; at < COUNT(BETWEEN); at++) {
@@ -838,11 +918,12 @@ int main(int argc, char *argv[]) {
     for(int s=0; s < zero_sets; s++) zero_rules += ZEROS[s].n;
     for(int s=0; s < before_sets; s++) before_rules += BEFORES[s].n;
     for(int s=0; s < store_sets; s++) store_rules += STORES[s].n;
-    if (!ones || !twos || !rules || !zero_rules || !before_rules || !store_rules || !BACK.n) {
+    if (!ones || !twos || !rules || !zero_rules || !before_rules || !store_rules || !BACK.n || !from_r_rules) {
         fprintf(stderr, "joins: expected at least one of each, and found %d instructions that compute a number from one number, "
                         "%d that compute one from two, %d rules for a push, %d rules for `0 =`, %d rules for a 0 after "
-                        "another instruction, %d rules for a store, and %d rules for an add\n",
-                ones, twos, rules, zero_rules, before_rules, store_rules, BACK.n);
+                        "another instruction, %d rules for a store, %d rules for an add, and %d rules for a push from the "
+                        "return stack\n",
+                ones, twos, rules, zero_rules, before_rules, store_rules, BACK.n, from_r_rules);
         return(1);
     }
     if (nones != KEPT_OF_NONE) {
@@ -850,12 +931,55 @@ int main(int argc, char *argv[]) {
                         "them (of-none, join.fs)\n", nones, KEPT_OF_NONE);
         return(1);
     }
+    // The nucleus searches the list of the instructions that compute a
+    // number only for an instruction that has the bits every one of them
+    // has (`of-number`, join.fs): a mask and the value under it.
+    uint16_t number_mask = 0xffff, number_is = of_one[0];
+    for(int at=0; at < ones; at++) number_mask &= ~(of_one[at] ^ number_is);
+    for(int at=0; at < twos; at++) number_mask &= ~(of_two[at] ^ number_is);
+    number_is &= number_mask;
+
+    // The table of kinds that are never one instruction together.  It has
+    // a bit for each pair of kinds, the first instruction's kind above the
+    // second's, and the bit is set if some first instruction of the one
+    // kind and some second of the other are one instruction (one.h, which
+    // asks the step about every pair of effects).  Where the bit is clear
+    // the nucleus has its answer without stepping anything.
+    int first_at = 0, second_at = 0, second_bits = 0;
+    while (!(FIRST_KIND >> first_at & 1)) first_at++;
+    while (!(SECOND_KIND >> second_at & 1)) second_at++;
+    const unsigned first_is = FIRST_KIND >> first_at, second_is = SECOND_KIND >> second_at;     // each kind's mask, moved down
+    if ((first_is & (first_is + 1)) || (second_is & (second_is + 1))) {
+        fprintf(stderr, "joins: a kind is to be a run of bits next to each other, and %04x or %04x is not\n", FIRST_KIND,
+                SECOND_KIND);
+        return(1);
+    }
+    while (second_is >> second_bits) second_bits++;
+    const long never_numbers = ((long)(first_is + 1) << second_bits) / 16;      // the table, in numbers of sixteen bits
+    uint16_t* never = room_for(never_numbers ? never_numbers : 1, sizeof(uint16_t));
+    long may = 0;                       // how many pairs of kinds have some pair that is one instruction
+    list_ones();
+    for(int a=0; a < EVERY_WORD; a++) {
+        if (EFFECT[a] < 0 || returns(a)) continue;
+        for(int b=0; b < EVERY_WORD; b++) {
+            if (!one_with(a, b)) continue;
+            const long at = (long)(a >> first_at & first_is) << second_bits | (b >> second_at & second_is);
+            may += !(never[at / 16] >> (at % 16) & 1);
+            never[at / 16] |= (uint16_t)(1 << (at % 16));
+        }
+    }
+    if (!never_numbers || !may) {
+        fprintf(stderr, "joins: the table of kinds is %ld numbers, with %ld pairs of kinds that can be one instruction\n",
+                never_numbers, may);
+        return(1);
+    }
     // The table's layout, which the generated file's first comment
     // describes.  All of these count the table's numbers.
-    const int zeros_at = 6 + ones + twos + 2 * sets + 3 * rules;         // from the table's start to the part for a 0
+    const int zeros_at = 5 + 2 * sets + 3 * rules;                       // from the table's start to the part for a 0
     const int befores_at = 2 + 3 * zero_sets + 3 * zero_rules + 1;       // from that part's start to its second list
     const int stores_at = zeros_at + befores_at + 3 * before_sets + 3 * before_rules + 1;   // to the list for a store
     const int back_at = stores_at + 4 * store_sets + 3 * store_rules + 1;                    // to the set for an add
+    const int from_r_at = back_at + 2 + 3 * BACK.n;                      // to the list for a push from the return stack
 
     char* made = NULL;                  // the file's text
     size_t made_len = 0;
@@ -864,17 +988,38 @@ int main(int argc, char *argv[]) {
     fprintf(out, "\\ folds.fs - the table the nucleus's peephole (join.fs) reads.\n"
                  "\\ GENERATED by `joins forth/folds.fs` (util/joins.c).\n\n"
                  "\\ The first lines store true and false in join.fs's cells\n"
-                 "\\ (of-none).  The table is numbers of sixteen bits, which i@\n"
-                 "\\ reads, and folds-at holds where it starts.  Its first six:\n"
-                 "\\   how many instructions compute a number from one number\n"
-                 "\\   how many compute a number from two\n"
+                 "\\ (of-none).  The next four are for a push from the return\n"
+                 "\\ stack (of-r): the bits every such push has, as a mask and\n"
+                 "\\ their value, and the same for the instruction it moves\n"
+                 "\\ across.\n\n"
+                 "\\ The instructions that compute a number are a list of cells,\n"
+                 "\\ which join.fs searches for an instruction it compiles\n"
+                 "\\ (makes), and numbers-at holds where it is: how many compute\n"
+                 "\\ a number from one number, how many from two, and then those\n"
+                 "\\ instructions, a cell each.  Before the list is searched the\n"
+                 "\\ instruction is tested for the bits every one of them has\n"
+                 "\\ (of-number): a mask, and their value.\n\n"
+                 "\\ The kinds of instruction that are never one instruction\n"
+                 "\\ together are a table, and never-at holds where it is.  A\n"
+                 "\\ kind is some bits of an instruction.  Its first five cells:\n"
+                 "\\   the shift that brings the first instruction's kind down\n"
+                 "\\   the mask that keeps it\n"
+                 "\\   the same two for the second instruction's kind\n"
+                 "\\   how many bits the second's kind is\n"
+                 "\\ Then a bit for each pair of kinds, in numbers of sixteen\n"
+                 "\\ bits, the lowest bit first, the first's kind above the\n"
+                 "\\ second's.  The bit is set if some first instruction of the\n"
+                 "\\ one kind and some second of the other are one instruction.\n\n"
+                 "\\ The table of rules is numbers of sixteen bits, which i@\n"
+                 "\\ reads, and folds-at holds where it starts.  Its first five:\n"
                  "\\   how many sets there are for a push\n"
                  "\\   the offset of the part for a 0\n"
                  "\\   the offset of the list for a store\n"
                  "\\   the offset of the set for an add\n"
-                 "\\ Then come those instructions, the sets for a push, and the\n"
-                 "\\ three parts.  A rule is a mask, the value an instruction has\n"
-                 "\\ under the mask, and the bits to invert in the instruction.\n\n"
+                 "\\   the offset of the list for a push from the return stack\n"
+                 "\\ Then come the sets for a push, and the four parts.  A rule is\n"
+                 "\\ a mask, the value an instruction has under the mask, and the\n"
+                 "\\ bits to invert in the instruction.\n\n"
                  "\\ A set for a push: the instruction the push moves across, how\n"
                  "\\ many rules, the rules.\n"
                  "\\ The part for a 0: `=`, the offset of its second list, and two\n"
@@ -888,27 +1033,67 @@ int main(int argc, char *argv[]) {
                  "\\ what replaces A, X and B; how many rules; the rules, which\n"
                  "\\ change X and give what replaces `!`.  A 0 ends the list.\n"
                  "\\ The set for an add: `+`, how many rules, the rules.  X, a\n"
-                 "\\ literal add and `+` are the add, X and `+`.\n\n");
+                 "\\ literal add and `+` are the add, X and `+`.\n"
+                 "\\ In the list for a push from the return stack a set is for A,\n"
+                 "\\ the push and X: A; the push; how many rules; the rules, which\n"
+                 "\\ change X.  A 0 ends the list.\n\n");
     for(int at=0; at < nones; at++) {
         table_line(out);
         fprintf(out, "meta $%04x t' of-none %d + tvar! target   \\ %s\n", OF_NONE_INS[at], at, name_of(OF_NONE_INS[at]));
     }
+    const uint16_t of_r[] = { from_r_mask, from_r_is, after_mask, after_is };
+    for(int at=0; at < COUNT(of_r); at++) {
+        table_line(out);
+        fprintf(out, "meta $%04x t' of-r %d + tvar! target\n", of_r[at], at);
+    }
+    const uint16_t of_number[] = { number_mask, number_is };
+    for(int at=0; at < COUNT(of_number); at++) {
+        table_line(out);
+        fprintf(out, "meta $%04x t' of-number %d + tvar! target\n", of_number[at], at);
+    }
+    // The table of kinds is laid in the bulk.  On the machine of 16-bit
+    // cells what is laid high is above the display, in the memory the heap
+    // has, and the picture dithered at its full size there leaves less
+    // room than this table is (bench-dither).
+    table_line(out);
+    fprintf(out, "bulk\n");
+    table_line(out);
+    fprintf(out, "create never-table\n");
+    table_line(out);
+    fprintf(out, "$%04x , $%04x ,   \\ the first's kind: a shift, a mask\n", first_at, first_is);
+    table_line(out);
+    fprintf(out, "$%04x , $%04x ,   \\ the second's\n", second_at, second_is);
+    table_line(out);
+    fprintf(out, "$%04x ,   \\ how many bits the second's kind is\n", second_bits);
+    for(long at=0; at < never_numbers; at++) {
+        if (at % 6 == 0) table_line(out);
+        fprintf(out, "$%04x w,%s", never[at], at % 6 == 5 || at == never_numbers - 1 ? "\n" : " ");
+    }
+    table_line(out);
+    fprintf(out, "meta tcalign target\n");
+    table_line(out);
+    fprintf(out, "unbulk\n");
     table_line(out);
     fprintf(out, "high\n");
     table_line(out);
-    fprintf(out, "create folds-table\n");
+    fprintf(out, "create numbers-table\n");
     table_line(out);
-    fprintf(out, "$%04x w, $%04x w, $%04x w,   \\ how many of each\n", ones, twos, sets);
-    table_line(out);
-    fprintf(out, "$%04x w, $%04x w, $%04x w,   \\ the offsets of the three parts\n", zeros_at, stores_at, back_at);
+    fprintf(out, "$%04x , $%04x ,   \\ how many from one number, and from two\n", ones, twos);
     for(int at=0; at < ones; at++) {
         table_line(out);
-        fprintf(out, "$%04x w,   \\ %s\n", of_one[at], name_of(of_one[at]));
+        fprintf(out, "$%04x ,   \\ %s\n", of_one[at], name_of(of_one[at]));
     }
     for(int at=0; at < twos; at++) {
         table_line(out);
-        fprintf(out, "$%04x w,   \\ %s\n", of_two[at], name_of(of_two[at]));
+        fprintf(out, "$%04x ,   \\ %s\n", of_two[at], name_of(of_two[at]));
     }
+    table_line(out);
+    fprintf(out, "create folds-table\n");
+    table_line(out);
+    fprintf(out, "$%04x w,   \\ how many sets for a push\n", sets);
+    table_line(out);
+    fprintf(out, "$%04x w, $%04x w, $%04x w, $%04x w,   \\ the offsets of the four parts\n", zeros_at, stores_at, back_at,
+            from_r_at);
     for(int set=0; set < sets; set++) {
         const rule_set* s = &SET[set];
         table_line(out);
@@ -950,18 +1135,38 @@ int main(int argc, char *argv[]) {
     table_line(out);
     fprintf(out, "$%04x w, $%04x w,   \\ an add moves back from before %s\n", BACK.across, BACK.n, name_of(BACK.across));
     write_rules(out, BACK.rules, BACK.n);
+    for(int set=0; set < from_r_sets; set++) {
+        const rule_set* s = &FROM_R_SET[set];
+        table_line(out);
+        fprintf(out, "$%04x w, $%04x w, $%04x w,   \\ %s across %s\n", s->across, s->push, s->n, shown(s->push, other),
+                shown(s->across, head));
+        write_rules(out, s->rules, s->n);
+    }
+    table_line(out);
+    fprintf(out, "$0000 w,   \\ the end of the list for a push from the return stack\n");
     table_line(out);
     fprintf(out, "unhigh\n");
     table_line(out);
     fprintf(out, "meta t' folds-table byte-shift lshift 2/  t' folds-at tvar! target\n");
+    table_line(out);
+    fprintf(out, "meta t' numbers-table  t' numbers-at tvar! target\n");
+    table_line(out);
+    fprintf(out, "meta t' never-table  t' never-at tvar! target\n");
     fclose(out);
+    free(never);
     if (!write_whole(argv[1], made, made_len)) { perror(argv[1]); return(1); }
     free(made);
     printf("wrote %s: %d instructions compute a number from no stack cell, %d from one and %d from two; %d rules in %d sets "
            "move a push across", argv[1], nones, ones, twos, rules, sets);
     for(int set=0; set < sets; set++) printf("%s %s", set ? "," : "", name_of(SET[set].across));
     printf("; %d rules in %d sets are for `0 =`; %d rules in %d sets are for a 0 after another instruction; %d rules in %d "
-           "sets are for a store; %d rules move a literal add back\n",
-           zero_rules, zero_sets, before_rules, before_sets, store_rules, store_sets, BACK.n);
+           "sets are for a store; %d rules move a literal add back; %d rules in %d sets move a push from the return stack "
+           "across",
+           zero_rules, zero_sets, before_rules, before_sets, store_rules, store_sets, BACK.n, from_r_rules, from_r_sets);
+    for(int set=0; set < from_r_sets; set++) {
+        printf("%s %s after %s", set ? "," : "", name_of(FROM_R_SET[set].push), name_of(FROM_R_SET[set].across));
+    }
+    printf("; of %ld pairs of kinds of instruction, %ld have a pair that is one instruction", never_numbers * 16, may);
+    printf("\n");
     return(0);
 }

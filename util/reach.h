@@ -65,16 +65,6 @@ static int holding(const cut_image* m, long at) {
     return(in >= 0 && at < m->words[in].at + m->words[in].size ? in : -1);
 }
 
-// Returns 1 if execution continues from an instruction to the one after
-// it.  It does not after a jump, or after an instruction with the return
-// in it.
-static int runs_on(uint16_t w) {
-    instruction ins = ins_of(w);
-    if (ins.lit.lit_f) return(1);
-    if (ins.jmp.op_type == OP_TYPE_JMP) return(0);
-    return(!(ins.alu.op_type == OP_TYPE_ALU && ins.alu.r_eip));
-}
-
 // Returns the index of the word that a call, a jump or a branch targets
 // from another word.  Returns -1 if the target is not the start of a word,
 // or if the instruction is inside the word it targets.
@@ -121,7 +111,8 @@ static void reach(const cut_image* m, reached* how) {
     size_t headers_from, headers_to;
     headers_of(bytes, len, &headers_from, &headers_to);
     // A header makes its word reachable by typing, unless a newer header
-    // with the same name shadows it.  The dictionary is walked in search
+    // with the same name shadows it.  Headers with the same name are in
+    // the same chain of the dictionary.  Each chain is walked in search
     // order, and a search stops at the first header with a name.
     char (*seen)[NAME_ROOM] = NULL;
     long nseen = 0, seen_room = 0;

@@ -48,6 +48,10 @@
 #   bench           bench-draw, bench-dither, bench-gray, bench-view and
 #                   bench-m68k
 #
+# The dithers that a machine makes on its system with the picture alone are
+# tests as well (picture-NAME-PIC-SIZE): the same work typed at the
+# reference VM, which the targets `quick` and `check` run.
+#
 # A figure is printed by what checked the work it is of (bench/check.c),
 # and nothing is printed for work that was not checked.  Everything is
 # kept in build/bench/; a line a result is printed, and the target fails
@@ -78,6 +82,8 @@ add_custom_command(
         DEPENDS           mkdisk ${GRAYS} ${SMALL})
 set(BENCH_DISK_FILES ${BB}/system.img ${PICTURES} ${BB}/grays.img)
 set(BENCH_DISKS "${BB}/system.img,${PICTURES},${BB}/grays.img")    # as a machine is told its disks
+add_custom_target(bench-disks DEPENDS ${BENCH_DISK_FILES})
+add_dependencies(bench-disks pictures picture)
 
 # How often each cell of the dithered picture occurs, cut into cells of 16,
 # 32 and 64 pixels (bench/patterns.c): the target cell-patterns prints it
@@ -204,10 +210,29 @@ function(work_counted K NAME WORK ASKS)
             VERBATIM)
 endfunction()
 
+# The system a machine dithers on.  The machine of 64K cells, with the
+# whole desktop, lacks the memory for a bitmap of the Mandrill's size, so
+# it dithers one on its system with the picture alone (forth/picture.fs).
+# dither_system sets SYSTEM_IMAGE to the image of the system that the
+# machine NAME, whose addresses are ADDR bits, makes the dither MADE on.
+# Where that is the system with the picture alone, it sets ALONE to the
+# target that makes that system.
+function(dither_system NAME ADDR MADE)
+    set(SYSTEM_IMAGE ${BUILD}/${NAME}/nuc.hex PARENT_SCOPE)
+    set(ALONE "" PARENT_SCOPE)
+    if(NOT MADE STREQUAL "half" AND ADDR EQUAL 16)
+        set(SYSTEM_IMAGE ${BUILD}/${NAME}/picture/nuc.hex PARENT_SCOPE)
+        set(ALONE picture-system-${NAME} PARENT_SCOPE)
+    endif()
+endfunction()
+
 # The work on a machine: its nucleus, the reference VM, the Verilog CPU
 # with as much memory (verilog_cpu, cmake/verilog.cmake), and what checks a
-# bitmap of its kind (bench_check).
+# bitmap of its kind (bench_check).  picture_test types a dither's files at
+# the reference VM and checks the bitmap as bench_check does
+# (bench/bitmaps.h).
 machine_tool(bench_check bench/check.c bench/tiff.c test/dither.c)
+machine_tool(picture_test test/picture_test.c test/dither.c bench/tiff.c ${TYPED_SOURCES})
 function(bench_on NAME)
     string(REGEX MATCH "CELL_BITS=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
     set(CELL ${CMAKE_MATCH_1})
@@ -241,17 +266,14 @@ function(bench_on NAME)
             list(GET DITHER 1 SIZE)
             list(GET DITHER 2 MADE)
             set(J ${BB}/dither-${PIC}-${SIZE}-${NAME}-${LAT})
-            # The machine of 64K cells, with the whole desktop, has not the
-            # memory for a bitmap of the Mandrill's size: that is dithered
-            # on its system with the picture alone (forth/picture.fs), and
-            # its line says so.
-            set(SYSTEM_IMAGE ${NUC})
+            # A dither made on the system with the picture alone says so in
+            # its line.
+            dither_system(${NAME} ${ADDR} ${MADE})
             set(SAYS "${ON}")
             set(SYSTEM_WANTS)
-            if(NOT MADE STREQUAL "half" AND ADDR EQUAL 16)
-                set(SYSTEM_IMAGE ${BUILD}/${NAME}/picture/nuc.hex)
+            if(ALONE)
                 set(SAYS "${ON}, picture.fs")
-                set(SYSTEM_WANTS picture-system-${NAME} ${SYSTEM_IMAGE})
+                set(SYSTEM_WANTS ${ALONE} ${SYSTEM_IMAGE})
             endif()
             add_custom_command(
                     OUTPUT            ${J}.txt
@@ -311,6 +333,29 @@ function(bench_on NAME)
         endforeach()
     endforeach()
 
+    # Each dither made on the system with the picture alone is a test as
+    # well (picture-NAME-PIC-SIZE, test/picture_test.c).  The dither takes
+    # nearly all the memory that system leaves, and fails when data added
+    # to the system leaves less.  The test types the benchmark's files at
+    # the reference VM, with the same system and disks, so that the tests
+    # run that work as well as the benchmark.
+    foreach(DITHER ${DITHERS})
+        string(REPLACE ":" ";" DITHER ${DITHER})
+        list(GET DITHER 0 PIC)
+        list(GET DITHER 1 SIZE)
+        list(GET DITHER 2 MADE)
+        dither_system(${NAME} ${ADDR} ${MADE})
+        if(ALONE)
+            set(TEST picture-${NAME}-${PIC}-${SIZE})
+            add_test(NAME ${TEST}
+                     COMMAND picture_test ${SYSTEM_IMAGE} ${BENCH_DISKS} ${PICTURE} ${MADE}
+                             ${BENCH}/pictures.fs ${BENCH}/dither.fs ${BB}/asks-${PIC}-${SIZE}.fs
+                     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+            needs(${TEST} picture_test ${ALONE} bench-disks)
+            on_the_vm(${TEST})
+        endif()
+    endforeach()
+
     # Where the dither's clocks go (dither-costs-NAME): the same work, at
     # half the picture's size, typed at the machine's counting VM with the
     # VM's own disk, and then what each word costs with all it calls, its
@@ -359,6 +404,7 @@ foreach(NAME ${MACHINES})
 endforeach()
 get_property(BENCH_PARTS GLOBAL PROPERTY BENCH_PARTS)
 add_custom_target(bench-parts DEPENDS ${BENCH_DISK_FILES} ${BENCH_PARTS})
+add_dependencies(bench-parts bench-disks)
 
 # The 68000.  Musashi is fetched as it was when this was written; the
 # program is where it is put in the 68000's memory.

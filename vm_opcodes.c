@@ -163,38 +163,85 @@ int decode_name(const uint8_t* cells, size_t room, char* out) {
 }
 
 // The dictionary of an image of `len` bytes.  A header is a sequence of
-// cells: a link, which is the address of the next header to search, or 0
-// in the last header; the word's execution token, with the top bit set if
-// the word is immediate; and the name.  A search starts at the header
-// whose address is in the first cell of the image's data, the cell at
-// VAR_BASE, where cross.fs puts it.  An address is a cell number, but
-// these functions identify a header by the byte offset where it starts.
+// cells: a link, which is the address of the next header of its chain, or
+// 0 in the chain's last header; the word's execution token, with the top
+// bit set if the word is immediate; and the name.  The dictionary is
+// DICT_CHAINS chains.  The first header of each chain is in one of the
+// first cells of the image's data, from VAR_BASE, where cross.fs puts
+// them.  A search follows the one chain its name selects
+// (forth/chains.fs).  An address is a cell number, but these functions
+// identify a header by the byte offset where it starts.
 //
-// The links follow the order of a search, which is not the order of the
-// headers in memory.  cross.fs links an image's headers by how often the
+// first_header() and read_header() list every header: the chains in
+// order, and each chain in the order a search follows it.  `words` and the
+// Words window list the dictionary in the same order.  A chain's links
+// follow the order of a search, which differs from the order of the
+// headers in memory: cross.fs links an image's headers by how often the
 // source uses each name (headers-ordered), and a header created on the
 // machine is linked in front of those.  So a link can point forward in
-// memory as well as back.  A chain with more headers than the image has
-// room for is not a dictionary: a header is at least three cells.
+// memory as well as back.  A dictionary with more headers than the image
+// has room for is not a dictionary: a header is at least three cells.
 static size_t headers_read;     // headers read since first_header() was called
 
-// Returns the byte offset of the header a search starts at, or 0 if the
-// image has none.
-uint32_t first_header(const uint8_t* image, size_t len) {
+// Returns the byte offset of the first header of a chain, or 0 if the
+// chain has none.
+uint32_t chain_header(const uint8_t* image, size_t len, int chain) {
     uint64_t head = 0;
-    headers_read = 0;
-    if ((VAR_BASE + 1) * CELL_BYTES > len) return(0);
-    memcpy(&head, image + VAR_BASE * CELL_BYTES, CELL_BYTES);
+    if (chain < 0 || chain >= DICT_CHAINS || (VAR_BASE + chain + 1) * CELL_BYTES > len) return(0);
+    memcpy(&head, image + (VAR_BASE + chain) * CELL_BYTES, CELL_BYTES);
     return(head < len / CELL_BYTES ? head * CELL_BYTES : 0);
 }
 
+// Returns the byte offset of the header a header's link names, or 0 if
+// the link is 0, points to the header itself or points outside the image.
+static uint32_t header_linked(const uint8_t* image, size_t len, uint32_t head) {
+    uint64_t link = 0;
+    if (head + CELL_BYTES > len) return(0);
+    memcpy(&link, image + head, CELL_BYTES);
+    return(link != head / CELL_BYTES && link < len / CELL_BYTES ? link * CELL_BYTES : 0);
+}
+
+// Returns the number of the chain the header at `head` is in, or -1 if it
+// is in none.  It follows each chain from its first header, for at most as
+// many headers as the image has room for.
+int header_chain(const uint8_t* image, size_t len, uint32_t head) {
+    for(int chain=0; chain < DICT_CHAINS; chain++) {
+        uint32_t at = chain_header(image, len, chain);
+        for(size_t n=0; at && n <= len / (3 * CELL_BYTES); n++) {
+            if (at == head) return(chain);
+            at = header_linked(image, len, at);
+        }
+    }
+    return(-1);
+}
+
+// Returns the byte offset of the first header of the first chain after
+// `chain` that has one, or 0 if every later chain is empty.
+static uint32_t chain_after(const uint8_t* image, size_t len, int chain) {
+    for(chain++; chain < DICT_CHAINS; chain++) {
+        uint32_t head = chain_header(image, len, chain);
+        if (head) return(head);
+    }
+    return(0);
+}
+
+// Returns the byte offset of the first header listed, or 0 if the image
+// has none.
+uint32_t first_header(const uint8_t* image, size_t len) {
+    headers_read = 0;
+    return(chain_after(image, len, -1));
+}
+
 // Reads the header at byte offset `head`: its name, and its execution
-// token with the top bit cleared.  Returns the byte offset of the next
-// header in the chain, or 0 after the last.  A header that does not fit in
-// the image, or whose link points to itself or outside the image, is not a
-// header: the name is then empty and the result is 0.  The result is also
-// 0 once more headers have been read, since first_header() was called,
-// than the image has room for, so a chain that loops is walked only once.
+// token with the top bit cleared.  Returns the byte offset of the header
+// listed after it: the next header of its chain, or after a chain's last
+// header the first header of the next chain that has one, or 0 after the
+// last header of all.  A header that does not fit in the image is not a
+// header: the name is then empty and the result is 0.  A header whose link
+// points to itself or outside the image has an empty name too, and its
+// chain ends there.  The result is also 0 once more headers have been
+// read, since first_header() was called, than the image has room for, so
+// a chain that loops is walked only once.
 uint32_t read_header(const uint8_t* image, size_t len, uint32_t head,
                      uint64_t* xt, char* name) {
     uint64_t link = 0;
@@ -204,10 +251,12 @@ uint32_t read_header(const uint8_t* image, size_t len, uint32_t head,
     memcpy(&link, image + head, CELL_BYTES);
     memcpy(xt, image + head + CELL_BYTES, CELL_BYTES);
     *xt &= ~(1ull << (CELL_BITS - 1));
-    if (link == head / CELL_BYTES || link >= len / CELL_BYTES) return(0);
-    decode_name(image + head + 2 * CELL_BYTES, len - head - 2 * CELL_BYTES, name);
     if (++headers_read > len / (3 * CELL_BYTES)) return(0);
-    return(link * CELL_BYTES);
+    uint32_t after = header_linked(image, len, head);
+    if (after || !link) decode_name(image + head + 2 * CELL_BYTES, len - head - 2 * CELL_BYTES, name);
+    if (after) return(after);
+    int chain = header_chain(image, len, head);         // a header that is in no chain has none after it
+    return(chain < 0 ? 0 : chain_after(image, len, chain));
 }
 
 // Returns the byte offset just past the header at `head`: the byte after

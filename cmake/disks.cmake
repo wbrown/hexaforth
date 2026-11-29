@@ -17,9 +17,15 @@ tool(mkdisk util/mkdisk.c util/image.c)
 # diff before it is kept.
 set(DISK_SOURCES ${FORTH_SOURCES})
 list(FILTER DISK_SOURCES EXCLUDE REGEX "/(cross|basewords|nuc|system|picture|fused|folds)\\.fs$")
+# The Forth that a benchmark types (bench/*.fs) is written to the same
+# width, and `wrap` fits it too.  It is typed a line at a time, at the
+# prompt and in the desktop's Forth window (bench/profile.c), and each
+# takes only so much of a line and drops the rest (nuc.fs, tib;
+# forth/term.fs, ladd).  A line that fits a block fits both.
+file(GLOB TYPED_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/bench/*.fs)
 tool(wrap-source util/wrap.c)
 add_custom_target(wrap
-        COMMAND           wrap-source ${DISK_SOURCES}
+        COMMAND           wrap-source ${DISK_SOURCES} ${TYPED_SOURCES}
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/forth
         VERBATIM)
 

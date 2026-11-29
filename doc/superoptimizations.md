@@ -9,7 +9,7 @@ The last five sections record what the tools, and a reading of the ROM, found:
 - a cell with itself: what the ALU computes when the cell under the top is both of its inputs, why the compilers and the search missed it, and what the search found once the step knew it
 - what the profile's survey of an image found: runs that `cross.fs` left long, and how it now compiles them short
 
-The search is `bench/shorter.c` (the program `shorter`, which runs as the machine its image is for; the target `shorter-loops` runs it on the work the target `profile` writes). It takes one turn of a loop, inlines the words the loop calls, and searches for the shortest sequence that leaves the same result, wherever the values are kept (`util/loops.h`, `util/turns.h`, `util/fewer.h`). Run on a kernel's ROM (`--rom`; the targets `shorter-16`, `shorter-32`, `shorter-64` and `shorter-virt`), it also takes every run of the ROM's words, with everything else left where it is. Every answer is run on `vm.c` before it is reported.
+The search is `bench/shorter.c` (the program `shorter`, which runs as the machine its image is for; the target `shorter-loops` runs it on the work the target `profile` writes). It takes one turn of a loop, inlines the words the loop calls, and searches for the shortest sequence that leaves the same result, wherever the values are kept (`util/loops.h`, `util/turns.h`, `util/fewer.h`). Run on a kernel's ROM (`--rom`; the targets `shorter-16`, `shorter-32`, `shorter-64` and `shorter-virt`), it also takes every run of the ROM's words, with everything else left where it is. Run on the words of source files (`--files`), it takes their runs and loops the same way and weighs each shorter sequence by how often a count of work ran it; the target `shorter-peephole-16`, and the same target for each other machine, runs it on the nucleus's peephole with the work of a boot from the disk. Every answer is run on `vm.c` before it is reported.
 
 Changes to the Verilog that made the CPU itself faster are left out, because this document is about ways of writing code for the machine.
 
@@ -45,7 +45,7 @@ Setting pixels in a display cell is `or!`; clearing them is `and!`; ORing a glyp
 
 ### Literals that add
 
-A literal is twelve bits with a shift of 0, 12 or 24, and a flag that adds it to T instead of pushing it (c56f4e4). So `1+`, `d# 8 +` and any add of up to 4095 is one instruction, and a larger number is built from pieces, each after the first added on (9b93b30). A negative number is the push of its complement followed by an `invert` (2b62346). Subtracting one takes three instructions: a push, an invert and an add. Adding one takes one. A lot of what follows is arranged so that loops add.
+A literal is twelve bits with a shift of 0, 12 or 24, and a flag that adds it to T instead of pushing it (c56f4e4). So `1+`, `d# 8 +` and any add of up to 4095 is one instruction, and a larger number is built from pieces, each after the first added on (9b93b30). A negative number is the push of its complement followed by an `invert` (2b62346), or the cell's value read as unsigned where that is fewer instructions (A number the shortest way a cell allows, below). Subtracting one takes two instructions: a -1 pushed, which is the one instruction `true`, and an add. Adding one takes one. A lot of what follows is arranged so that loops add.
 
 ### A variable in one instruction
 
@@ -221,6 +221,30 @@ The error a pixel passes on is its error divided by eight, plus 128, which keeps
 
 The TIFF reader fetches a cell and shifts what it needs out of it on the stack (`take`), rather than reading a byte at a time (6ad072c). Where a row is aligned to cells, three cells of colour become two cells of gray lanes (`lanes-a`, `lanes-b`), at every cell size (0ef1b3c), and for a gray image the bytes are spread into lanes by halves (`spread`) and pairs of pixels are added in every lane at once (`fold`, `gray1-pairs`, 540957c). Which method reads a row is chosen once per image (`'grays`, `'pairs`).
 
+### Blanks in source text, a cell at a time
+
+The interpreter read source with the Forth200x reference loop (`xt-skip`). For every character it called `c@`, ran a test word through `execute`, and reworked an address and a length with `1 /string`. Most of what it stepped over was blanks: the padding of a block's 64-character lines, indentation and empty lines.
+
+A block's line is a whole number of cells at every cell size, so a run of spaces is cells that each equal one constant (`blank-cell`). `spaced` passes over them with one compare for each cell:
+
+```
+begin dup r@ xor while  2dup @ = while  1+  repeat then
+```
+
+The constant is under the cell's address, so `2dup @ =` is one instruction, and the last cell is on R. `-blanks` tries `spaced` wherever a cell starts, and steps a byte at a time before the first whole cell and after the last. The rest of the scan, to the end of a name or to a delimiter, walks an address up to an end address (`stepped`).
+
+### Instructions and codes, a cell at a time
+
+An instruction is sixteen bits, so a machine with wider cells has two or four in a cell. The kernel fetched or stored one by way of a byte's address and a mask (`i@`, `i!`, `field@`, `field!`), which is the least code. The compiler paid for that wherever it handled instructions one at a time (`doc/fields.md`).
+
+- `i@` has code of its own: the cell is fetched, and the instruction is shifted to the top of the cell and down again. The count of the shift up is the inverse of the instruction's number, times sixteen. A shift takes the low six bits of its count, so on the 64-bit machine no bit of the number has to be masked first.
+
+- A list the compiler searches for every instruction it compiles is a cell to an entry: the instructions that compute a number (`numbers-table` in `folds.fs`, which `makes` searches), and the code of each character (`kcode`, which `>key` reads once for every character of a name). The rules stay packed, because a set of rules is read only where the instruction before could have one. The list of instructions is searched only for an instruction that has the bits they all have, which `joins.c` works out and `makes` tests first (`of-number`).
+- The eight instructions before a word that is tried in line are set aside as the cells they are in, and put back the same way (`keep`, `fits`, `join.fs`). Those cells hold an instruction or more beyond the eight at each end. The ones before are unchanged while the word is tried, and the ones after are past the code.
+- Code is made zero by filling its cells (`uncoded`, `placement.fs`), and only the instructions before the first whole cell and after the last are stored one at a time.
+
+On the 16-bit machine an instruction is a cell, and these are the same work as before.
+
 ### When a cell is one lane
 
 At 16 bits a cell is a single lane, so the code that kept lanes apart is left out (35af94a):
@@ -278,6 +302,49 @@ A sequence containing numbers or variables is handled the same way: the machine 
 
 A variable's fetch or store is folded in first, before anything else is combined with the address (`fold-var`, 29fe9e7, 18fe8bb).
 
+### A number the shortest way a cell allows
+
+When the machine supplies a shorter sequence, it writes each number in it as literals (`write_number`, `util/fuse.h`). A negative number can be written two ways, and it uses the one with fewer instructions:
+
+- the push of its complement, followed by an `invert`
+- the cell's value read as unsigned, where a cell is narrower than the literals reach. With 16-bit cells `h# 8000` is one literal, and it is the cell -32768
+
+An add of a negative number can only be written the second way. With 16-bit cells adding `$fffb` takes 5 away, so `d# 5 -` is two literal adds, inline, where it was a push and a call to `-`.
+
+`fuse.h` used to write every negative number the first way. On the 16-bit machine that cost an instruction at each of these, and the 64-bit image had none of them:
+
+- `dup h# 8000 and` stayed three instructions. Written as the one literal and `over and` it is two.
+- An address above `$8000` that the peephole computed, such as `jm d# 8 +`, was three instructions, two literals and an `invert`. It is two literals. On that machine the data between `high` and `unhigh` is above the display, at those addresses: the fonts, and the cells of the nucleus's peephole.
+
+The search for shorter runs found it. Run on the nucleus's peephole for the 16-bit machine (`shorter-peephole-16`), it reported runs that `cross.fs` had already compiled shorter for the 64-bit machine. `compiling-16` reports what a boot costs, and `bench-draw` what drawing costs.
+
+### More that the machine answers for a run
+
+The same search found other runs in the peephole that `cross.fs` had left. None was rewritten by hand. The machine offers more candidates for a run now (`fuse_lit`, `util/fuse.h`), and `cross.fs` makes each of these wherever it occurs.
+
+**A number pushed once, then any two instructions.** A pair of instructions after a number was tried only when both were basewords. `N and N =` needs an `and` that keeps both its operands and an `=` that drops them, and neither is a baseword:
+
+    h# 3000 and h# 3000 =       h# 3000                 the number, once
+                                T->IN IN&N ->T d+1      2dup and
+                                T->IN IN==N ->T d-2     = nip
+
+The table of pairs has every pair by what it leaves from the starting state (`list_pairs`). A pair that follows a push starts from another state: the number is on top, and every cell is one further down. So the run's final state is renamed to what it is called from there (`framed`), and the pairs that leave the renamed state are the candidates (`offer_pairs_after`). `field@`, which every `c@` goes through, is one instruction shorter on the 16-bit machine by this: its two 1s are one push.
+
+**The run's literal adds are kept as parts**, as its variable instructions are, and a candidate of four parts has a number that is pushed first. `dup 1+ @ 3 *` is `3 over 1+ @ *`. With the 3 under the address, the fetch and the multiply are the one instruction `@ *`.
+
+**Instructions of the run made one** (`offer_moved`):
+
+- Two of them, where the first was or where the second was, whether or not they are next to each other. `makes` adds a base to the sum of two fetches (`bounds`). Added to the first fetch it is `@ over +`, one instruction, and the second fetch is added as before.
+- Three that are next to each other. `cross.fs` asks for that itself, after it has asked about the run. Offered here as well, a longer answer for the run is never taken ahead of it: without it, `aclean @ and  over r@ +` became the variable's address, `@ and` and `over r@ +`, four instructions, where the variable's fetch, `and` and `over r@ +` are three.
+
+**The run's first instructions as they are, and its last ones made one** (`offer_tails`): one ALU instruction, or one number pushed or added. These are what `cross.fs`'s own joins make of the end of a run: instructions made one, a push and a `+` made an add, literals made one number. Of two answers of one length, the one that keeps more of the run's first instructions is taken, so an answer for the run that is no shorter no longer goes ahead of those joins. The instructions that come after can then still be joined to what was compiled. Without this, `true nm-blk !  dup d# 512 +` became `512 true nm-blk ! over +`, as long as the join's `true nm-blk ! dup 512 +`, and the fetch and `swap` that follow could no longer be joined to it.
+
+`cross.fs` gives the machine five tokens of a run where it gave four (`tk-most`), which `makes` needs. At a literal after the first of a number that takes several, it asks about the number alone (`mid-number`): the run that the number ends is asked about when what follows the number is compiled, which is when a variable's address can still become the variable's own instruction.
+
+`compared`, given two images and no work, lists every word whose length differs between them, which is how a rule that makes a word longer is found.
+
+The search's other finds keep a value on the return stack for part of a run. Those are still found only by the search.
+
 ### Inlining small words
 
 A word of up to four instructions, call-free and branch-free, is compiled inline in place of a call to it, and kept that way if the peephole combines it with its neighbours or if the result is at most as long as the call (3f2a7a1, 4c7d7a1). Where a call site runs so often that the call and return matter, `in-place` forces the word inline; it is used only after measuring (`in-place -` in `fast-slab`, `move-row`, `row-direct`, `glyph` and `text-body`, 4c7d7a1).
@@ -299,6 +366,20 @@ It also does these:
 - Rules that `util/joins.c` generates from the machine's step replace three or four instructions with two: `0 =` after an instruction, `over 0` before one, and a store after `r@ + r>` (`folds.fs`; What the survey found, below).
 
 It does less than `cross.fs` does. `cross.fs` searches for a shorter run, where the nucleus only joins two or three instructions into one and applies those rules. The target `peephole` reports what the difference costs, and lists the words the two compile to different lengths.
+
+### A table that says no before the model is asked
+
+Most of what the model is asked has no answer: three questions in four of a boot's are two or three instructions that no one instruction does the work of, and the model stepped them, and often several candidates, to find that out (`asked-64` records every question, `bench/asked.c`).
+
+For two instructions, a table now answers first (`never?`, `join.fs`). A kind is some bits of an instruction. The table has a bit for each pair of kinds, set if some first instruction of the one kind and some second of the other are one instruction together. Where the bit is clear, the two being compiled are no one instruction whatever they are, and nothing is stepped.
+
+- `util/joins.c` makes the table by asking the machine's step about every pair of effects an instruction can have (`one.h`), and writes it in `folds.fs` with the shift and the mask that give each kind. A table made this way cannot say no to a pair that is one instruction, whatever bits its kinds are.
+- The bits decide how often it can say no. Whole fields say little: the input and the operation of each instruction say no to almost nothing. What decides is how the two move the data stack and where the first leaves its result. `never-64` measures every choice against a boot's questions, and the nucleus's kinds are the two runs of adjacent bits it found best, which are the same on every machine: for the first instruction the low bit of its input, its result, its operation and the high bit of its data stack field, and for the second its data stack field.
+- A run of adjacent bits is one shift and one mask to get out of an instruction, where scattered bits take several.
+- `pairs` asks the table about every pair it gives the model, and fails if the table says no to one the model answers.
+- The table is laid in the bulk (`bulk` and `unbulk`). The compiler's other tables are laid `high`, which on the 16-bit machine is above the display, in the memory the heap has. The system with only the picture viewer dithers the picture at its full size in that memory and uses nearly all of it, and with this table there as well the dither ran out (`bench-dither`, the row for `picture.fs`; the test `picture-16-colour-own` runs the same work on the reference VM).
+
+A question of three instructions still goes to the model, since two that are no one instruction can be one with a third.
 
 ## The kernel's size
 
@@ -1289,3 +1370,333 @@ The second is in `under!`.
 **The rules are data.** The table of rules was laid as instructions at the end of the page of code that draws, which closed that page to further code. With these rules it is three times as long, and on the 32-bit machine it outgrew the room there. It is now data in fields of sixteen bits, as the decompiler's table is, and `i@` reads it there as it read it among the code. The page of code that draws has that room back. The code in `cross.fs`, `nuc.fs` and the tools that handled a table on a code page is removed.
 
 `peephole` reports what the nucleus's code costs beside `cross.fs`'s, and lists every word the two compile to different lengths. It also checks every join the nucleus made in the system's code against the machine's step, however many instructions the join has, with numbers in it or without. `booted-16`, and the same target for each other machine, report what a boot compiles beside what `cross.fs` compiles. `compiling-16` reports what the boot costs with the extra work the peephole does.
+
+## What the search found in the nucleus's peephole
+
+Run on the words of source files (`shorter --files`), the search takes every run and every loop of those words, as it does for a kernel's ROM, and weighs each shorter form by how often a count of work ran it. `shorter-peephole-16`, and the same target for each other machine, runs it on `join.fs` and `compose.fs` with the work of a boot from the disk, because the peephole is the largest cost of that boot.
+
+Its first run found the runs that the two sections under The compilers describe (A number the shortest way a cell allows, and More that the machine answers for a run). `cross.fs` makes those now. The runs below are what the search finds after that. It found `lit?`, `quiet?` and `near?` only when a search was given ten times as many states, and the others with the limit of states it had at first. Each report says the limit it was made with, and the longest part of a run it searched.
+
+None of these is in the source, and `cross.fs` finds none of them: the words are compiled as they were. Each entry gives a word as it is and as found, with the stacks after each instruction. Both forms were laid at the prompt by their instructions' numbers and run between `trace-on` and `trace-off`, and the stacks are from those runs. `crossed` is from the 16-bit machine, and the others from the 64-bit. `fits`, `renumber`, `var,` and `add-to` store to `cp` and `syncpt`, which the compiler that is running uses. They were run with the present values of those two given to them, so that each store put back what was there.
+
+Every one of them is a straight-line word, where the search's earlier finds were turns of loops. Most of the peephole's loops are beyond the search, because they branch inside. The reports say which loops were searched.
+
+### A flag waits on R, and comes back inverted
+
+Found in `lit?` and `quiet?` (`join.fs`). Each makes two flags from one value and ands them, with one of the flags inverted.
+
+`lit? ( insn kind -- f )` asks whether an instruction is a literal of one kind, a push or an add, and is not a variable's instruction, which has both bits of its shift field set. As it is (10 instructions):
+
+    over                        insn kind insn
+    h# c000 and                 insn kind top         insn's top two bits
+    =                           insn a                a: it is that kind
+    swap                        a insn                insn back on top
+    h# 3000                     a insn 3000
+    (T->IN IN&N ->T d+1)        a insn 3000 s         2dup and: the shift field
+    (T->IN IN==N ->T d-2)       a v                   = nip.  v: it is a variable's
+    invert                      a ~v
+    and ;                       f
+
+As found (9):
+
+    over                        insn kind insn
+    h# 3000                     insn kind insn 3000
+    (T->IN IN&N ->T d+1)        insn kind insn 3000 s
+    (T->IN IN==N ->R d-2 r+1)   insn kind insn        R: v.  s and the 3000 dropped
+    h# c000 and                 insn kind top
+    (T->IN IN==N ->T d-2)       a                     = nip, which drops insn
+    (R->IN ~IN ->T d+1 r-1)     a ~v                  v from R, inverted
+    and ;                       f
+
+As it is, the first flag is under the top when the second test starts, so `insn` has to be swapped back up, and the second flag is inverted after it is made. As found, the test for a variable's instruction is done first, on a copy. Its compare sends the flag to R and drops both its operands in the same instruction, which leaves the copy on top and `kind` under it, as the other test wants them. That test then uses up the copy, `kind` and `insn`. The flag comes back from R through the complement, in one instruction. The `swap` and the `invert` are both gone, for the one instruction that brings the flag back.
+
+`quiet? ( w -- f )` ends by asking whether an instruction neither takes R as its input nor sends its result to R. As it is (11, from where the first exit is past):
+
+    h# c00                      w c00
+    (T->IN IN&N ->T d+1)        w c00 i               2dup and: the input field
+    =                           w a                   a: the input is R
+    invert                      w ~a
+    swap                        ~a w
+    h# 300 and                  ~a o                  the output field
+    h# 100 =                    ~a b                  b: the result goes to R
+    invert                      ~a ~b
+    and ;                       f
+
+As found (10):
+
+    h# c00                      w c00
+    (T->IN IN&N ->T d+1)        w c00 i
+    (T->IN IN==N ->R d-2 r+1)   w                     R: a
+    h# 300 over and             w o
+    h# 100 over =               w o b
+    (T->IN ~IN ->T d-2)         ~b                    inverted, and w and o dropped
+    (R->IN ~IN ->T d+1 r-1)     ~b ~a                 a from R, inverted
+    and ;                       f
+
+The first flag goes to R from its compare, so `w` is on top for the second test with no `swap`. The second test leaves `w` and the output field under its flag, and the `invert` of that flag drops both. The first flag's `invert` is in the instruction that brings it back.
+
+The general rule: where a flag has to wait while another is made from the same value, the compare that makes it sends it to R and drops its operands, which leaves the value on top. What was going to be done to the flag afterwards is done by the instruction that brings it back from R.
+
+### One number for two operations, and a value worked on where it waits
+
+Found in `near?` and `lval` (`join.fs`).
+
+`near? ( xt -- f )` asks whether one instruction can call a word from where code is being compiled: the word is on page 0, or on the page of `cp`. As it is (12):
+
+    12                          xt 12
+    (N->IN IN>>T ->T d+0)       xt p                  over swap rshift: xt's page
+    0 =                         xt a                  a: it is page 0
+    swap                        a xt
+    cp @ xor                    a d                   what differs from cp
+    12 rshift                   a q
+    0 =                         a b                   b: it is cp's page
+    or ;                        f
+
+As found (10):
+
+    (the address of cp)         xt cp-addr            pushed as a number
+    ([T]->IN IN^N ->R d-1 r+1)  xt                    R: d.  cp fetched, xored with xt,
+                                                      and sent to R
+    false swap                  0 xt
+    12                          0 xt 12
+    (R->IN IN>>T ->R d+0)       0 xt 12               R: q.  d shifted where it waits
+    rshift                      0 p
+    over =                      0 a
+    (R->IN IN==N ->T d+1 r-1)   0 a b                 q from R, against the 0
+    (T->IN IN|N ->T d-2) ;      f                     the or drops a and the 0
+
+The 12 is pushed once. The shift of `d` takes R as its input and sends its result back to R, with the return stack held still, so it works on `d` where it waits and leaves the 12 on the data stack for the shift of `xt`. The 0 is pushed once too, as `false`, and stays under everything: `over =` finds it under `p`, and the compare of `q` takes R as its input and that 0 as the cell under the top. The last instruction drops it. The fetch of `cp`, the xor with `xt` and the move to R are one instruction, which needs `cp`'s address on the stack, because a variable's own instruction can only fetch to the top.
+
+`lval ( insn -- n )` gives the number a literal instruction holds: its low twelve bits, shifted left by twelve times its shift field. As it is (10):
+
+    h# fff over and             insn lo               the low twelve bits
+    swap                        lo insn
+    12 rshift                   lo hi
+    3 and                       lo s                  the shift field
+    12 *                        lo 12s
+    lshift ;                    n
+
+As found (9):
+
+    h# fff                      insn fff
+    (T->IN IN&N ->R d-1 r+1)    insn                  R: lo
+    12                          insn 12
+    (N->IN IN>>T ->T d+1)       insn 12 hi            the 12 kept under the result
+    3 and                       insn 12 s
+    (T->IN IN*N ->T d+0)        insn 12 12s           over *: the same 12
+    (R->IN IN<<T ->T d-2 r-1)   n                     lo from R, shifted.  insn and
+                                                      the 12 dropped
+    exit
+
+The 12 is the count of the first shift and then the multiplier. The shift keeps it by pushing its result, and the multiply keeps it by leaving the stack as deep as it was. The low twelve bits go to R from the `and` that makes them, out of the way of all of that, and the last shift takes them from R and drops what is left. The return is an instruction of its own here, because the last instruction moves the return stack already.
+
+This is A shift up and down by the same count pushes the count once (What the search found in the kernel's ROM), for operations that are not both shifts.
+
+The general rule: a number that two operations need is pushed once and kept under the work by the first of them, which either pushes its result, leaves the stack as deep as it was, or sends its result to R. A second value that the same number applies to can be worked on where it waits, with R as the input and the output.
+
+### A constant made by the instruction that stores it
+
+Found in `jbad` (`compose.fs`) and in `crossed` (`join.fs`).
+
+`jbad ( -- sym )` sets a flag and returns a number: `true JLOST !  NO-CELL`. As it is (4):
+
+    true                        -1
+    JLOST !
+    255                         255
+    exit
+
+As found (3):
+
+    255                         255
+    (the address of JLOST)      255 a                 pushed as a number
+    (N->IN IN==N ->[T] d-1) ;   255                   -1 stored at a
+
+A cell compared with itself is -1 (A cell with itself, above), and the compare's result can go to memory as well as to the top. So the -1 is made by the instruction that stores it, from whatever cell is under the address. The number the word returns is pushed first, so it is that cell, and it is what is left when the address is dropped. The return is in the same instruction.
+
+`crossed ( w set -- y | 0 )` starts by finding where a set's rules begin and end. As it is (9, to the loop's `while`):
+
+    2 +                         w set+2
+    true over +                 w set+2 set+1         one less, from a copy
+    @                           w set+2 n             how many rules there are
+    3 *                         w set+2 3n
+    over +                      w set+2 end
+    swap                        w end set+2
+    2dup xor                    w end rule x
+
+As found (8):
+
+    2 +                         w set+2
+    (N->IN IN==N ->R d+0 r+1)   w set+2               R: -1
+    3                           w set+2 3
+    (R->IN IN+N ->T d+1)        w set+2 3 set+1       the -1 from R, added to the
+                                                      cell under the 3
+    @ *                         w set+2 3n            one instruction
+    over + swap                 w end set+2
+    (T->IN IN^N ->T d+1 r-1)    w end rule x          2dup xor, and R popped
+
+The -1 goes to R from the compare that makes it. The add then takes it from R and the cell under the top, and pushes the sum, so the 3 can be pushed before the address is made, and the fetch and the multiply are the one instruction `@ *`. The loop's test pops R.
+
+The general rule: -1 and 0 are made from any cell, by an instruction whose result can go to the top, to R or to memory. Where one is only stored, or only added once, the instruction that makes it can be the one that puts it there.
+
+### The copy for a store comes from the swap after it
+
+Found in `fits` (`join.fs`), where it puts the code pointer back after a trial that did not fit. The stack is `s c`: the sync point to put back, and where the code ended before the trial. As it is (6):
+
+    dup cp !                    s c                   cp put back
+    dup 16 +                    s c c+16
+    swap                        s c+16 c
+    8                           s c+16 c 8
+
+As found (5):
+
+    (N->IN IN-> ->R d+1 r+1)    s c c                 dup.  R: s, which is not used
+    16 +                        s c c+16
+    (N->IN T<>N,IN-> ->T d+1 r-1)
+                                s c+16 c c            swap dup, and R popped
+    cp !                        s c+16 c
+    8                           s c+16 c 8
+
+The word needs `c` three times: to store, to add 16 to, and to leave. As it is, it copies `c` for the store and again for the add, and then swaps. As found, the store comes after the swap, and `swap dup` is one instruction, so the copy for the store is made by the swap.
+
+The search's form also puts `s` on R in its first instruction and pops it in its third. That part is of no use: `dup`, `16 +`, `swap dup`, `cp !` and `8` were run too, and leave the same.
+
+The general rule: where a value is stored and then used again under something made from it, make the other thing first. The `swap` that puts the two in order can copy the value for the store.
+
+### A finished value is written over, in place of being swapped up
+
+Found in `var,` (`join.fs`), where it takes back the instructions that pushed a variable's address and asks whether the instruction being compiled is a store. The stack is `n place`: how many instructions to take back, and the variable's place. R holds the instruction. As it is (9):
+
+    swap                        place n
+    invert 1 +                  place -n
+    (the address of cp) +!      place                 cp less n
+    r>                          place insn
+    h# 6308 =                   place f               f: it is a store
+
+As found (8):
+
+    (N->IN ~IN ->T d+1)         n place ~n            over invert
+    1 +                         n place -n
+    (the address of cp) +!      n place
+    (R->IN T<>N,IN-> ->T r-1)   place insn            insn from R, and place moved
+                                                      down over n
+    h# 6308 =                   place f
+
+`n` is needed once. As it is, it is swapped to the top to be used up. As found, `over invert` reads it where it lies, and it is left there. The instruction that brings `insn` from R leaves the stack as deep as it was, and moves `place` down over `n`.
+
+The general rule: a value under the top that is needed once is read from where it is, and the next instruction that brings a value writes over it.
+
+### An address pushed once for two fetches, and a value on R that is an add's input
+
+Found in `add-to` and `renumber` (`join.fs`).
+
+`add-to` has a number `n` and the address `s` where the code that makes it starts. It puts on R how long that code is and where it ends, and goes on to compile `n` as adds. As it is (8):
+
+    (N->IN ~IN ->T d+1)         s n ~s                over invert
+    cp @ 1 +                    s n ~s cp+1
+    + >r                        s n                   R: len.  len is cp less s
+    cp @ >r                     s n                   R: len cp
+    dup h# c000                 s n n c000
+
+As found (7):
+
+    (N->IN IN-> ->R d+1 r+1)    s n n                 dup.  R: s
+    (R->IN ~IN ->T d+1)         s n n ~s              s from R, inverted
+    1 +                         s n n -s
+    (the address of cp)         s n n -s a
+    ([T]->IN IN+N ->R d+0)      s n n -s a            R: len.  cp fetched and -s added;
+                                                      the sum written over s on R
+    (T->IN [IN] ->R d-2 r+1)    s n n                 R: len cp.  cp fetched again;
+                                                      a and -s dropped
+    h# c000                     s n n c000
+
+`cp` is fetched twice. As it is, each fetch is the variable's own instruction, which can only push. As found, the address is pushed once and both fetches go through it. The first adds what is under the address and sends the sum to R, where it is written over the `s` that was put there. The second sends `cp` to R and drops the address and what was under it. The `dup` that the next phrase needs is done first, by the instruction that puts `s` on R.
+
+`renumber` has compiled a number in spare room past the code, to see how long it is. The stack is `n s len`, and R holds the sync point to put back, with `end` above it, where the code ended. As it is (9):
+
+    r@ cp !                     n s len               cp put back to end
+    (N->IN ~IN ->T d+1)         n s len ~s            over invert
+    r> +                        n s len end+~s        two instructions
+    1 +                         n s len old           old: end less s
+    swap r>                     n s old len sync      one instruction
+    syncpt !                    n s old len
+    u<                          n s f
+
+As found (8):
+
+    (N->IN ~IN ->T d+1)         n s len ~s
+    (R->IN T<>N,IN-> ->T d+1)   n s ~s len end        swap r@
+    cp !                        n s ~s len
+    (R->IN IN+N ->T d+1 r-1)    n s ~s len end+~s     end from R, added to the ~s
+                                                      under len
+    1 +                         n s ~s len old
+    (R->IN T<>N,IN-> ->T d+1)   n s ~s old len sync   swap r@
+    syncpt !                    n s ~s old len
+    (T->IN Nu<IN ->T d-2 r-1)   n s f                 u<, which drops ~s and pops R
+
+As it is, `end` is copied from R for the store, and then taken off R and added, which is two instructions. As found, the add takes `end` from R as its input and pops it, in one instruction, and adds it to `~s` where that lies under `len`. Each value that is stored comes from R by `swap r@`, which puts it on top while it moves what was on top down into order. The compare at the end drops the `~s` that is left, and pops the sync point.
+
+The general rule: a value on R that is added once is the add's input, and the add pops it. A variable that is fetched twice, with neither result wanted on the data stack, has its address pushed once for both fetches.
+
+### What these have in common
+
+Most of them use the return stack as a second place for one value, inside a word with no loop. A flag, a difference or the low bits of a cell goes to R from the instruction that makes it, and is the input of the instruction that needs it, which pops it. The top two cells of the data stack then hold only what the next operation needs, and the `swap` or the second push that would have brought a value or a number back into reach is gone.
+
+Each also has an instruction that clears up while it works: a compare, an `invert`, a shift or an `or` that moves the data stack down two, or an instruction that brings one value and writes over another.
+
+`fits` is the exception. Its return stack is of no use to it, and what it shows is an order: the store after the swap.
+
+`cross.fs` leaves all of these. Each puts the word's own instructions in another order around a few that it did not have, which is more than `cross.fs` asks the machine for (More that the machine answers for a run, above). The search does it, at the cost of the time it takes.
+
+## Two joins the nucleus lacked
+
+`peephole-16`, `peephole-32` and `peephole-64` pass `cross.fs`'s instructions for each run of a machine's boot code to the nucleus's joins, and list the kinds of run that `cross.fs`'s own peephole leaves shorter (`build/16/peephole/kinds.txt`). `peephole` lists the same for the whole system on the 64-bit machine. That is a report on the joins. It is not a report on what the nucleus compiles from source, where the nucleus also decides which words are in line and calls a small word that `cross.fs` puts in line. `booted-work-16`, and the same target for each other machine, measures that, on a machine that booted from its disk and compiled the applications there. `compiling-16` says what a rule costs a boot.
+
+The two kinds below were among the largest in those lists on every machine. The nucleus now makes both (`forth/join.fs`), by rules that `util/joins.c` gets from the machine's step. Each was also typed as source at the prompt, where the nucleus compiles it as listed here (`test/prompt_test.c`).
+
+### A dup before a variable's cell that is fetched and compared
+
+Found in `glyph#` (`display.fs`), whose phrase is `dup`, a variable fetched, a number added to it, `@` and `u<`.
+
+As the nucleus made it (4):
+
+    dup                         x x
+    (the variable fetched)      x x a
+    2 +                         x x a+2
+    ([T]->IN Nu<IN ->T d-1)     x f                   @ u<
+
+As it makes it now (3):
+
+    (the variable fetched)      x a
+    2 +                         x a+2
+    ([T]->IN Nu<IN ->T d+0)     x f                   the same compare, which
+                                                      leaves x where it is
+
+A compare takes its input and the cell under the top. The `dup` made a copy of `x` for the compare to use up. The compare that leaves the stack as deep as it was reads `x` where it lies under the address, and no copy is needed.
+
+The nucleus had this rule already, for a `dup`, `r@` or `r>` before a number or a variable that is pushed. Two things kept it from this run:
+
+- What is pushed here is a variable with a number added to it. The rule's sets are now held to that kind of push too (`A_VARIABLE_ADDED_TO`, `joins.c`), and `pushed` counts it (`join.fs`).
+- The rule was tried when an instruction arrived after a push. Here `u<` arrives after `@` and joins it, and only the joined instruction comes after the push. The rule is now tried again after a join (`join,`).
+
+### A dup before r@ or r>
+
+Found in the merges of `region.fs` (`dup r@ !`), in `row-out` (`dup r@ +`), in `over8` (`dup r@ lshift`) and in the kernel's division (`dup r> or`).
+
+As the nucleus made it (3):
+
+    dup                         x x                   R: a
+    r@                          x x a
+    !                           x                     x stored at a
+
+As it makes it now (2):
+
+    r@                          x a
+    (N->IN IN-> ->[T] d-1)      x                     x stored at a, and x left
+
+The store that moves the stack down one writes the cell under the address and leaves it, which is what the `dup` was for.
+
+A push from the return stack moves across a `dup`, `r@` or `r>` as a pushed number does. It has sets of rules of its own, because a rule for a number can be false for it: `r>` changes what an `r@` after it reads. `joins.c` asks the step for each pair of an instruction and a push from R (`FROM_R`), keeps a set for each pair that has rules, and runs every rule on `vm.c`.
+
+With the `dup` gone, the push comes next to the instruction that was before the `dup`, and those two may join. So the nucleus takes the push back and compiles it again, and then the changed instruction (`across-r`). `>r dup r@ ! r> drop` comes to one instruction, the store that leaves the cell under the address.
+
+The test is made for every instruction that is compiled after an ALU instruction. It is behind two masks that `folds.fs` fills in: the bits that `r@` and `r>` share, and the bits that `dup`, `r@` and `r>` share (`of-r`). The sets are read only where both match.

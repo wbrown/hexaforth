@@ -49,6 +49,13 @@
 // one instruction.  VAR_BASE is where the image's data starts.
 #define VAR_BASE (0x4000 / CELL_BYTES)
 
+// The Forth system's dictionary is this many chains of headers.  The first
+// DICT_CHAINS cells of the data, from VAR_BASE, each hold the address of
+// the first header of one chain, or 0.  A name is in the chain that the
+// first cell of its packed name selects (forth/chains.fs), and a search
+// follows only that chain.  It is a power of two.
+#define DICT_CHAINS 16
+
 // The size of the kernel's ROM, on a machine built with one.  The ROM is
 // the first KROM_BYTES bytes of the image.  The kernel's code must fit in
 // it, and nothing may store to it.  The Verilog gets this value from
