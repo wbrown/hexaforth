@@ -589,8 +589,11 @@ endfunction()
 # loops.  What the machine said, the work by place and the reports are in
 # build/NAME/compiling/, where `disasm_hex ... --counts` reads the work to
 # say how often each instruction of a word was run.  And the reference VM
-# that watches the dictionary searched (bench/finds.c), for finding-NAME.
+# that watches the dictionary searched (bench/finds.c), for finding-NAME,
+# and the one that watches what the peephole asks its model
+# (bench/asked.c), for asked-NAME.
 machine_tool(finds bench/finds.c)
+machine_tool(asked bench/asked.c)
 set(PEEPHOLE_FILES join.fs,compose.fs)                  # the source of the nucleus's peephole, as an image's .sizes names it
 function(compiled NAME)
     set(AT ${BUILD}/${NAME})
@@ -639,6 +642,38 @@ function(compiled NAME)
                                 < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/finds.out 2>&1
             COMMAND           ${CAT} ${CP}/finds.txt
             COMMAND           ${KEEP} finding ${AT}/boot/nuc.hex ${CP}/finds.txt
+            VERBATIM)
+
+    # `asked-64` and the like: what that boot asks the peephole's model.
+    # The same machine is run on the reference VM that watches jtwo and
+    # jthree (bench/asked.c): how often two or three instructions are
+    # given to be made one, how many different questions that is, how many
+    # have an answer, and the instructions run to answer a question that
+    # was asked before.  It is in build/NAME/compiling/asked.txt.
+    report(asked-${NAME}
+            COMMAND           ${MKDIR} ${CP}
+            COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/desk.img
+            COMMAND           ${WITH} ASKED=${CP}/asked.txt ASKED_QUESTIONS=${CP}/questions.txt
+                                ASKED_NAMES=${AT}/boot/nuc.tables
+                                $<TARGET_FILE:asked> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
+                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/asked.out 2>&1
+            COMMAND           ${CAT} ${CP}/asked.txt
+            COMMAND           ${KEEP} asked ${AT}/boot/nuc.hex ${CP}/asked.txt ${CP}/questions.txt
+            VERBATIM)
+    # asked-NAME writes every question the boot asked.  A target that reads
+    # that file runs it first.
+    owned(asked-${NAME} ${CP}/questions.txt)
+
+    # `never-64` and the like: what a table of the kinds of instruction
+    # that are never one instruction together would spare the model, of
+    # those questions (util/pairs.c, never, which says what a kind is and
+    # what the step is asked).  It measures a table the nucleus does not
+    # have, for several choices of what a kind is, each with the table's
+    # size.  It is in build/NAME/compiling/never.txt.
+    report(never-${NAME}
+            COMMAND           pair-rules never ${AT}/boot/nuc.hex ${CP}/questions.txt > ${CP}/never.txt
+            COMMAND           ${CAT} ${CP}/never.txt
+            COMMAND           ${KEEP} never ${AT}/boot/nuc.hex ${CP}/never.txt
             VERBATIM)
 endfunction()
 

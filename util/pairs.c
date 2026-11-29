@@ -2,6 +2,7 @@
 // pairs type IMAGE.hex IMAGE.tables            prints the input to type at the nucleus
 // pairs read IMAGE.hex OUTPUT                  checks what the nucleus answered
 // pairs seen IMAGE.hex TYPED                   checks what it joined in the system's code
+// pairs never IMAGE.hex QUESTIONS              what a table of kinds that never join would spare a boot
 //
 // Every mode works on the machine the image was built for: the step runs
 // with that machine's cell size.
@@ -59,6 +60,23 @@
 //
 // It fails if any result is not equivalent to the run, or if there were no
 // joins to check.
+//
+// `never` measures a table the nucleus does not have.  Most of what the
+// model is asked has no answer (bench/asked.c, whose file of a boot's
+// questions is QUESTIONS), and the model steps the instructions to find
+// that out.  A table could say so first: take a kind to be some of the
+// bits of an instruction, and give the table a bit for each pair of
+// kinds, set if any first instruction of the one kind and any second of
+// the other are one instruction.  Where the bit is clear there is no
+// answer, whatever the two instructions are.  The step is asked about
+// every pair of effects an instruction can have, the first of an
+// instruction that does not return.  An instruction the step cannot
+// follow reads or writes a port, and counts as never one instruction with
+// another, as the model has it.  For several choices of what a kind is,
+// and then adding a bit at a time, the report gives the table's size and
+// how much of the boot's unanswered questions of two it says no to.  It
+// fails if the model answered a question that the step says has no
+// answer.
 //
 
 #include "fuse.h"
@@ -292,16 +310,246 @@ static int seen(const char* typed) {
     return(wrong ? 1 : 0);
 }
 
+// ---- never: kinds of instruction that are never one instruction together
+
+// A question of two instructions that a boot asked the nucleus's model
+// (bench/asked.c): the instructions, the answer or 0, how often it was
+// asked, and the instructions run to answer it.
+typedef struct { uint16_t a, b, answer; long asked; double work; } asked_two;
+static asked_two* ASKED;
+static long nasked, asked_room;
+
+static int* EFFECT;             // for each instruction, the number of its effect, or -1 if the step cannot follow it
+static int effects;             // how many different effects the instructions the step follows have
+static uint8_t* ONE;            // for a first of one effect and a second of another, whether the two are one instruction
+
+// The bits of an ALU instruction that are fields (vm_instruction.h), each
+// with its name.  A mask is made by setting a field to all ones, so the
+// places of the bits come from the definition.
+typedef struct { uint16_t bits; const char* name; } field;
+static field FIELDS[6];
+static void list_fields(void) {
+    instruction in = {0}, op = {0}, out = {0}, d = {0}, r = {0}, ret = {0};
+    in.alu.in_mux = 3, op.alu.alu_op = 15, out.alu.out_mux = 3, d.alu.dstack = -1, r.alu.rstack = -1, ret.alu.r_eip = 1;
+    const field are[6] = {
+        { *(uint16_t*)&in, "input" }, { *(uint16_t*)&op, "operation" }, { *(uint16_t*)&out, "result" },
+        { *(uint16_t*)&d, "data stack" }, { *(uint16_t*)&r, "return stack" }, { *(uint16_t*)&ret, "return" },
+    };
+    memcpy(FIELDS, are, sizeof(FIELDS));
+}
+
+// Returns the mask of the fields named, which are separated by `+`.
+static uint16_t fields_of(const char* names) {
+    uint16_t mask = 0;
+    for(int f=0; f < COUNT(FIELDS); f++) if (strstr(names, FIELDS[f].name)) mask |= FIELDS[f].bits;
+    return(mask);
+}
+
+// Writes what a mask keeps: each field it has all of, and each it has part
+// of with the bits it has.
+static void say_mask(char* to, size_t room, uint16_t mask) {
+    size_t len = 0;
+    to[0] = '\0';
+    for(int f=0; f < COUNT(FIELDS); f++) {
+        uint16_t has = mask & FIELDS[f].bits;
+        if (!has) continue;
+        len += snprintf(to + len, len < room ? room - len : 0, "%s%s", len ? ", " : "", FIELDS[f].name);
+        if (has != FIELDS[f].bits) len += snprintf(to + len, len < room ? room - len : 0, " ($%x of it)", has);
+    }
+    if (!len) snprintf(to, room, "nothing");
+}
+
+static int ones_in(uint16_t mask) {
+    int n = 0;
+    for(; mask; mask &= mask - 1) n++;
+    return(n);
+}
+
+// Returns the bits of an instruction that a mask keeps, moved together.
+static unsigned kind_of(uint16_t x, uint16_t mask) {
+    unsigned kind = 0;
+    for(int bit=0, to=0; bit < 16; bit++) if (mask >> bit & 1) kind |= (unsigned)(x >> bit & 1) << to++;
+    return(kind);
+}
+
+// What a table would have said no to, of a boot's questions with no
+// answer; and how many questions that had an answer it would have refused,
+// which must be none.
+typedef struct { double asked, work; long refused; } spared;
+
+// A kind is the bits of an instruction under a mask, the first
+// instruction's under one mask and the second's under another.  The table
+// has a bit for each pair of kinds, which is set if any first instruction
+// of the one kind and any second of the other are one instruction
+// together.  Returns what the table spares.
+static spared table_of(uint16_t first, uint16_t second) {
+    static uint8_t* may;
+    static unsigned first_kind[EVERY_WORD], second_kind[EVERY_WORD];
+    const int wide = ones_in(second);
+    if (!may) may = room_for((size_t)1 << 26, 1);
+    memset(may, 0, (size_t)1 << (ones_in(first) + wide));
+    for(int x=0; x < EVERY_WORD; x++) first_kind[x] = kind_of(x, first) << wide, second_kind[x] = kind_of(x, second);
+    for(int a=0; a < EVERY_WORD; a++) {
+        if (EFFECT[a] < 0 || returns(a)) continue;      // the first of two is never one that returns
+        const uint8_t* row = ONE + (size_t)EFFECT[a] * effects;
+        for(int b=0; b < EVERY_WORD; b++) if (EFFECT[b] >= 0 && row[EFFECT[b]]) may[first_kind[a] | second_kind[b]] = 1;
+    }
+    spared s = {0};
+    for(long q=0; q < nasked; q++) {
+        if (may[first_kind[ASKED[q].a] | second_kind[ASKED[q].b]]) continue;
+        if (ASKED[q].answer) s.refused++;
+        else s.asked += ASKED[q].asked, s.work += ASKED[q].work;
+    }
+    return(s);
+}
+
+static double none_work, all_work;      // the instructions run for the questions of two with no answer, and for every question
+
+// Prints a line for a table: what a kind of each instruction is, the
+// table's size, and what it spares.
+static void say_table(uint16_t first, uint16_t second) {
+    char of_first[120], of_second[120];
+    const spared s = table_of(first, second);
+    const long bits = 1L << (ones_in(first) + ones_in(second));
+    say_mask(of_first, sizeof(of_first), first);
+    say_mask(of_second, sizeof(of_second), second);
+    printf("  %7ld bits, %5ld bytes: says no to %5.0f asked, %8.0f instructions, %5.1f%% of those with no answer and %5.1f%% of all\n",
+           bits, (bits + 7) / 8, s.asked, s.work, none_work ? 100 * s.work / none_work : 0, all_work ? 100 * s.work / all_work : 0);
+    printf("      the first by its %s; the second by its %s\n", of_first, of_second);
+    if (s.refused) printf("      WRONG: it says no to %ld questions that the nucleus answered\n", s.refused);
+}
+
+// Reports what a table of kinds that are never one instruction would
+// spare the model, of the questions a boot asked it (`path`, which
+// bench/asked.c wrote).  Returns the program's exit status.
+static int never(const char* path) {
+    FILE* in = fopen(path, "r");
+    if (!in) { perror(path); return(1); }
+    char* line = NULL;
+    long room = 0;
+    double threes_work = 0, twos_work = 0, twos_asked = 0, none_asked = 0;
+    while (line_of(in, &line, &room)) {
+        int n;
+        unsigned a, b, c, answer;
+        long asked;
+        double work;
+        if (sscanf(line, "%d %x %x %x %x %ld %lf", &n, &a, &b, &c, &answer, &asked, &work) != 7) continue;
+        all_work += work;
+        if (n != 2) { threes_work += work; continue; }
+        ONE_MORE(ASKED, nasked, asked_room);
+        ASKED[nasked++] = (asked_two){ (uint16_t)a, (uint16_t)b, (uint16_t)answer, asked, work };
+        twos_work += work, twos_asked += asked;
+        if (!answer) none_work += work, none_asked += asked;
+    }
+    fclose(in);
+    if (!nasked) {
+        fprintf(stderr, "pairs: %s has no question of two instructions\n", path);
+        return(1);
+    }
+    list_fields();
+
+    // The instructions the step follows, by effect: those with the same
+    // final state are one effect, and its representative stands for it.
+    EFFECT = room_for(EVERY_WORD, sizeof(int));
+    int* of_stand = room_for(EVERY_WORD, sizeof(int));
+    uint16_t* stands = room_for(EVERY_WORD, sizeof(uint16_t));
+    memset(of_stand, -1, EVERY_WORD * sizeof(int));
+    for(int x=0; x < EVERY_WORD; x++) {
+        EFFECT[x] = -1;
+        if (alu_at[x] < 0) continue;
+        const uint16_t s = ALU[alu_at[x]].stands;
+        if (of_stand[s] < 0) of_stand[s] = effects, stands[effects++] = s;
+        EFFECT[x] = of_stand[s];
+    }
+    ONE = room_for((size_t)effects * effects, 1);
+    long firsts = 0, are = 0;
+    for(int ea=0; ea < effects; ea++) {
+        if (returns(stands[ea])) continue;
+        firsts++;
+        for(int eb=0; eb < effects; eb++) are += ONE[(size_t)ea * effects + eb] = two(stands[ea], stands[eb]) != 0;
+    }
+
+    // What the step says of the questions themselves.
+    double step_none_asked = 0, step_none_work = 0;
+    long missed = 0, wrong = 0;
+    for(long q=0; q < nasked; q++) {
+        const asked_two* k = &ASKED[q];
+        const int is = EFFECT[k->a] >= 0 && EFFECT[k->b] >= 0 && !returns(k->a) && ONE[(size_t)EFFECT[k->a] * effects + EFFECT[k->b]];
+        if (k->answer && !is) wrong++;
+        if (k->answer) continue;
+        if (is) missed++;
+        else step_none_asked += k->asked, step_none_work += k->work;
+    }
+
+    printf("kinds of instruction that are never one instruction together, and what a table of them would spare the\n"
+           "nucleus's model, of what a boot asked it (%s)\n\n", path);
+    printf("the step follows ALU instructions of %d different effects, %ld of them of instructions that do not return;\n"
+           "of the %ld pairs of a first that does not return and a second, %ld are one instruction\n\n",
+           effects, firsts, firsts * effects, are);
+    printf("the model was asked about two instructions %.0f times, and gave no answer %.0f times; the instructions run\n"
+           "for those with no answer: %.0f, which is %.1f%% of all it ran (%.0f, with the questions of three)\n",
+           twos_asked, none_asked, none_work, all_work ? 100 * none_work / all_work : 0, all_work);
+    printf("  the step says they are no one instruction for %.0f of those askings, %.0f instructions: a table can\n"
+           "  spare no more\n", step_none_asked, step_none_work);
+    printf("  the step says they are one instruction for %ld different questions the model gave no answer to\n", missed);
+    if (wrong) printf("  WRONG: the model answered %ld different questions that the step says are no one instruction\n", wrong);
+    printf("\na table has a bit for each pair of kinds, and says no where no first of the one kind and no second of the\n"
+           "other are one instruction.  By what a kind is:\n");
+    static const char* const TABLES[][2] = {
+        { "operation", "operation" },
+        { "operation", "input+operation" },
+        { "input+operation", "operation" },
+        { "input+operation", "input+operation" },
+        { "operation+result", "input+operation" },
+        { "input+operation+result", "input+operation" },
+        { "input+operation+result", "input+operation+result" },
+        { "operation+result+data stack", "input+operation+data stack" },
+        { "input+operation+result+data stack+return stack", "input+operation+result+data stack+return stack+return" },
+    };
+    for(int k=0; k < COUNT(TABLES); k++) say_table(fields_of(TABLES[k][0]), fields_of(TABLES[k][1]));
+
+    // The bits that spare most for the table's size.  A bit of one
+    // instruction says nothing until bits of the other are beside it, so
+    // this starts from every bit of both instructions, with which the
+    // table is every pair, and takes away one bit at a time: the bit whose
+    // loss costs least.  A line is printed for each table of SHOWN bits to
+    // a pair of kinds or fewer, down to LEAST.
+#define SHOWN 16
+#define LEAST 8
+    printf("\ntaking one bit of either instruction away at a time, the bit that costs least to lose:\n");
+    uint16_t all_fields = 0;
+    for(int f=0; f < COUNT(FIELDS); f++) all_fields |= FIELDS[f].bits;
+    // What a kind has: the first instruction's bits, and the second's in
+    // the high half.  The first of two never returns, so that bit of it
+    // says nothing and is left out.
+    uint32_t has = (uint32_t)(all_fields & ~fields_of("return")) | (uint32_t)all_fields << 16;
+    for(int bits = ones_in((uint16_t)has) + ones_in((uint16_t)(has >> 16)); bits > LEAST; bits--) {
+        uint32_t least = 0;
+        double keeps = -1;
+        for(int bit=0; bit < 32; bit++) {
+            const uint32_t one = (uint32_t)1 << bit;
+            if (!(has & one)) continue;
+            const spared s = table_of((uint16_t)(has & ~one), (uint16_t)((has & ~one) >> 16));
+            if (s.work > keeps) keeps = s.work, least = one;
+        }
+        has &= ~least;
+        if (bits - 1 <= SHOWN) say_table((uint16_t)has, (uint16_t)(has >> 16));
+    }
+    return(wrong ? 1 : 0);
+}
+
 int main(int argc, char *argv[]) {
     int type = argc == 4 && !strcmp(argv[1], "type");
     int read = argc == 4 && !strcmp(argv[1], "read");
-    if (!type && !read && !(argc == 4 && !strcmp(argv[1], "seen"))) {
+    int kinds = argc == 4 && !strcmp(argv[1], "never");
+    if (!type && !read && !kinds && !(argc == 4 && !strcmp(argv[1], "seen"))) {
         fprintf(stderr, "usage: pairs type IMAGE.hex IMAGE.tables\n       pairs read IMAGE.hex OUTPUT\n"
-                        "       pairs seen IMAGE.hex TYPED\n");
+                        "       pairs seen IMAGE.hex TYPED\n       pairs never IMAGE.hex QUESTIONS\n");
         return(1);
     }
     machine_from(argv[2]);                      // take the cell size from the image before the step is used
     get_ready();
+    if (kinds) return(never(argv[3]));
     if (!type && !read) return(seen(argv[3]));
     meet_all();
 
