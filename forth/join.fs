@@ -16,6 +16,23 @@ create jn 0 ,          \ the instruction being compiled
 
 include compose.fs
 
+\ folds.fs puts here where its table of the kinds of instruction
+\ that are never one instruction together is.  Five cells: the
+\ shift and the mask that give the first instruction's kind, the
+\ same for the second's, and how many bits the second's is.
+\ Then a bit for each pair of kinds, in fields of sixteen bits.
+create never-at 0 ,
+
+: its-kind ( w a -- k ) \ by the shift and the mask at a
+    dup >r @ rshift  r> 1+ @ and ;
+
+: never? ( a b -- f ) \ true if a then b are never one
+    never-at @ >r                           ( a b ) ( R: table )
+    r@ d# 2 + its-kind  swap r@ its-kind    ( kb ka )
+    r@ d# 4 + @ lshift or                   ( i )
+    dup d# 4 rshift  r> d# 5 + (>i) + i@    ( i bits )
+    swap d# 15 and rshift  d# 1 and 0= ;
+
 : join1 ( -- f ) \ jn and the two before, or the one, as one
     prev plain? 0= if false exit then
     prev 1- plain? if
@@ -23,7 +40,8 @@ include compose.fs
             jn !  d# -2 cp +!  true exit
         then
     then
-    prev i@ jn @ jtwo ?dup if
+    prev i@ jn @  2dup never? if 2drop false exit then
+    jtwo ?dup if
         jn !  d# -1 cp +!  true exit
     then
     false

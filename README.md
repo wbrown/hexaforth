@@ -109,8 +109,8 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The paint program | 51 | 2,230 |
 | The decompiler and the Words window | 144 | 4,916 |
 | Files on the disks, found by label, and the boot's console | 49 | 1,588 |
-| The compiler's peephole, for typed code | 111 | 3,586 |
-| Everything | 1,593 | 40,828 |
+| The compiler's peephole, for typed code | 113 | 3,658 |
+| Everything | 1,595 | 40,900 |
 
 The dictionary holds 645 names in 6,036 bytes, at five bits per character.
 

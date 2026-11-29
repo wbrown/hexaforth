@@ -665,11 +665,12 @@ function(compiled NAME)
     owned(asked-${NAME} ${CP}/questions.txt)
 
     # `never-64` and the like: what a table of the kinds of instruction
-    # that are never one instruction together would spare the model, of
-    # those questions (util/pairs.c, never, which says what a kind is and
-    # what the step is asked).  It measures a table the nucleus does not
-    # have, for several choices of what a kind is, each with the table's
-    # size.  It is in build/NAME/compiling/never.txt.
+    # that are never one instruction together spares the model, of those
+    # questions (util/pairs.c, never, which says what a kind is and what
+    # the step is asked), for several choices of what a kind is, each with
+    # the table's size.  The nucleus has such a table (util/joins.c), so
+    # the questions are the ones it let through.  It is in
+    # build/NAME/compiling/never.txt.
     report(never-${NAME}
             COMMAND           pair-rules never ${AT}/boot/nuc.hex ${CP}/questions.txt > ${CP}/never.txt
             COMMAND           ${CAT} ${CP}/never.txt

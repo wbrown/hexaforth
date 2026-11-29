@@ -37,7 +37,15 @@
 //   how many answers are not equivalent to the run.  Each of these is
 //     printed, and is a bug.
 //
-// It fails if any answer was wrong, or if nothing was compared.
+// Before the nucleus asks its model about two instructions it looks in a
+// table of the kinds of instruction that are never one instruction
+// together (never?, join.fs; util/joins.c makes the table).  The word that
+// is typed asks that table about every pair too, and `read` reports how
+// many pairs it says no to, and how many of those the model makes one
+// instruction of.  Each of those is printed, and is a bug.
+//
+// It fails if any answer was wrong, if the table said no to a pair the
+// model answers or to no pair at all, or if nothing was compared.
 //
 // `seen` checks against the step what the nucleus joined when the
 // system's own source was typed at it.  TYPED is the file `typed read`
@@ -61,14 +69,17 @@
 // It fails if any result is not equivalent to the run, or if there were no
 // joins to check.
 //
-// `never` measures a table the nucleus does not have.  Most of what the
-// model is asked has no answer (bench/asked.c, whose file of a boot's
-// questions is QUESTIONS), and the model steps the instructions to find
-// that out.  A table could say so first: take a kind to be some of the
-// bits of an instruction, and give the table a bit for each pair of
-// kinds, set if any first instruction of the one kind and any second of
-// the other are one instruction.  Where the bit is clear there is no
-// answer, whatever the two instructions are.  The step is asked about
+// `never` measures what such a table spares, for each choice of the bits
+// that make a kind.  Most of what the model is asked has no answer
+// (bench/asked.c, whose file of a boot's questions is QUESTIONS), and the
+// model steps the instructions to find that out.  A table says so first:
+// take a kind to be some of the bits of an instruction, and give the
+// table a bit for each pair of kinds, set if any first instruction of the
+// one kind and any second of the other are one instruction.  Where the
+// bit is clear there is no answer, whatever the two instructions are.
+// The nucleus's table is of one choice (FIRST_KIND, SECOND_KIND,
+// util/joins.c), and the questions a boot's model is asked are the ones
+// that table let through.  The step is asked about
 // every pair of effects an instruction can have, the first of an
 // instruction that does not return.  An instruction the step cannot
 // follow reads or writes a port, and counts as never one instruction with
@@ -80,6 +91,7 @@
 //
 
 #include "fuse.h"
+#include "one.h"
 #include "image.h"
 #include "words.h"
 
@@ -94,20 +106,7 @@ static void meet(uint16_t x) {
     MET[met++] = x;
 }
 
-// Returns the single instruction cross.fs compiles for a run, or 0 if the
-// run is not equivalent to one instruction.
-static uint16_t one_of(const uint16_t* run, int len) {
-    named a, b;
-    forget();
-    uint64_t left = names(run, len, &a);
-    if (!left) return(0);
-    int found = find(left);
-    if (found < 0) return(0);
-    uint16_t one = ALU[found].stands;
-    names(&one, 1, &b);
-    return(same_named(&a, &b) && returns(one) == returns(run[len - 1]) ? one : 0);
-}
-
+// The single instruction cross.fs compiles for a run is one_of's (one.h).
 static uint16_t two(uint16_t a, uint16_t b) {
     uint16_t run[2] = { a, b };
     return(one_of(run, 2));
@@ -319,10 +318,6 @@ typedef struct { uint16_t a, b, answer; long asked; double work; } asked_two;
 static asked_two* ASKED;
 static long nasked, asked_room;
 
-static int* EFFECT;             // for each instruction, the number of its effect, or -1 if the step cannot follow it
-static int effects;             // how many different effects the instructions the step follows have
-static uint8_t* ONE;            // for a first of one effect and a second of another, whether the two are one instruction
-
 // The bits of an ALU instruction that are fields (vm_instruction.h), each
 // with its name.  A mask is made by setting a field to all ones, so the
 // places of the bits come from the definition.
@@ -363,13 +358,6 @@ static int ones_in(uint16_t mask) {
     int n = 0;
     for(; mask; mask &= mask - 1) n++;
     return(n);
-}
-
-// Returns the bits of an instruction that a mask keeps, moved together.
-static unsigned kind_of(uint16_t x, uint16_t mask) {
-    unsigned kind = 0;
-    for(int bit=0, to=0; bit < 16; bit++) if (mask >> bit & 1) kind |= (unsigned)(x >> bit & 1) << to++;
-    return(kind);
 }
 
 // What a table would have said no to, of a boot's questions with no
@@ -447,34 +435,15 @@ static int never(const char* path) {
         return(1);
     }
     list_fields();
-
-    // The instructions the step follows, by effect: those with the same
-    // final state are one effect, and its representative stands for it.
-    EFFECT = room_for(EVERY_WORD, sizeof(int));
-    int* of_stand = room_for(EVERY_WORD, sizeof(int));
-    uint16_t* stands = room_for(EVERY_WORD, sizeof(uint16_t));
-    memset(of_stand, -1, EVERY_WORD * sizeof(int));
-    for(int x=0; x < EVERY_WORD; x++) {
-        EFFECT[x] = -1;
-        if (alu_at[x] < 0) continue;
-        const uint16_t s = ALU[alu_at[x]].stands;
-        if (of_stand[s] < 0) of_stand[s] = effects, stands[effects++] = s;
-        EFFECT[x] = of_stand[s];
-    }
-    ONE = room_for((size_t)effects * effects, 1);
-    long firsts = 0, are = 0;
-    for(int ea=0; ea < effects; ea++) {
-        if (returns(stands[ea])) continue;
-        firsts++;
-        for(int eb=0; eb < effects; eb++) are += ONE[(size_t)ea * effects + eb] = two(stands[ea], stands[eb]) != 0;
-    }
+    list_ones();                        // every pair of effects, by the step (one.h)
+    const long firsts = first_effects, are = pairs_one;
 
     // What the step says of the questions themselves.
     double step_none_asked = 0, step_none_work = 0;
     long missed = 0, wrong = 0;
     for(long q=0; q < nasked; q++) {
         const asked_two* k = &ASKED[q];
-        const int is = EFFECT[k->a] >= 0 && EFFECT[k->b] >= 0 && !returns(k->a) && ONE[(size_t)EFFECT[k->a] * effects + EFFECT[k->b]];
+        const int is = one_with(k->a, k->b);
         if (k->answer && !is) wrong++;
         if (k->answer) continue;
         if (is) missed++;
@@ -535,6 +504,29 @@ static int never(const char* path) {
         has &= ~least;
         if (bits - 1 <= SHOWN) say_table((uint16_t)has, (uint16_t)(has >> 16));
     }
+
+    // A kind that is a run of bits next to each other takes one shift and
+    // one mask to get out of an instruction.  For each size of table, the
+    // two runs that spare most.
+    printf("\nwith a kind that is a run of bits next to each other, the two runs that spare most:\n");
+    int top = 0;
+    while (all_fields >> top) top++;
+    for(int bits=LEAST; bits <= 13; bits++) {
+        uint16_t best_first = 0, best_second = 0;
+        double most = -1;
+        for(int of_first=1; of_first < bits; of_first++) {
+            const int of_second = bits - of_first;
+            for(int from=0; from + of_first <= top - 1; from++) {      // the first has no bit for a return
+                const uint16_t first = (uint16_t)(((1 << of_first) - 1) << from);
+                for(int at=0; at + of_second <= top; at++) {
+                    const uint16_t second = (uint16_t)(((1 << of_second) - 1) << at);
+                    const spared s = table_of(first, second);
+                    if (s.work > most) most = s.work, best_first = first, best_second = second;
+                }
+            }
+        }
+        say_table(best_first, best_second);
+    }
     return(wrong ? 1 : 0);
 }
 
@@ -558,9 +550,9 @@ int main(int argc, char *argv[]) {
         size_t len = load_image(argv[2], &image);
         word* words;
         int n = words_of(image, len, argv[3], &words);
-        long jtwo = place_of(words, n, "jtwo"), jthree = place_of(words, n, "jthree");
-        if (jtwo < 0 || jthree < 0) {
-            fprintf(stderr, "pairs: jtwo and jthree are not among the words of %s\n", argv[2]);
+        long jtwo = place_of(words, n, "jtwo"), jthree = place_of(words, n, "jthree"), never = place_of(words, n, "never?");
+        if (jtwo < 0 || jthree < 0 || never < 0) {
+            fprintf(stderr, "pairs: jtwo, jthree and never? are not all among the words of %s\n", argv[2]);
             return(1);
         }
         // The table is larger than the nucleus's data area, so it is
@@ -568,10 +560,14 @@ int main(int argc, char *argv[]) {
         printf("decimal %d >c halloc constant tb  variable tp  tb tp !\n", met);
         printf(": t, tp @ !  1 tp +! ;\nhex\n");
         for(int at=0; at < met; at++) printf("%x t,%s", MET[at], at % 8 == 7 || at == met - 1 ? "\n" : " ");
-        printf(": j2 %lx execute ;\n: j3 %lx execute ;\ndecimal\n", jtwo, jthree);
-        printf(": in tb + @ ;\n");
-        printf(": row %d 0 do dup in i in j2 ?dup if over . i . . cr then loop drop ;\n", met);
-        printf(": twos %d 0 do i row loop ;\n", met);
+        printf(": j2 %lx execute ;\n: j3 %lx execute ;\n: nv %lx execute ;\ndecimal\n", jtwo, jthree, never);
+        printf(": in tb + @ ;\nvariable nos\n");
+        // For each pair, what the table of kinds says first, which is
+        // counted, and then the model: a pair the model answers has a line,
+        // and the line ends with a ! if the table had said no to it.
+        printf(": row %d 0 do dup in i in nv dup negate nos +!\n", met);
+        printf("  over in i in j2 ?dup if rot dup . -rot i . . if 33 emit then cr else drop then loop drop ;\n");
+        printf(": twos %d 0 do i row loop  nos @ . 35 emit cr ;\n", met);
         printf(": r3 %d 0 do over in over in i in j3 ?dup if >r over . dup . r> i . . cr then loop 2drop ;\n", named_ones);
         printf(": threes %d 0 do %d 0 do j i r3 loop loop ;\n", named_ones, named_ones);
         printf("%d emit twos %d emit cr\n", '[', ']');  // the brackets are emitted by character code, so the echo of this input has none
@@ -592,6 +588,7 @@ int main(int argc, char *argv[]) {
     char* line = NULL;
     long room = 0;
     int part = 0, ended = 0;                    // part: 0 before the pairs, 1 in them, 2 between, 3 in the threes, 4 after
+    long refused = 0, never_said = -1;          // the pairs the table of kinds refused that the model answers, and all it refused
     while (line_of(in, &line, &room)) {
         if (strstr(line, "error") || strstr(line, "out of range") || strstr(line, "outside memory")) {
             fprintf(stderr, "pairs: the nucleus said: %s", line);
@@ -601,7 +598,15 @@ int main(int argc, char *argv[]) {
         if (strchr(line, '[') && part == 0) { part = 1; at = strchr(line, '[') + 1; }
         if (strchr(line, '{') && part == 2) { part = 3; at = strchr(line, '{') + 1; }
         long a, b, c, y;
-        if (part == 1 && sscanf(at, "%ld %ld %ld", &a, &b, &y) == 3 && a < met && b < met) said_two[a * met + b] = y;
+        if (part == 1 && strchr(at, '#')) sscanf(at, "%ld", &never_said);
+        else if (part == 1 && sscanf(at, "%ld %ld %ld", &a, &b, &y) == 3 && a < met && b < met) {
+            said_two[a * met + b] = y;
+            if (strchr(at, '!')) {
+                refused++;
+                printf("WRONG: the table of kinds says %04x and %04x are never one instruction, and the nucleus makes %04lx of them\n",
+                       MET[a], MET[b], y);
+            }
+        }
         if (part == 3 && sscanf(at, "%ld %ld %ld %ld", &a, &b, &c, &y) == 4 && a < named_ones && b < named_ones && c < named_ones) {
             said_three[(a * named_ones + b) * named_ones + c] = y;
         }
@@ -633,10 +638,16 @@ int main(int argc, char *argv[]) {
            named_ones, met);
     say("pairs of those", &twos);
     say("runs of three that have a name", &threes);
+    printf("the nucleus's table of kinds says no to %ld of the %ld pairs, and to %ld that the nucleus makes one instruction of\n",
+           never_said, (long)met * met, refused);
 
     if (!twos.said || !threes.said) {
         fprintf(stderr, "pairs: the nucleus said nothing is one instruction: nothing was compared\n");
         return(1);
     }
-    return(twos.wrong || threes.wrong ? 1 : 0);
+    if (never_said <= 0) {
+        fprintf(stderr, "pairs: the table of kinds said no to nothing: it was not held to anything\n");
+        return(1);
+    }
+    return(twos.wrong || threes.wrong || refused ? 1 : 0);
 }

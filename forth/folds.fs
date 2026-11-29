@@ -15,6 +15,18 @@
 \ instruction is tested for the bits every one of them has
 \ (of-number): a mask, and their value.
 
+\ The kinds of instruction that are never one instruction
+\ together are a table, and never-at holds where it is.  A
+\ kind is some bits of an instruction.  Its first five cells:
+\   the shift that brings the first instruction's kind down
+\   the mask that keeps it
+\   the same two for the second instruction's kind
+\   how many bits the second's kind is
+\ Then a bit for each pair of kinds, in numbers of sixteen
+\ bits, the lowest bit first, the first's kind above the
+\ second's.  The bit is set if some first instruction of the
+\ one kind and some second of the other are one instruction.
+
 \ The table of rules is numbers of sixteen bits, which i@
 \ reads, and folds-at holds where it starts.  Its first five:
 \   how many sets there are for a push
@@ -53,15 +65,34 @@ meta $f7fc t' of-r 2 + tvar! target
 meta $6404 t' of-r 3 + tvar! target
 meta $fb03 t' of-number 0 + tvar! target
 meta $6000 t' of-number 1 + tvar! target
+bulk
+create never-table
+$0003 , $00ff ,   \ the first's kind: a shift, a mask
+$0002 , $0003 ,   \ the second's
+$0002 ,   \ how many bits the second's kind is
+$bfbd w, $9dbf w, $bdbd w, $9d9d w, $9d9d w, $9d9d w,
+$9d9d w, $009d w, $bfbf w, $bfbf w, $bfbf w, $bfbf w,
+$bfbf w, $bfbf w, $bfbf w, $00bf w, $0000 w, $0000 w,
+
+$0000 w, $0000 w, $0000 w, $0000 w, $0000 w, $0000 w,
+$9f9f w, $9fbf w, $9f9f w, $9f9f w, $9f9f w, $9f9f w,
+$9f9f w, $009f w, $bfbf w, $9dbf w, $9d9d w, $9d9d w,
+$9d9d w, $9d9d w, $9d9d w, $009d w, $bfbf w, $bfbf w,
+$bfbf w, $bfbf w, $bfbf w, $bfbf w, $bfbf w, $00bf w,
+$0000 w, $0000 w, $0000 w, $0000 w, $0000 w, $0000 w,
+$0000 w, $0000 w, $9f9f w, $9fbf w, $9f9f w, $9f9f w,
+$9f9f w, $9f9f w, $9f9f w, $009f w,
+meta tcalign target
+unbulk
 high
 create numbers-table
 $0002 , $000c ,   \ how many from one number, and from two
 $6400 ,   \ noop
 $6480 ,   \ invert
 $646c ,   \ xor
+
 $644c ,   \ and
 $645c ,   \ or
-
 $643c ,   \ +
 $647c ,   \ *
 $649c ,   \ =
@@ -76,9 +107,9 @@ $0003 w,   \ how many sets for a push
 $0056 w, $00a5 w, $011c w, $0142 w,   \ the offsets of the four parts
 $6404 w, $000b w,   \ across dup
 $03cc w, $004c w, $000c w,   \ xor and or * @ and @ or @ xor @ *
+
 $03bc w, $003c w, $000c w,   \ + * @ + @ *
 $03cc w, $008c w, $000c w,   \ = < u< @ = @ < @ u<
-
 $03f4 w, $0010 w, $0014 w,   \ swap
 $033c w, $000c w, $000c w,   \ and nip drop @ and rshift
 $0fee w, $0d08 w, $0d04 w,   \ 2drop
@@ -93,9 +124,9 @@ $077c w, $040c w, $000c w,   \ nip
 $0f7c w, $000c w, $0c0c w,   \ drop
 $0fae w, $0d08 w, $0d04 w,   \ 2drop
 $0d7c w, $0108 w, $0c04 w,   \ !
+
 $0fec w, $00cc w, $0c0c w,   \ rshift lshift
 $0ffe w, $011c w, $051c w,   \ swap >r
-
 $6c07 w, $0007 w,   \ across r>
 $0ff7 w, $0010 w, $0c17 w,   \ swap
 $0f7f w, $040c w, $000f w,   \ nip
@@ -110,9 +141,9 @@ $03d0 w, $0090 w, $0000 w,   \ = u< @ = @ u< over = true
 $03e0 w, $00a0 w, $0000 w,   \ < u< @ < @ u< 2dup <
 $6c97 w, $6404 w, $0001 w,   \ dup 0 = becomes $6c97
 $0ffd w, $0404 w, $0561 w,   \ dup
+
 $6490 w, $6404 w, $0001 w,   \ dup 0 = becomes over =
 $0ff6 w, $0d00 w, $0d64 w,   \ 2drop
-
 $6094 w, $6404 w, $0001 w,   \ dup 0 = becomes true
 $0ff0 w, $0060 w, $0000 w,   \ false
 $6480 w, $0000 w, $0002 w,   \ 0 = becomes invert
@@ -127,9 +158,9 @@ $6c97 w, $0000 w, $0002 w,   \ 0 = becomes $6c97
 $03ff w, $0007 w, $0167 w,   \ r>
 $03fd w, $0004 w, $0165 w,   \ dup over r@ dup @
 $0000 w,   \ the end of the first list
+
 $6004 w, $6161 w, $0002 w,   \ over 0 becomes $6161
 $0fcb w, $0448 w, $080b w,   \ xor and or *
-
 $0fcb w, $0488 w, $080b w,   \ = < u<
 $6004 w, $6101 w, $0001 w,   \ over 0 becomes over >r
 $0fff w, $011d w, $0179 w,   \ swap >r
@@ -144,9 +175,9 @@ $0b17 w, $0004 w, $0304 w,   \ xor and < dup nip drop over
 $0f17 w, $0c04 w, $0b04 w,   \ r@ r@ @
 $07a7 w, $0024 w, $0304 w,   \ @ + @ xor @ * false
 $07c7 w, $0044 w, $0304 w,   \ @ and @ or @ xor @ * false
+
 $07c7 w, $0084 w, $0304 w,   \ @ = @ < @ u< true
 $07cf w, $0080 w, $030c w,   \ @ invert
-
 $0fdf w, $0b8c w, $0884 w,   \ not!
 $0ba7 w, $0084 w, $0304 w,   \ = rshift lshift true
 $071f w, $0000 w, $030c w,   \ @ @ invert @ @
@@ -161,9 +192,9 @@ $0fbf w, $0b38 w, $0833 w,   \ +! *!
 $0fdf w, $0b58 w, $0853 w,   \ or! *!
 $0fdf w, $0b48 w, $0843 w,   \ and! xor!
 $6004 w, $6c07 w, $6004 w, $0003 w,   \ r> X over !: over
+
 $0fcf w, $044c w, $0b07 w,   \ xor and or *
 $0faf w, $042c w, $0b07 w,   \ xor + *
-
 $0fcf w, $048c w, $0b07 w,   \ = < u<
 $6004 w, $6c07 w, $6f00 w, $0001 w,   \ r> X over !: $6f00
 $0f7d w, $0101 w, $0401 w,   \ over >r
@@ -178,9 +209,9 @@ $6004 w, $6c07 w, $6f10 w, $0001 w,   \ r> X over !: $6f10
 $0ffd w, $011d w, $0001 w,   \ swap >r
 $0000 w,   \ the end of the list for a store
 $643c w, $000c w,   \ an add moves back from before +
+
 $0ff4 w, $0400 w, $0000 w,   \ noop rdrop
 $0fc8 w, $0408 w, $0000 w,   \ + nip
-
 $0efc w, $0010 w, $0000 w,   \ swap
 $0fbc w, $0004 w, $0000 w,   \ over
 $0fbc w, $0c04 w, $0000 w,   \ r> r@
@@ -195,9 +226,9 @@ $6404 w, $6c04 w, $000c w,   \ r@ across dup
 $03cc w, $004c w, $000c w,   \ xor and or * @ and @ or @ xor @ *
 $03bc w, $003c w, $000c w,   \ + * @ + @ *
 $03cc w, $008c w, $000c w,   \ = < u< @ = @ < @ u<
+
 $03f4 w, $0010 w, $0014 w,   \ swap
 $033c w, $000c w, $000c w,   \ and nip drop @ and rshift
-
 $0fee w, $0d08 w, $0d04 w,   \ 2drop
 $0ffe w, $050c w, $050c w,   \ >r
 $013c w, $0108 w, $0004 w,   \ 2drop ! and!
@@ -212,9 +243,9 @@ $06fc w, $044c w, $004c w,   \ and
 $06fc w, $045c w, $005c w,   \ or
 $0edc w, $049c w, $040c w,   \ = u<
 $0efc w, $04ac w, $04cc w,   \ <
+
 $0ef4 w, $0010 w, $0414 w,   \ swap
 $067c w, $040c w, $000c w,   \ nip >r
-
 $0e7c w, $000c w, $040c w,   \ drop
 $0efe w, $0000 w, $0504 w,   \ over >r
 $0a74 w, $0800 w, $0004 w,   \ 2drop @ @ invert
@@ -229,9 +260,9 @@ $6c07 w, $6c04 w, $0002 w,   \ r@ across r>
 $0e7f w, $000c w, $040f w,   \ drop
 $0fef w, $0d08 w, $0d07 w,   \ 2drop
 $6404 w, $6c07 w, $000b w,   \ r> across dup
+
 $03cc w, $004c w, $000c w,   \ xor and or * @ and @ or @ xor @ *
 $03bc w, $003c w, $000c w,   \ + * @ + @ *
-
 $03cc w, $008c w, $000c w,   \ = < u< @ = @ < @ u<
 $03f4 w, $0010 w, $0014 w,   \ swap
 $033c w, $000c w, $000c w,   \ and nip drop @ and rshift
@@ -246,9 +277,9 @@ $0674 w, $0400 w, $0004 w,   \ noop invert dup >r 2drop rdrop
 $0efc w, $046c w, $040c w,   \ xor
 $0efc w, $044c w, $004c w,   \ and
 $0efc w, $045c w, $005c w,   \ or
+
 $0edc w, $049c w, $040c w,   \ = u<
 $0efc w, $04ac w, $04cc w,   \ <
-
 $0ef4 w, $0010 w, $0414 w,   \ swap
 $067c w, $040c w, $000c w,   \ nip >r
 $0e7c w, $000c w, $040c w,   \ drop
@@ -263,9 +294,9 @@ $0ed4 w, $0490 w, $0404 w,   \ over =
 $0efc w, $001c w, $041c w,   \ swap >r
 $6c07 w, $6c07 w, $0008 w,   \ r> across r>
 $0f77 w, $0400 w, $0807 w,   \ noop invert
+
 $0fff w, $0501 w, $0905 w,   \ dup >r
 $0e7f w, $040c w, $080f w,   \ nip
-
 $0e7f w, $000c w, $040f w,   \ drop
 $0fef w, $0d08 w, $0d07 w,   \ 2drop
 $0f77 w, $0403 w, $0805 w,   \ rdrop
@@ -275,3 +306,4 @@ $0000 w,   \ the end of the list for a push from the return stack
 unhigh
 meta t' folds-table byte-shift lshift 2/  t' folds-at tvar! target
 meta t' numbers-table  t' numbers-at tvar! target
+meta t' never-table  t' never-at tvar! target

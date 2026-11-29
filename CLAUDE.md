@@ -97,7 +97,7 @@ Answer a question about an image, a profile or a program's output with a tool of
 | Which code of the nucleus's peephole would a shorter sequence replace, and what would that save of a boot's work? | The target `shorter-peephole-16`, and the same target for each other machine. It runs `compiling-16` first, and writes `build/16/compiling/shorter-peephole.txt` |
 | What does that boot look up in the dictionary? | The target `finding-64`, and the same target for each other machine (`bench/finds.c`). It reports how often a name is looked up, how many headers are examined, what each chain of the dictionary had of both, and the headers examined for each name |
 | What does that boot ask the peephole's model, and how much of the answering is for a question it was asked before? | The target `asked-64`, and the same target for each other machine (`bench/asked.c`). It reports how often two or three instructions are given to be made one, how many different questions that is, how many have an answer, the instructions run to answer them, and each question by what it cost |
-| What would a table of the kinds of instruction that are never one instruction together spare that model, and how large is it? | The target `never-64`, and the same target for each other machine (`util/pairs.c`, `never`). It measures a table the nucleus does not have: the step is asked about every pair of effects, and for several choices of which bits of an instruction make its kind the report gives the table's size and how much of the boot's unanswered questions of two it says no to |
+| What does a table of the kinds of instruction that are never one instruction together spare that model, by the bits that make a kind, and how large is it? | The target `never-64`, and the same target for each other machine (`util/pairs.c`, `never`). The step is asked about every pair of effects, and for several choices of which bits of an instruction make its kind the report gives the table's size and how much of the boot's unanswered questions of two it says no to. The nucleus has one such table (`FIRST_KIND` and `SECOND_KIND`, `util/joins.c`), so the questions `asked-64` records are the ones that table let through |
 | What did a boot compile, compared with what `cross.fs` compiles for the same words, and which of the boot's instructions are missing from the decompiler's table? | The target `booted-64`, and the same target for each other machine (`bench/booted.c`) |
 | How many words, headers and bytes does an image have? | `examine` |
 | How much of each part of a machine's memory is used and free? | The target `memory-table-64`, and the same target for each other machine. It covers the system as `cross.fs` built it, and the machine after it has compiled the applications from its disk. `quick` and `check` print these tables |
@@ -368,6 +368,7 @@ The target `check` runs every test CMake has (`ctest`). It prints one line for e
 | `words-doc` | `doc/words.md` is what `glossary` writes from the source now. The target `words` writes the file again |
 | `agents-words` | each stack comment in the word tables of `AGENTS.md` is the one in the source |
 | `fewer` | runs `fewer_test`, which checks the search for the shortest sequence that does the work of a run, or of one turn of a loop (`util/fewer.h`, `util/turns.h`). It gives the search runs whose shortest form is known, and runs each answer on `vm.c` |
+| `picture-16-colour-own`, `picture-16-gray-own`, `picture-16-small-twice` | the dithers the benchmarks run on the 16-bit machine's system with only the picture viewer (`picture.fs`), each typed at the reference VM: the benchmark's own files, with the same system and disks, and the bitmap checked by the code the benchmarks' check uses (`bench/bitmaps.h`). The picture at full size takes nearly all the memory that system leaves, so `picture-16-colour-own` fails when data added to the system leaves too little |
 | `kernel-hexaforth`, `kernel-hexaforth-fast` | each AArch64 kernel against `vm.c` |
 | `qemu-hexaforth-display-strict` | the desktop on QEMU with the small kernel. The test drives the desktop and checks its screen, and the target `demo-test` does the same with the kernel selected in CMake |
 | `qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display` | the same checks on QEMU, with each kernel started with only its ROM in memory. The machine reads its image from the disk through the driver in that ROM, and compiles the applications and the desktop from their source there. This is the only test of the fast kernel's desktop |
@@ -430,7 +431,8 @@ The target `shorter-loops` is a separate step (`bench/shorter.c`). For each loop
 | `survey.c` | the encoding set against a profile. It includes `fuse.h` too |
 | `room.h` | storage that grows: a list, a file or a line of any length, and text. With it, every tool and test reads input of any size |
 | `named.h` | a word of `vm_opcodes.h` by its name, an instruction's name, and the form of an instruction that the decompiler's table stores |
-| `pairs.c` | checks what the nucleus computes for two and for three instructions against the machine's step: every pair it can meet, and what it joined in the system's code. With `never` it measures what a table of kinds that are never one instruction would spare the nucleus's model, of the questions a boot asked it |
+| `pairs.c` | checks what the nucleus computes for two and for three instructions against the machine's step: every pair it can meet, and what it joined in the system's code. It asks the nucleus's table of kinds about every pair too, and fails if the table says no to a pair the model answers. With `never` it measures what a table of kinds that are never one instruction spares the nucleus's model, of the questions a boot asked it, for each choice of the bits that make a kind |
+| `one.h` | which runs of instructions are one instruction, by the machine's step: the instruction a run is, and for every pair of effects whether a first and a second are one instruction. `joins.c` makes the nucleus's table of kinds from it, and `pairs.c` measures with it |
 | `words.h` | an image's words, by header and by label, for the tools that read an image; the decompiler's table, read from an image; and how much of a word's code a booted machine compiled |
 | `typed.h` | the instructions the nucleus compiled from typed code, read from the output of `bench/typed.c` |
 | `cut.h` | cuts two builds of an image into the same straight-line runs |
@@ -474,6 +476,7 @@ The target `shorter-loops` is a separate step (`bench/shorter.c`). For each loop
 | `deskvm.c` | the reference VM as that machine, with its two disks. It starts with its image in memory, or from its ROM alone and the first disk. The test stops it in its event loop to examine it, and then resumes it |
 | `desktop_test.c` | runs the checks on `deskvm.c`'s machine |
 | `tiff_test.c` | the TIFF reader. Each file is only a header and a directory, on a disk of random bytes. The machine dithers the file, and the test dithers the same bytes one pixel at a time |
+| `picture_test.c` | a dither the benchmarks time, on the reference VM. It types the benchmark's files at the system the benchmark runs the dither on, with the benchmarks' disks, and checks the bitmap with `bench/bitmaps.h` |
 | `builds_test.c` | compares the two builds, run for run. It includes `fuse.h` and asks the machine |
 | `session_test.c` | compares what the Verilog sent in a session with what `vm.c` sent |
 
@@ -490,6 +493,7 @@ The target `bench` runs the benchmarks, and `cmake/bench.cmake` describes each o
 | `tiff.c` | reads a picture from a TIFF, for the tools here |
 | `check.c` | checks what the work produced, and then prints what the work cost. It also prints the benchmarks' table |
 | `figure.h` | prints a line of that table, and reads what a test bench reported between two marks |
+| `bitmaps.h` | checks a bitmap a machine dithered from a picture, in the machine's memory, against the dither that works one pixel at a time. `check.c` includes it, and so does `test/picture_test.c` |
 | `m68k/` | the same dither for a 68000, in 68000 assembly, and the 68000 that runs it. It is the one directory in a third language, because it is what the machine is measured against |
 | `gates.c` | the CPU's size beside a Z80's and a 68000's, from Yosys's counts (the target `gates`) |
 | `packed.cmake` | converts the 68000's Verilog to a form Yosys reads |
@@ -536,7 +540,7 @@ The profile and the other reports:
 
 `join.fs` does these things:
 
-- It joins two or three instructions into one. `compose.fs` computes the result by stepping them on a machine whose cells hold where each value came from.
+- It joins two or three instructions into one. `compose.fs` computes the result by stepping them on a machine whose cells hold where each value came from. Before it asks about two instructions it looks in a table of the kinds of instruction that are never one instruction together (`never?`), which `util/joins.c` makes from the machine's step (`folds.fs`). A kind is some bits of an instruction, and the target `never-64` measures which bits spare a boot most.
 - It folds numbers, by running the instruction (`folds.fs`).
 - It compiles a 0 as `false` and a -1 as `true`, which it joins like any other ALU instruction.
 - It applies rules that `util/joins.c` generates from the machine's step (`folds.fs` too). A rule replaces a `dup`, `r@` or `r>`, something pushed and an instruction with what was pushed and one instruction. What was pushed is a number, a variable, a variable with a number added to it, `false`, `true`, or `r@` or `r>`, and those last two have sets of rules of their own. The rule is tried when the instruction arrives, and again when the instruction has joined the one before it. Others replace three or four instructions with two: `0 =` after an instruction, `over 0` before one, and a store after `r@ + r>`. One moves a literal add back from before a `+`. The table of rules is data, in fields of sixteen bits that `i@` reads (`folds-at`).

@@ -2170,6 +2170,8 @@ both:: (>c)      byte-shift literal s" lshift" evaluate ;  \ a cell's byte addre
 both:: (c>)       byte-shift literal s" rshift" evaluate ;  \ the cell a byte is in
 \ the cell an instruction is in
 :: (i>)  byte-shift 1 > if byte-shift 1- literal s" rshift" evaluate then ;
+\ the first instruction of a cell
+:: (>i)  byte-shift 1 > if byte-shift 1- literal s" lshift" evaluate then ;
 both:: RAW>SRC    disp-ink-black 0= if s" invert" evaluate then ;   \ a set bit is black
 both:: PIXR   disp-left-low if s" lshift" else s" rshift" then evaluate ;  \ pixels to the right
 both:: PIXL   disp-left-low if s" rshift" else s" lshift" then evaluate ;

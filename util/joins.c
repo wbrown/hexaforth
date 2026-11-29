@@ -47,6 +47,15 @@
 // gives the bits to invert in X.  The comments at ZEROS and BEFORES
 // describe the sets.
 //
+// The file has one more table, of the kinds of instruction that are never
+// one instruction together.  The nucleus asks its model whether an
+// instruction and the one before it are one instruction (forth/compose.fs),
+// and most of the time they are not.  A kind is some bits of an
+// instruction (FIRST_KIND, SECOND_KIND).  The table has a bit for each
+// pair of kinds, set if some first instruction of the one kind and some
+// second of the other are one instruction, by the step (one.h).  The
+// nucleus looks there first, and where the bit is clear it steps nothing.
+//
 // This file does not encode what any instruction does or what its fields
 // mean.  All of that comes from the step (vm_step.h), which fuse.h runs on
 // terms.
@@ -58,6 +67,18 @@
 // check, it prints which one and stops.
 //
 #include "fuse.h"
+#include "one.h"
+
+// The kinds of the table of instructions that are never one instruction
+// together (never-table): the bits of the first instruction that make its
+// kind, and those of the second.  Each is a run of bits next to each
+// other, so that the nucleus gets a kind with one shift and one mask.
+// These two runs are the ones that spare a boot most for a table of this
+// size, on every machine, which `pairs never` measures (the target
+// never-64).  A table is right whatever bits it is made from: the bits
+// decide only how often it can say no.
+#define FIRST_KIND  0x07f8
+#define SECOND_KIND 0x000c
 
 #define MOST COUNT(FORTH_WORDS)         // the number of words in vm_opcodes.h: an upper bound on the named
                                         // instructions, and on the rules, since each rule starts from one
@@ -917,6 +938,41 @@ int main(int argc, char *argv[]) {
     for(int at=0; at < ones; at++) number_mask &= ~(of_one[at] ^ number_is);
     for(int at=0; at < twos; at++) number_mask &= ~(of_two[at] ^ number_is);
     number_is &= number_mask;
+
+    // The table of kinds that are never one instruction together.  It has
+    // a bit for each pair of kinds, the first instruction's kind above the
+    // second's, and the bit is set if some first instruction of the one
+    // kind and some second of the other are one instruction (one.h, which
+    // asks the step about every pair of effects).  Where the bit is clear
+    // the nucleus has its answer without stepping anything.
+    int first_at = 0, second_at = 0, second_bits = 0;
+    while (!(FIRST_KIND >> first_at & 1)) first_at++;
+    while (!(SECOND_KIND >> second_at & 1)) second_at++;
+    const unsigned first_is = FIRST_KIND >> first_at, second_is = SECOND_KIND >> second_at;     // each kind's mask, moved down
+    if ((first_is & (first_is + 1)) || (second_is & (second_is + 1))) {
+        fprintf(stderr, "joins: a kind is to be a run of bits next to each other, and %04x or %04x is not\n", FIRST_KIND,
+                SECOND_KIND);
+        return(1);
+    }
+    while (second_is >> second_bits) second_bits++;
+    const long never_numbers = ((long)(first_is + 1) << second_bits) / 16;      // the table, in numbers of sixteen bits
+    uint16_t* never = room_for(never_numbers ? never_numbers : 1, sizeof(uint16_t));
+    long may = 0;                       // how many pairs of kinds have some pair that is one instruction
+    list_ones();
+    for(int a=0; a < EVERY_WORD; a++) {
+        if (EFFECT[a] < 0 || returns(a)) continue;
+        for(int b=0; b < EVERY_WORD; b++) {
+            if (!one_with(a, b)) continue;
+            const long at = (long)(a >> first_at & first_is) << second_bits | (b >> second_at & second_is);
+            may += !(never[at / 16] >> (at % 16) & 1);
+            never[at / 16] |= (uint16_t)(1 << (at % 16));
+        }
+    }
+    if (!never_numbers || !may) {
+        fprintf(stderr, "joins: the table of kinds is %ld numbers, with %ld pairs of kinds that can be one instruction\n",
+                never_numbers, may);
+        return(1);
+    }
     // The table's layout, which the generated file's first comment
     // describes.  All of these count the table's numbers.
     const int zeros_at = 5 + 2 * sets + 3 * rules;                       // from the table's start to the part for a 0
@@ -943,6 +999,17 @@ int main(int argc, char *argv[]) {
                  "\\ instructions, a cell each.  Before the list is searched the\n"
                  "\\ instruction is tested for the bits every one of them has\n"
                  "\\ (of-number): a mask, and their value.\n\n"
+                 "\\ The kinds of instruction that are never one instruction\n"
+                 "\\ together are a table, and never-at holds where it is.  A\n"
+                 "\\ kind is some bits of an instruction.  Its first five cells:\n"
+                 "\\   the shift that brings the first instruction's kind down\n"
+                 "\\   the mask that keeps it\n"
+                 "\\   the same two for the second instruction's kind\n"
+                 "\\   how many bits the second's kind is\n"
+                 "\\ Then a bit for each pair of kinds, in numbers of sixteen\n"
+                 "\\ bits, the lowest bit first, the first's kind above the\n"
+                 "\\ second's.  The bit is set if some first instruction of the\n"
+                 "\\ one kind and some second of the other are one instruction.\n\n"
                  "\\ The table of rules is numbers of sixteen bits, which i@\n"
                  "\\ reads, and folds-at holds where it starts.  Its first five:\n"
                  "\\   how many sets there are for a push\n"
@@ -984,6 +1051,28 @@ int main(int argc, char *argv[]) {
         table_line(out);
         fprintf(out, "meta $%04x t' of-number %d + tvar! target\n", of_number[at], at);
     }
+    // The table of kinds is laid in the bulk.  On the machine of 16-bit
+    // cells what is laid high is above the display, in the memory the heap
+    // has, and the picture dithered at its full size there leaves less
+    // room than this table is (bench-dither).
+    table_line(out);
+    fprintf(out, "bulk\n");
+    table_line(out);
+    fprintf(out, "create never-table\n");
+    table_line(out);
+    fprintf(out, "$%04x , $%04x ,   \\ the first's kind: a shift, a mask\n", first_at, first_is);
+    table_line(out);
+    fprintf(out, "$%04x , $%04x ,   \\ the second's\n", second_at, second_is);
+    table_line(out);
+    fprintf(out, "$%04x ,   \\ how many bits the second's kind is\n", second_bits);
+    for(long at=0; at < never_numbers; at++) {
+        if (at % 6 == 0) table_line(out);
+        fprintf(out, "$%04x w,%s", never[at], at % 6 == 5 || at == never_numbers - 1 ? "\n" : " ");
+    }
+    table_line(out);
+    fprintf(out, "meta tcalign target\n");
+    table_line(out);
+    fprintf(out, "unbulk\n");
     table_line(out);
     fprintf(out, "high\n");
     table_line(out);
@@ -1061,7 +1150,10 @@ int main(int argc, char *argv[]) {
     fprintf(out, "meta t' folds-table byte-shift lshift 2/  t' folds-at tvar! target\n");
     table_line(out);
     fprintf(out, "meta t' numbers-table  t' numbers-at tvar! target\n");
+    table_line(out);
+    fprintf(out, "meta t' never-table  t' never-at tvar! target\n");
     fclose(out);
+    free(never);
     if (!write_whole(argv[1], made, made_len)) { perror(argv[1]); return(1); }
     free(made);
     printf("wrote %s: %d instructions compute a number from no stack cell, %d from one and %d from two; %d rules in %d sets "
@@ -1074,6 +1166,7 @@ int main(int argc, char *argv[]) {
     for(int set=0; set < from_r_sets; set++) {
         printf("%s %s after %s", set ? "," : "", name_of(FROM_R_SET[set].push), name_of(FROM_R_SET[set].across));
     }
+    printf("; of %ld pairs of kinds of instruction, %ld have a pair that is one instruction", never_numbers * 16, may);
     printf("\n");
     return(0);
 }

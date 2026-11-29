@@ -16,7 +16,8 @@
 //
 // `picture` checks a bitmap the machine dithered from a picture.  Every
 // cell is compared with the reference dither, which works one pixel at a
-// time (test/dither.c).  MEMORY is the machine's memory when it stopped
+// time (test/dither.c; bitmaps.h, which the test of the same work on the
+// reference VM includes too).  MEMORY is the machine's memory when it stopped
 // (rtl/tb.cpp writes it).  CONSOLE is what the machine printed.  The last
 // line typed at the machine was
 //     b @ . b 1+ @ .
@@ -72,6 +73,7 @@
 #include "../test/dither.h"
 #include "../test/gray.h"
 #include "../util/bluenoise.h"
+#include "bitmaps.h"
 #include "figure.h"
 #include "tiff.h"
 
@@ -96,13 +98,6 @@ static char* read_all(const char* path, size_t* len) {
     return(bytes);
 }
 
-// Returns a number the machine printed with `.` as an unsigned cell.  `.`
-// prints a cell as a signed number.
-static uint64_t ucell(long long x) {
-    const int spare = 64 - CELL_BITS;
-    return(((uint64_t)x << spare) >> spare);
-}
-
 // Compares the display in two memory files.  DISP_ROW(y) is the address
 // of row y (vm_constants.h).  Returns a description of what is wrong, or
 // NULL if the two displays are the same and something was drawn.
@@ -124,89 +119,6 @@ static char* displays(const char* one, const char* other) {
     fprintf(stderr, "the display: %d cells compared, %d bytes differ from the reference VM's\n", total, differ);
     if (!drawn) text_more(&why, "NOT CHECKED: nothing was drawn");
     else if (differ || !total) text_more(&why, "the display: %d cells compared, %d bytes differ from the reference VM's", total, differ);
-    return(why);
-}
-
-// If the machine printed an error at its console, returns a message with
-// the error's number, as newly allocated text.  Returns NULL if it printed
-// no error.
-static char* could_not(const char* said) {
-    static const char error[] = "error: ";
-    const char* at = strstr(said, error);
-    if (!at) return(NULL);
-    char* is = NULL;
-    text_more(&is, "the machine could not: %.*s", (int)(strlen(error) + strspn(at + strlen(error), "-0123456789")), at);
-    return(is);
-}
-
-// Compares a bitmap the machine made, w by h pixels, with the cells it
-// should have: `want`, with `stride` cells to a row.  `is_memory` is the
-// file of the machine's memory.  `said` is what the machine printed, which
-// has the bitmap's address in it.  Returns a description of what is wrong,
-// or NULL if the bitmap is right.
-static char* bitmaps(const uint64_t* want, int stride, int w, int h, const char* is_memory, const char* said) {
-    int total = stride * h;
-    size_t len;
-    uint8_t* memory = (uint8_t*)read_all(is_memory, &len);
-    static const char asked[] = "b @ . b 1+ @ . ";
-    char* at = strstr(said, asked);
-    char* end;
-    char* why = NULL;
-    if (at == NULL) {
-        text_more(&why, "NOT CHECKED: the machine was not asked where its bitmap is");
-        free(memory);
-        return(why);
-    }
-    uint64_t bitmap = ucell(strtoll(at + strlen(asked), &end, 10));
-    uint64_t row = ucell(strtoll(end, NULL, 10));
-    if (row != (uint64_t)stride || (bitmap + total) * CELL_BYTES > len) {
-        text_more(&why, "NOT CHECKED: a bitmap of %d cells a row at cell %llu, where %d cells a row were wanted",
-                  (int)row, (unsigned long long)bitmap, stride);
-        free(memory);
-        return(why);
-    }
-
-    int differ = 0;
-    for(int idx=0; idx < total; idx++) {
-        uint64_t got = 0;
-        memcpy(&got, memory + (bitmap + idx) * CELL_BYTES, CELL_BYTES);
-        if (got != want[idx]) differ++;
-    }
-    fprintf(stderr, "%d by %d: %d cells of bitmap compared, %d differ\n", w, h, total, differ);
-    if (differ || !total) text_more(&why, "%d by %d: %d cells of bitmap compared, %d differ", w, h, total, differ);
-    free(memory);
-    return(why);
-}
-
-// Returns the cells of the reference dither of a picture, as newly
-// allocated memory.  `size` says which grays are dithered: the picture's
-// at full size (own), at half size (half), or at half size with each gray
-// repeated as a 2 by 2 square (doubled).  `*w` and `*h` receive the
-// bitmap's size in pixels, and `*stride` the number of cells in a row.
-static uint64_t* dithered(const char* is_picture, const char* size, int* w, int* h, int* stride) {
-    tiff picture = read_tiff(is_picture);
-    int* gray = grays_of(picture.bytes, picture.w, picture.h, picture.samples, strcmp(size, "own"), w, h);
-    if (!strcmp(size, "doubled")) {
-        int* doubled = malloc(sizeof(int) * 4 * *w * *h);
-        for(int y=0; y < 2 * *h; y++) for(int x=0; x < 2 * *w; x++) doubled[y * 2 * *w + x] = gray[(y / 2) * *w + x / 2];
-        free(gray);
-        gray = doubled, *w *= 2, *h *= 2;
-    }
-    uint8_t* black = calloc((size_t)*w * *h + 1, 1);
-    dither(gray, *w, *h, black);
-    uint64_t* want = cells_of(black, *w, 0, 0, *w, *h, CELL_BITS, DISP_LEFT_LOW, DISP_INK_BLACK, stride);
-    free(picture.bytes), free(gray), free(black);
-    return(want);
-}
-
-// Checks a bitmap the machine dithered from a picture against the
-// reference dither of the picture at `size`.  Returns a description of
-// what is wrong, or NULL if the bitmap is right.
-static char* pictures(const char* is_picture, const char* size, const char* is_memory, const char* said) {
-    int w, h, stride;
-    uint64_t* want = dithered(is_picture, size, &w, &h, &stride);
-    char* why = bitmaps(want, stride, w, h, is_memory, said);
-    free(want);
     return(why);
 }
 
@@ -292,9 +204,11 @@ static char* grays(const char* is_picture, int shift, int dshift, int n, int dx,
     uint8_t* black = calloc((size_t)w * h + 1, 1);
     gray_drawn(level, gw, 4, mask, n, 0, dshift, 0, 0, w, h, black);
     uint64_t* want = cells_of(black, w, 0, 0, w, h, CELL_BITS, DISP_LEFT_LOW, DISP_INK_BLACK, &stride);
-    char* why = bitmaps(want, stride, w, h, is_memory, said);
+    size_t len;
+    uint8_t* memory = (uint8_t*)read_all(is_memory, &len);
+    char* why = bitmaps(want, stride, w, h, memory, len, said);
     if (!why) why = on_display(black, w, h, dx, is_memory);
-    free(picture.bytes), free(gray), free(level), free(mask), free(black), free(want);
+    free(picture.bytes), free(gray), free(level), free(mask), free(black), free(want), free(memory);
     return(why);
 }
 
@@ -344,7 +258,12 @@ int main(int argc, char *argv[]) {
         size_t said_len;
         char* said = read_all(argv[before - 1], &said_len);
         why = could_not(said);
-        if (!why && picture) why = pictures(argv[2], argv[3], argv[4], said);
+        if (!why && picture) {
+            size_t len;
+            uint8_t* memory = (uint8_t*)read_all(argv[4], &len);
+            why = pictures(argv[2], argv[3], memory, len, said);
+            free(memory);
+        }
         if (!why && view) why = views(argv[2], argv[3], argv[4]);
         if (!why && gray) why = grays(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), argv[7], said);
     }

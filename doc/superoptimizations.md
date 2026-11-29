@@ -367,6 +367,20 @@ It also does these:
 
 It does less than `cross.fs` does. `cross.fs` searches for a shorter run, where the nucleus only joins two or three instructions into one and applies those rules. The target `peephole` reports what the difference costs, and lists the words the two compile to different lengths.
 
+### A table that says no before the model is asked
+
+Most of what the model is asked has no answer: three questions in four of a boot's are two or three instructions that no one instruction does the work of, and the model stepped them, and often several candidates, to find that out (`asked-64` records every question, `bench/asked.c`).
+
+For two instructions, a table now answers first (`never?`, `join.fs`). A kind is some bits of an instruction. The table has a bit for each pair of kinds, set if some first instruction of the one kind and some second of the other are one instruction together. Where the bit is clear, the two being compiled are no one instruction whatever they are, and nothing is stepped.
+
+- `util/joins.c` makes the table by asking the machine's step about every pair of effects an instruction can have (`one.h`), and writes it in `folds.fs` with the shift and the mask that give each kind. A table made this way cannot say no to a pair that is one instruction, whatever bits its kinds are.
+- The bits decide how often it can say no. Whole fields say little: the input and the operation of each instruction say no to almost nothing. What decides is how the two move the data stack and where the first leaves its result. `never-64` measures every choice against a boot's questions, and the nucleus's kinds are the two runs of adjacent bits it found best, which are the same on every machine: for the first instruction the low bit of its input, its result, its operation and the high bit of its data stack field, and for the second its data stack field.
+- A run of adjacent bits is one shift and one mask to get out of an instruction, where scattered bits take several.
+- `pairs` asks the table about every pair it gives the model, and fails if the table says no to one the model answers.
+- The table is laid in the bulk (`bulk` and `unbulk`). The compiler's other tables are laid `high`, which on the 16-bit machine is above the display, in the memory the heap has. The system with only the picture viewer dithers the picture at its full size in that memory and uses nearly all of it, and with this table there as well the dither ran out (`bench-dither`, the row for `picture.fs`; the test `picture-16-colour-own` runs the same work on the reference VM).
+
+A question of three instructions still goes to the model, since two that are no one instruction can be one with a third.
+
 ## The kernel's size
 
 The kernel favours small over fast.
