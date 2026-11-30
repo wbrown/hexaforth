@@ -206,6 +206,8 @@ static long lines_in(const char* text, size_t len) {
 static struct {
     const char* text;   // everything that is typed
     size_t len;
+    const char* path;   // the file, or NULL with none
+    int depth;          // how deep the data stack is where the machine waits for a line's first key with nothing typed yet
     long file;          // the file's last line; 0 with no file
     long more;          // the last line of the text of --evaluate; the same as `file` with no such text
     long traced_from;   // the first line of the text of --trace or --expect; 0 with no such text
@@ -291,6 +293,7 @@ static FILE* typed_from(const char* path, const char* more, const char* traced) 
     memcpy(text + len, bye, sizeof(bye));
     TYPED.text = text;
     TYPED.len = len;
+    TYPED.path = path;
     return(fmemopen(text, len + sizeof(bye) - 1, "r"));
 }
 
@@ -737,6 +740,24 @@ static void line_begun(context *ctx) {
         if (OPEN.name[0]) fprintf(ctx->OUT, "The definition of %s began on line %ld and no ; has ended it", OPEN.name, OPEN.from);
         else fprintf(ctx->OUT, "A definition began on line %ld and no ; has ended it", OPEN.from);
         fprintf(ctx->OUT, ", so line %ld was compiled into it. End a definition with ;\n", STOPS.line);
+    }
+    // The depth of the data stack at the first line's first key is the
+    // interpreter's own, with nothing of the user's on it.  What is deeper
+    // than that when the file's last line is done is what the file left,
+    // and text typed after the file starts with it there.  A session's
+    // file left four cells, and it took them for the stack of a machine
+    // that had not started afresh (doc/local-llm-models.md).
+    if (!STOPS.line) TYPED.depth = ctx->SP;
+    if (STOPS.line && STOPS.line == TYPED.file && (TYPED.more > TYPED.file || TYPED.traced_from)) {
+        const int left = ctx->SP - TYPED.depth;
+        if (left > 0 && left <= STACK_CELLS) {
+            if (STOPS.mid_line) fputc('\n', ctx->OUT);
+            STOPS.mid_line = 0;
+            fprintf(ctx->OUT, "%s left %d cell%s on the data stack before the text was typed (top last):",
+                    TYPED.path, left, left == 1 ? "" : "s");
+            say_stack(ctx->OUT, ctx->DSTACK, left, ctx->DSTACK[left - 1], 16);
+            fputc('\n', ctx->OUT);
+        }
     }
     if (compiling && !OPEN.open) {
         OPEN.from = STOPS.line;

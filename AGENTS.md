@@ -107,6 +107,7 @@ Each line of the file is echoed, followed by what it printed and `ok`. The line 
 | `end of file inside an unfinished definition or [if]` | a `;` or a `[then]` is missing. For the text of `--evaluate` the line says `end of the text` |
 | `stack out of range (data -1, return 5)` | a stack went below empty. The machine stops there with exit status 3, and the line `while running line 3: ...` gives the line, counted from the first line of the file. Step 6 of Developing and debugging a word finds the word at fault |
 | `the machine stopped: it ran on` | an infinite loop, in the line that `while running line` gives |
+| `scratch/try.fs left 1 cell on the data stack before the text was typed (top last): $3` | the first line of a run with text after a file whose lines left cells on the stack. Every run starts with an empty stack, so these are what the file's own lines left, and the text starts with them under its own cells: they are in the stack that `--expect` compares and in every line of a trace. Where the file was meant to leave none, one of its lines leaves more than it takes |
 | `as expected` | the stack is the one that `--expect` was given |
 | `expected (1 cell, top last): $FFFFFFFFFFFFFFFF` | the stack is another one. Every step of the text follows the line `halted`, with the stack after it |
 | `A line ended in an error. Every step of the text, with the stack after it:` | a run with `--expect` had an error, which empties the stack, so the steps are printed in place of a verdict on the stack |

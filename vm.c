@@ -374,7 +374,10 @@ void print_state(context *ctx, int16_t RSP, int16_t SP, int64_t EIP, int64_t R, 
 #define FETCH(a)        mem_load(ctx, a)
 #define STORE(a, x)     do { STORES(a, x); mem_store(ctx, a, x); } while (0)
 #define RETURN(r)       EIP = ucell(r)
-#define IO_IN(port)     ((port) == IO_SP ? SP : (port) == IO_RSP ? RSP : io_read_handler(ctx, port))
+// A read of a port finds the depths of the two stacks in the context, as a
+// write does: STOPS.line_begins is called from the read of a key, and
+// looks at the data stack (main.c).
+#define IO_IN(port)     ((port) == IO_SP ? SP : (port) == IO_RSP ? RSP : (ctx->SP = SP, ctx->RSP = RSP, io_read_handler(ctx, port)))
 #define IO_OUT() \
     if (T == IO_SP) { \
         if (ins.alu.dstack >= 0) ctx->DSTACK[SP - 1] = T; \

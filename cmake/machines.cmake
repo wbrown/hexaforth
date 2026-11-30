@@ -827,7 +827,11 @@ set_tests_properties(typed-exit-error PROPERTIES WILL_FAIL TRUE)
 #   evaluated               the text is typed, and the run is reported
 #   evaluated-after         the text is typed after the --typed file, and
 #                           runs a word the file defines.  The file's lines
-#                           ran, and are left out of what is printed
+#                           ran, and are left out of what is printed.  The
+#                           file leaves two cells on the stack, and the run
+#                           says so before the text
+#   evaluated-after-empty   a file that leaves the stack empty has no such
+#                           line
 #   evaluated-after-error   a line of the file that did not run is printed
 #                           all the same, with its error
 #   evaluated-unfinished    the text ends inside a definition
@@ -839,8 +843,12 @@ set_tests_properties(typed-exit-error PROPERTIES WILL_FAIL TRUE)
 machine_test(evaluated ${FIRST} hexaforth --evaluate "3 4 + .")
 set_tests_properties(evaluated PROPERTIES PASS_REGULAR_EXPRESSION "3 4 \\+ \\. 7  ok.*data stack: empty\nhalted")
 machine_test(evaluated-after ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice .")
-set_tests_properties(evaluated-after PROPERTIES
-                     PASS_REGULAR_EXPRESSION "^\\+ twice \\. 14  ok\nbye \ndata stack: empty\nhalted")
+set_tests_properties(evaluated-after PROPERTIES PASS_REGULAR_EXPRESSION
+        "^test/typed.fs left 2 cells on the data stack before the text was typed \\(top last\\): \\$3 \\$4\n\\+ twice \\. 14  ok\nbye \ndata stack: empty\nhalted")
+machine_test(evaluated-after-empty ${FIRST} hexaforth --typed test/typed-far.fs --evaluate "17 rem5 .")
+set_tests_properties(evaluated-after-empty PROPERTIES
+        PASS_REGULAR_EXPRESSION "^17 rem5 \\. 3  ok\nbye \ndata stack: empty\nhalted"
+        FAIL_REGULAR_EXPRESSION "on the data stack before")
 machine_test(evaluated-after-error ${FIRST} hexaforth --typed test/typed-thrown.fs --evaluate "1 .")
 set_tests_properties(evaluated-after-error PROPERTIES PASS_REGULAR_EXPRESSION "error: -13 [^\n]*\n.*1 \\. 1  ok")
 machine_test(evaluated-unfinished ${FIRST} hexaforth --evaluate ": half 2 /")
@@ -862,7 +870,7 @@ set_tests_properties(evaluated-exit-error PROPERTIES WILL_FAIL TRUE)
 #   traced-text-exit-error  the exit status is non-zero for text with an error
 machine_test(traced-text ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice ." --trace "7 twice .")
 set_tests_properties(traced-text PROPERTIES PASS_REGULAR_EXPRESSION
-        "^\\+ twice \\. 14  ok\n7 twice \\. \ntwice +\\$2 \\* . +data: \\$E\n14  ok\nbye ")
+        "^test/typed.fs left 2 cells [^\n]*: \\$3 \\$4\n\\+ twice \\. 14  ok\n7 twice \\. \ntwice +\\$2 \\* . +data: \\$E\n14  ok\nbye ")
 machine_test(traced-text-unfinished ${FIRST} hexaforth --trace ": half 2 /")
 set_tests_properties(traced-text-unfinished PROPERTIES PASS_REGULAR_EXPRESSION "--trace: end of the text inside")
 machine_test(traced-text-exit-error ${FIRST} hexaforth --trace "3 nosuchword")
