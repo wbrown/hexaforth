@@ -940,6 +940,35 @@ set_tests_properties(expected-no-file PROPERTIES PASS_REGULAR_EXPRESSION
 machine_test(expected-no-arrow ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5")
 set_tests_properties(expected-no-arrow PROPERTIES PASS_REGULAR_EXPRESSION "--expect takes 'TEXT -> CELLS'")
 
+# A typed run that halts before the last line it was given, on the first
+# machine.  test/typed-bye.fs ends with the line `bye`, and
+# test/typed-bye-midway.fs has two lines after that line:
+#
+#   halted-early-trace      text of --trace after the file: the run names
+#                           the line that halted the machine, and says that
+#                           the text was never typed
+#   halted-early-expect     the same for --expect, with no verdict on the
+#                           stack
+#   halted-early-exit       the exit status of such a run is non-zero
+#   halted-early-lines      the lines of the file after that line are
+#                           counted
+#   halted-at-end           the file by itself, where `bye` is the last
+#                           line that was given, halts as any run does
+machine_test(halted-early-trace ${FIRST} hexaforth --typed test/typed-bye.fs --trace "7 twice .")
+set_tests_properties(halted-early-trace PROPERTIES PASS_REGULAR_EXPRESSION
+        "halted at line 3 of test/typed-bye.fs: bye\nThat line halted the machine before hexaforth typed the text of --trace\\. Leave bye out")
+machine_test(halted-early-expect ${FIRST} hexaforth --typed test/typed-bye.fs --expect "7 twice -> 14")
+set_tests_properties(halted-early-expect PROPERTIES
+        PASS_REGULAR_EXPRESSION "before hexaforth typed the text of --expect\\."
+        FAIL_REGULAR_EXPRESSION "as expected|expected \\(|expected:")
+machine_test(halted-early-exit ${FIRST} hexaforth --typed test/typed-bye.fs --evaluate "7 twice .")
+set_tests_properties(halted-early-exit PROPERTIES WILL_FAIL TRUE)
+machine_test(halted-early-lines ${FIRST} hexaforth --typed test/typed-bye-midway.fs)
+set_tests_properties(halted-early-lines PROPERTIES PASS_REGULAR_EXPRESSION
+        "halted at line 3 of test/typed-bye-midway.fs: bye\nThat line halted the machine before hexaforth typed the 2 lines after it\\.")
+machine_test(halted-at-end ${FIRST} hexaforth --typed test/typed-bye.fs)
+set_tests_properties(halted-at-end PROPERTIES FAIL_REGULAR_EXPRESSION "halted at line")
+
 machine_test(traced-variable ${FIRST} hexaforth --typed test/typed-variable.fs --trace "3 tally")
 set_tests_properties(traced-variable PROPERTIES PASS_REGULAR_EXPRESSION
         "tally +total @ +data: \\$3 \\$0\ntally\\+1 +\\+ +data: \\$3\ntally\\+2 +total ! +data:\ntally\\+3 +\\$5 total ! +data:\n")

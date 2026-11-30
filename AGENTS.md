@@ -92,7 +92,7 @@ halted
 to see both stacks after each instruction of a definition: ./hexaforth --typed scratch/try.fs --trace 'A LINE THAT RUNS IT'
 ```
 
-Each line of the file is echoed, followed by what it printed and `ok`. At the end `hexaforth` prints the data stack and the reason the machine stopped, and then the command that traces a line of yours. When a run prints a wrong answer, the next thing to do is to run the line that gave it with `--expect` and the answer you expected, or with that last line's `--trace`, before you think about the definition. A number after a `$` is hex, in what `.x` prints and in everything `hexaforth` itself prints, and it is written the way a hex number is typed, so it can be typed back as it is printed. `.x` prints every digit of the cell, and `hexaforth` leaves the leading zeros out. A number without the `$` is decimal. Quote this output when you report what a word does.
+Each line of the file is echoed, followed by what it printed and `ok`. The line `bye` above the data stack is `hexaforth`'s own: it types `bye`, which halts the machine, after the last line it is given. Do not put `bye` in a file. It halts the machine at that line, before the text of `--evaluate`, `--trace` or `--expect` is typed, so that text prints nothing. At the end `hexaforth` prints the data stack and the reason the machine stopped, and then the command that traces a line of yours. When a run prints a wrong answer, the next thing to do is to run the line that gave it with `--expect` and the answer you expected, or with that last line's `--trace`, before you think about the definition. A number after a `$` is hex, in what `.x` prints and in everything `hexaforth` itself prints, and it is written the way a hex number is typed, so it can be typed back as it is printed. `.x` prints every digit of the cell, and `hexaforth` leaves the leading zeros out. A number without the `$` is decimal. Quote this output when you report what a word does.
 
 | In the output | Meaning |
 |---|---|
@@ -102,6 +102,7 @@ Each line of the file is echoed, followed by what it printed and `ok`. At the en
 | `error: -25 1 2 >r .s` | the line ended with a cell that `>r` put on the return stack still there, or took one with `r>` that it did not put there. A line takes back what it puts there: `1 2 >r .s r>` |
 | `halted` | the file ran to its end, and the exit status is 0 |
 | `halted after 1 uncaught error` | one line had an error, and the exit status is 1 |
+| `halted at line 5 of scratch/try.fs: bye` | that line halted the machine before the rest of what the run was given was typed, and the line after this one says what was left: `That line halted the machine before hexaforth typed the text of --trace.` Take `bye` out of the file and run again. The exit status is 1 |
 | `end of file inside an unfinished definition or [if]` | a `;` or a `[then]` is missing. For the text of `--evaluate` the line says `end of the text` |
 | `stack out of range (data -1, return 5)` | a stack went below empty. The machine stops there with exit status 3, and the line `while running line 3: ...` gives the line, counted from the first line of the file. Step 6 of Developing and debugging a word finds the word at fault |
 | `the machine stopped: it ran on` | an infinite loop, in the line that `while running line` gives |

@@ -199,6 +199,50 @@ static long lines_in(const char* text, size_t len) {
     return(lines);
 }
 
+// What is typed, and where each part of it ends, in lines of the input
+// from 1: the file's lines, the text of --evaluate, then `trace-on`, the
+// text of --trace or --expect and `trace-off`, and last the `bye` that this
+// program types itself.
+static struct {
+    const char* text;   // everything that is typed
+    size_t len;
+    long file;          // the file's last line; 0 with no file
+    long more;          // the last line of the text of --evaluate; the same as `file` with no such text
+    long traced_from;   // the first line of the text of --trace or --expect; 0 with no such text
+    long traced;        // its last line
+} TYPED;
+
+// Returns how many of the lines after line `after`, up to line `to`, have
+// anything on them.
+static long lines_with_text(long after, long to) {
+    long line = 1, with = 0;
+    bool any = false;
+    for(size_t at = 0; at < TYPED.len && line <= to; at++) {
+        const char c = TYPED.text[at];
+        if (c == '\n') {
+            if (any && line > after) with++;
+            any = false;
+            line++;
+        } else if (c != ' ' && c != '\t' && c != '\r') {
+            any = true;
+        }
+    }
+    return(with);
+}
+
+// Counts the lines that were given and never typed, where the machine
+// halted at line STOPS.line: those of the file, of the text of --evaluate,
+// and of the text of --trace or --expect.  Returns how many there are in
+// all.  The `bye` that this program types is none of them, so a run that
+// halts at its own last line has none.
+static long untyped(long left[3]) {
+    const long at = STOPS.line;
+    left[0] = at < TYPED.file ? lines_with_text(at, TYPED.file) : 0;
+    left[1] = lines_with_text(at > TYPED.file ? at : TYPED.file, TYPED.more);
+    left[2] = TYPED.traced_from ? lines_with_text(at >= TYPED.traced_from ? at : TYPED.traced_from - 1, TYPED.traced) : 0;
+    return(left[0] + left[1] + left[2]);
+}
+
 // Returns a stream of the file's contents, then `more`, then `traced`
 // between the lines `trace-on` and `trace-off`, then the line `bye`.  Any
 // of `path`, `more` and `traced` may be NULL.
@@ -226,21 +270,27 @@ static FILE* typed_from(const char* path, const char* more, const char* traced) 
     // out of what is printed, and so are the two lines that switch the
     // trace (STOPS.quiet_to, vm.c).
     if (file && (more || traced)) STOPS.quiet_to = lines_in(text, len);
+    TYPED.file = lines_in(text, len);
     if (extra) memcpy(text + len, more, extra);
     len += extra;
     if (len && text[len - 1] != '\n') text[len++] = '\n';
+    TYPED.more = lines_in(text, len);
     if (traced) {
         STOPS.quiet_also[0] = lines_in(text, len) + 1;
         memcpy(text + len, on, sizeof(on) - 1);
         len += sizeof(on) - 1;
+        TYPED.traced_from = lines_in(text, len) + 1;
         memcpy(text + len, traced, last);
         len += last;
         if (text[len - 1] != '\n') text[len++] = '\n';
+        TYPED.traced = lines_in(text, len);
         STOPS.quiet_also[1] = lines_in(text, len) + 1;
         memcpy(text + len, off, sizeof(off) - 1);
         len += sizeof(off) - 1;
     }
     memcpy(text + len, bye, sizeof(bye));
+    TYPED.text = text;
+    TYPED.len = len;
     return(fmemopen(text, len + sizeof(bye) - 1, "r"));
 }
 
@@ -616,6 +666,34 @@ static const char* how_to_trace(const char* self, const char* file, const char* 
     return(line);
 }
 
+// Says that the machine halted at a line before the last one it was given,
+// and what was never typed because of it: `left` is the count of such
+// lines in each part (untyped).  A file that ends with `bye` does this to
+// the text of --evaluate, --trace or --expect, which is typed after the
+// file.  A session's file ended so, and its one traced run printed no
+// trace and no reason (doc/local-llm-models.md).
+static void halted_early(const char* file, const long left[3]) {
+    const long at = STOPS.line;
+    const int in = at <= TYPED.file ? 0 : at <= TYPED.more ? 1 : 2;     // the part that line is in
+    const char* option = EXPECT.given ? "--expect" : "--trace";
+    const char* parts[3];
+    char lines[48], last[32];
+    int count = 0;
+    if (in == 0) printf("halted at line %ld of %s: ", at, file);
+    else if (in == 1) printf("halted at line %ld of the text of --evaluate: ", at - TYPED.file);
+    else printf("halted at line %ld of the text of %s: ", at - TYPED.traced_from + 1, option);
+    printf("%.*s\n", STOPS.line_len, STOPS.line_text);
+    if (left[in] == 1) snprintf(lines, sizeof(lines), "the line after it");
+    else snprintf(lines, sizeof(lines), "the %ld lines after it", left[in]);
+    snprintf(last, sizeof(last), "the text of %s", option);
+    if (left[in]) parts[count++] = lines;
+    if (in < 1 && left[1]) parts[count++] = "the text of --evaluate";
+    if (in < 2 && left[2]) parts[count++] = last;
+    printf("That line halted the machine before hexaforth typed %s", parts[0]);
+    for(int part = 1; part < count; part++) printf("%s %s", part == count - 1 ? " and" : ",", parts[part]);
+    printf(". Leave bye out: hexaforth types it itself after the last line it is given.\n");
+}
+
 // Prints the result of a typed run: the data stack and "halted" if the
 // machine halted, and otherwise the reason it stopped.  The stack is
 // printed only after a halt, because at any other stop it also holds the
@@ -626,17 +704,29 @@ static const char* how_to_trace(const char* self, const char* file, const char* 
 // halted and every throw was caught.
 static bool typed_report(context *ctx, const char* file, const char* ended, const char* image, const char* memory_to) {
     int cells = ctx->SP < 0 ? 0 : ctx->SP > STACK_CELLS ? STACK_CELLS : ctx->SP;
+    long left[3];               // the lines that were given and never typed (untyped)
+    bool early = false;         // set if the machine halted before the last line that was given
     stops_said(ctx);            // what was held back is said first
     STOPS.mid_line = 0;         // the line the machine was on is ended below
     printf("\n");
     switch (STOPS.reason) {
         case STOP_HALT:
+            early = STOPS.line && untyped(left);
+            if (early) trace_released(stdout);      // what --expect held of a text that was cut short
             if (cells) {
                 printf("data stack (%d cell%s, top last):", ctx->SP, ctx->SP == 1 ? "" : "s");
                 say_stack(stdout, ctx->DSTACK, cells, ctx->DSTACK[cells - 1], 16);      // at most 16 cells, the ones nearest the top
                 printf("\n");
             } else {
                 printf("data stack: empty\n");
+            }
+            // After a halt before the last line that was given, the run
+            // says what was never typed.  The text of --expect is among
+            // that, or was cut short, so there is no stack to set beside
+            // the one expected.
+            if (early) {
+                halted_early(file, left);
+                return(false);
             }
             // With --expect, the stack is set beside the one expected.  A
             // line that ended in an error emptied the stack, so after one
