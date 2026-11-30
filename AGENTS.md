@@ -10,7 +10,8 @@ Hexaforth is a stack machine, a Forth system that runs on it, and three implemen
 - A tool call that returned an error left everything as it was. Do not make the same call again, because it returns the same error. Read what the error names and change that in the call. After a second error from one tool, do the step with another: `write` puts a whole file in place where `edit` failed.
 - Run commands yourself with the tools, including any you would otherwise hand to the user.
 - Do not work a whole solution out before running anything. A turn that ends inside its reasoning is discarded, so write one line, run it, and choose the next step from what it printed.
-- Do not trace a definition by hand. To trace it is to go through it word by word and work out what each word leaves on the stack, and `--trace` does that on the machine, which keeps the stack: it prints both stacks after every instruction. When you are about to write "let me trace through this", or you want to see the stack at a point inside a definition, run the definition on one input with `--trace` (Developing and debugging a word, step 3). Do not add lines that print, or write a second version of the word, to see what `--trace` already shows. When your own trace and the machine's answer differ, the machine is right, and each of its words does what the table of core words says.
+- Do not trace a definition by hand. To trace it is to go through it word by word and work out what each word leaves on the stack. A trace by hand goes wrong in the same place as the definition, because both come from what you meant each word to do. So it shows the definition right just after the machine has shown it wrong, and the next thought is that `swap`, `u<` or `!` must be at fault. They are not: the machine keeps the stack, and the machine is right. When a word gives a wrong answer, the next thing you write is a command, and never "let me check my algorithm" or "let me trace through this". Run the word with `--expect`, which prints what every step left on the stack (Developing and debugging a word, step 3).
+- Do not add lines that print, and do not write a debug version of a word, to see its intermediate values. `--expect` and `--trace` print every one of them, each variable by its name, from the word as it is.
 - Do not work out by hand what a line outside a definition leaves on the stack. Run the line with `--evaluate` and read the stack that `hexaforth` prints.
 - Do not reason inside a tool call's arguments. Decide what a file will contain before you write it, and put only that in the call: `hexaforth` types a file line by line, so a note to yourself in it is a line of undefined words.
 - When the user asks a question about work in progress, stop all running and editing, and answer the question: yes or no first, then what was done and why. End the answer there, because the user decides what happens next. "Stop" means the same.
@@ -91,7 +92,7 @@ halted
 to see both stacks after each instruction of a definition: ./hexaforth --typed scratch/try.fs --trace 'A LINE THAT RUNS IT'
 ```
 
-Each line of the file is echoed, followed by what it printed and `ok`. At the end `hexaforth` prints the data stack and the reason the machine stopped, and then the command that traces a line of yours. When a run prints a wrong answer, that last line is the next command to run, with the line that gave the wrong answer as its text. A number after a `$` is hex, in what `.x` prints and in everything `hexaforth` itself prints, and it is written the way a hex number is typed, so it can be typed back as it is printed. `.x` prints every digit of the cell, and `hexaforth` leaves the leading zeros out. A number without the `$` is decimal. Quote this output when you report what a word does.
+Each line of the file is echoed, followed by what it printed and `ok`. At the end `hexaforth` prints the data stack and the reason the machine stopped, and then the command that traces a line of yours. When a run prints a wrong answer, the next thing to do is to run the line that gave it with `--expect` and the answer you expected, or with that last line's `--trace`, before you think about the definition. A number after a `$` is hex, in what `.x` prints and in everything `hexaforth` itself prints, and it is written the way a hex number is typed, so it can be typed back as it is printed. `.x` prints every digit of the cell, and `hexaforth` leaves the leading zeros out. A number without the `$` is decimal. Quote this output when you report what a word does.
 
 | In the output | Meaning |
 |---|---|
@@ -104,10 +105,15 @@ Each line of the file is echoed, followed by what it printed and `ok`. At the en
 | `end of file inside an unfinished definition or [if]` | a `;` or a `[then]` is missing. For the text of `--evaluate` the line says `end of the text` |
 | `stack out of range (data -1, return 5)` | a stack went below empty. The machine stops there with exit status 3, and the line `while running line 3: ...` gives the line, counted from the first line of the file. Step 6 of Developing and debugging a word finds the word at fault |
 | `the machine stopped: it ran on` | an infinite loop, in the line that `while running line` gives |
+| `as expected` | the stack is the one that `--expect` was given |
+| `expected (1 cell, top last): $FFFFFFFFFFFFFFFF` | the stack is another one. Every step of the text follows the line `halted`, with the stack after it |
+| `A line ended in an error. Every step of the text, with the stack after it:` | a run with `--expect` had an error, which empties the stack, so the steps are printed in place of a verdict on the stack |
+| `No file was given with --typed, so the text ran no definition and has no steps to print.` | a run with `--expect` left the file out. Name the file in the same run: `./hexaforth --typed scratch/try.fs --expect '7 square -> 49'` |
 | `to see both stacks after each instruction of this: ./hexaforth --typed FILE --trace 'TEXT'` | the last line of a run of a file without the trace: the same run with the trace on. Run it when the run printed a wrong answer or stopped |
 
 - `--evaluate 'TEXT'` types its text at the system in place of a file, so one line can be tried from the command line: `./hexaforth --evaluate '17 5 mod .'` prints `17 5 mod . 2  ok`. With `--typed` as well, the text is typed after the file's last line, where it can run the words the file defines. Only the text's lines are then printed: a line of the file is left out when it ran, and is printed with its error when it stopped at one. Put the text in single quotes, because inside double quotes the shell replaces `$ff`. A line with a `'` in it, such as `'q' emit`, goes in the file.
 - Every run starts from the system as it was built, so a word defined in one run is gone in the next. Name the file with `--typed` in every run that uses its words: `./hexaforth --evaluate '7 twice .'` by itself ends in `error: -13 7 twice`.
+- `--expect 'TEXT -> CELLS'` types its text the same way and sets the stack the text leaves beside the cells after the `->`, the top last. With `: square ( n -- n*n ) dup * ;` in the file, `./hexaforth --typed scratch/try.fs --expect '7 square -> 49'` prints `as expected`. With another stack it prints both stacks and then every step of the text, in that one run (Developing and debugging a word, steps 2 and 3). Write a cell as you type it or as a report prints it: `49`, `-1`, `$FFFFFFFFFFFFFFFE`. The text leaves its answer on the stack, so it has no `.` and no `.x`.
 - `--trace 'TEXT'` types its text the same way with the trace on, which prints a line for each step of your definitions as it runs, with the data stack and what they have put on the return stack (Developing and debugging a word, step 3). The trace of a word of forty lines is about sixty short lines, and it is all there is in the output, so read it whole.
 - `--machine 16` and `--machine 32` run the file on the machine with cells of that size: `./hexaforth --machine 16 --typed scratch/try.fs`. The default is 64-bit cells.
 - Keep a scratch file under `scratch/`, which git ignores.
@@ -153,34 +159,51 @@ The machine keeps the stack and prints it, so every step here is a run: words tr
    100 7 /mod  100 7 / = .  100 7 mod = . -1 -1  ok
    ```
 
-3. When a definition gives a wrong answer, trace it on one input before changing it. Suppose `scratch/try.fs` holds this first version of a range check:
-
-   ```forth
-   : between? ( n lo hi -- f ) over - -rot - u< ;
-   ```
-
-   Typed after the file, `5 0 10 between? .  15 0 10 between? .` prints `0 -1`, and the right answers are `-1 0`. Run one of the two inputs with `--trace` in place of `--evaluate`:
+   Give the machine the answer you worked out, and it does the comparing. `--expect 'TEXT -> CELLS'` types the text and sets the stack it leaves beside the cells after the `->`, the top last:
 
    ```
-   ./hexaforth --typed scratch/try.fs --trace '5 0 10 between? .'
+   ./hexaforth --typed scratch/try.fs --expect '17 5 /mod -> 2 3'
    ```
 
    prints
 
    ```
-   5 0 10 between? . 
+   17 5 /mod  ok
+   bye 
+   data stack (2 cells, top last): $2 $3
+   as expected
+   halted
+   ```
+
+3. When the stack is another one, `--expect` prints every step of the text with the stack after it, in the same run. Suppose `scratch/try.fs` holds this first version of a range check:
+
+   ```forth
+   : between? ( n lo hi -- f ) over - -rot - u< ;
+   ```
+
+   5 is between 0 and 10, so the answer expected is true, which is -1:
+
+   ```
+   ./hexaforth --typed scratch/try.fs --expect '5 0 10 between? -> -1'
+   ```
+
+   prints
+
+   ```
+   5 0 10 between?  ok
+   bye 
+   data stack (1 cell, top last): $0
+   expected (1 cell, top last): $FFFFFFFFFFFFFFFF
+   halted
+   The stack is not the one expected. Every step of the text, with the stack after it:
    between?         over             data: $5 $0 $A $0
    between?+1       -                data: $5 $0 $A
    between?+2       -rot             data: $A $5 $0
    between?+3       -                data: $A $5
    between?+4       u< ;             data: $0
-   0  ok
-   bye 
-   data stack: empty
-   halted
    ```
 
-   The whole of a trace is short enough to read, so read all of it: a line for each step of a definition of the file, once the step has run. A line has where the step is, what it is called, and the data stack as the step left it, each cell in hex after a `$`, with the top last. The file's own lines are left out, because they ran.
+   Those last lines are the trace: a line for each step of a definition of the file, once the step has run. A line has where the step is, what it is called, and the data stack as the step left it, each cell in hex after a `$`, with the top last. It is short enough to read whole, so read all of it. `--trace 'TEXT'` prints the same lines for text that has no answer to state.
 
    Read the data stack down the lines, against what each word was meant to leave. `over` and `-` left `$5 $0 $A`, which is n, lo and hi-lo, as meant. `-rot` and the second `-` left `$A $5`, which is hi-lo with n-lo on top of it. `u<` is true when the second cell is less than the top, so it compared hi-lo with n-lo, and the comparison meant is n-lo with hi-lo. The fault is at the first line whose stack differs from what was meant. Change that one thing, here a `swap` before `u<`, and test again with numbers inside the range, outside it and at each end of it:
 
@@ -374,7 +397,8 @@ Which of these to run:
 |---|---|
 | a phrase, and a question about what it leaves | the phrase on different numbers with `--evaluate`, and read the stack it prints (step 1) |
 | a word that needs more than three values | a version with its values in variables first, and then its small words one at a time, each on different numbers (step 4) |
-| a definition that gives a wrong answer | `--trace` on one input, read down the data stack (step 3) |
+| a definition, and the answer an input should give | `--expect 'TEXT -> CELLS'` (step 2) |
+| a definition that gives a wrong answer | the same input with `--expect`, which prints every step: read down the data stack (step 3) |
 | a word built of tested words that gives a wrong answer | `--trace` on one input, read at the call lines (step 4) |
 | a loop that does the wrong number of turns, or leaves the wrong total | `--trace` on a small count (step 5) |
 | a run that stops with `error: -13` | the last word the error line shows, which is the undefined one (step 6) |
@@ -551,6 +575,7 @@ A target is run with `cmake --build build/cmake --target NAME`.
 |---|---|
 | `./hexaforth --typed FILE.fs` | types a file of Forth at the built system, and prints what it printed, the stack and why the machine stopped (Writing Forth, above) |
 | `./hexaforth --evaluate 'TEXT'` | types the text in place of a file, or after the file that `--typed` names. `--evaluate 'words'` lists every name in the dictionary, and `--evaluate 'see NAME'` prints a word's definition |
+| `./hexaforth --typed FILE.fs --expect 'TEXT -> CELLS'` | types the text after the file and sets the stack it leaves beside the cells: `as expected`, or both stacks and then every step of the text |
 | `./hexaforth --typed FILE.fs --trace 'TEXT'` | types the text after the file with the trace on: a line for each step of the file's definitions that the text runs, with the data stack and what the definitions put on the return stack |
 | `build/cmake/hexaforth-debug --evaluate 'TEXT'` | the same run with a trace of every instruction from the machine's start, the system's own as well, which is tens of thousands of lines for one line of text. `--trace` traces your definitions alone |
 | `build/cmake/disasm_hex IMAGE.hex [NAME...]` | an image's code, one instruction to a line, for every word or for the named ones |

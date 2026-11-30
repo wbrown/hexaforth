@@ -128,10 +128,15 @@ static void trace_switch(context *ctx, int on) {
 // instruction before it left them.  The instruction before it is reported
 // now, if it was in traced code.  A call is reported later than that: when
 // the machine is next in traced code, which for a call to a word of the
-// image is when that word has returned.
+// image is when that word has returned.  A jump out of traced code is the
+// call that ends a definition: the word it goes to returns to the
+// definition's caller, which leaves the return stack shallower than the
+// jump found it, and the jump is reported then, with the stacks as that
+// word left them.
 static void trace_step(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r) {
     const bool traced = !(STOPS.image[at >> 3] & (1 << (at & 7)));
-    if (STOPS.trace_at >= 0 && (traced || !STOPS.trace_called)) {
+    const bool waits = STOPS.trace_called || (STOPS.trace_jumped && rsp >= STOPS.trace_rsp);
+    if (STOPS.trace_at >= 0 && (traced || !waits)) {
         STOPS.trace_say(ctx, STOPS.trace_at, sp, t, rsp, r);
         STOPS.trace_at = -1;
         if (++STOPS.trace_said >= STOPS.trace_most) {
@@ -147,6 +152,8 @@ static void trace_step(context *ctx, int64_t at, int sp, int64_t t, int rsp, int
     const instruction ins = *(const instruction*)&ctx->memory[at];
     STOPS.trace_at = at;
     STOPS.trace_called = !ins.lit.lit_f && ins.alu.op_type == OP_TYPE_CALL;
+    STOPS.trace_jumped = !ins.lit.lit_f && ins.alu.op_type == OP_TYPE_JMP;
+    STOPS.trace_rsp = rsp;
 }
 #ifdef DEBUG
 #include "vm_debug.h"
@@ -386,9 +393,30 @@ void print_state(context *ctx, int16_t RSP, int16_t SP, int64_t EIP, int64_t R, 
     io_write_handler(ctx, T, OUT); \
     goto resolve_dstack
 #ifdef STRICT_STACK
+// Reports the instruction that is waiting to be reported, where the machine
+// stops before the trace is next looked at: inside a word of the image that
+// the instruction called, or at the instruction itself.  The data stack is
+// as it is at the stop.  The return stack is the traced code's part of it,
+// without what the word that was called put there.
+static void trace_stopped(context *ctx, int sp, int64_t t, int rsp, int64_t r) {
+    if (!STOPS.trace || !STOPS.trace_say || STOPS.trace_at < 0) return;
+    const int64_t at = STOPS.trace_at;
+    STOPS.trace_at = -1;
+    if (sp < 0) sp = 0;
+    if (sp > STACK_CELLS) sp = STACK_CELLS;
+    if (rsp < 0) rsp = 0;
+    if (rsp > STOPS.trace_rsp) {
+        rsp = STOPS.trace_rsp;
+        r = rsp ? ctx->RSTACK[rsp - 1] : 0;
+    }
+    STOPS.trace_say(ctx, at, sp, t, rsp, r);
+}
+
 #define DEPTHS() \
     if (SP < 0 || SP > STACK_CELLS || RSP < 0 || RSP > STACK_CELLS) { \
+        trace_stopped(ctx, SP, T, RSP, R);  /* the step the machine stopped in is traced */ \
         stops_said(ctx);        /* what was held back is said first */ \
+        if (STOPS.trace_say) STOPS.trace_say(ctx, -2, 0, 0, 0, 0); \
         fflush(ctx->OUT);       /* what the machine printed comes before the report */ \
         fprintf(stderr, "\nstack out of range (data %d, return %d) at $%llX\n", \
                 SP, RSP, (unsigned long long)EIP - 1); \

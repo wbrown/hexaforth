@@ -38,7 +38,11 @@
 // code is what was typed or read from a disk: the definitions being
 // tried.  A call from it to a word of the image is one report, made when
 // the machine is back in such code, and a call to another such definition
-// is followed into it.  The trace stays on until `trace-off`, and stops
+// is followed into it.  A definition that ends with a call to a word of
+// the image jumps to that word, and that jump is one report too, made when
+// the word has returned to the definition's caller.  Where the machine
+// stops inside a word that was called so, the report is made at the stop.
+// The trace stays on until `trace-off`, and stops
 // after STOPS.trace_most reports in one run.  A report is made by
 // STOPS.trace_say, which the driving program sets (main.c); with none set,
 // the port does nothing.
@@ -96,12 +100,14 @@ typedef struct {
     uint8_t *image;             // one bit per instruction: set if the image had an instruction there when it was loaded
     int64_t trace_at;           // the address of the instruction to report once it has run, or -1 for none
     int trace_called;           // set if that instruction is a call, which is reported when the machine is back in traced code
+    int trace_jumped;           // set if it is a jump, which out of traced code is the call that ends a definition
+    int trace_rsp;              // how deep the return stack was before that instruction ran
     long trace_said;            // the number of reports made in this run
     long trace_most;            // the most reports to make
     // Reports the instruction at `at`, which has just run and left the
     // stacks `sp` and `rsp` deep, with `t` and `r` on top.  With `at` below
-    // zero nothing ran: the trace is ending or the machine is stopping, and
-    // any report that was held back is to be made.
+    // zero nothing ran, and any report that was held back is to be made:
+    // -1 where the trace is ending, and -2 where the machine is stopping.
     void (*trace_say)(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r);
 } vm_stops;
 

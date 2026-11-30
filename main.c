@@ -1,6 +1,6 @@
 //
 // hexaforth [IMAGE.hex | --machine BITS] [--typed FILE.fs] [--evaluate TEXT]
-//           [--trace TEXT] [DISK.img [MEMORY.out]]
+//           [--trace TEXT] [--expect 'TEXT -> CELLS'] [DISK.img [MEMORY.out]]
 //
 // Runs an image on the reference VM (vm.c).
 //
@@ -16,6 +16,12 @@
 //   --trace TEXT     The same as --evaluate, with the trace on while TEXT
 //                    runs: TEXT is typed between the lines `trace-on` and
 //                    `trace-off`, after the file and the --evaluate text.
+//   --expect 'TEXT -> CELLS'
+//                    The same as --trace, with the trace held back.  CELLS
+//                    are what TEXT is to leave on the data stack, the top
+//                    last.  If the stack at the end is another one, the
+//                    program says so, prints the trace, and exits with a
+//                    status other than 0.
 //   DISK.img         The disk image, or several separated by commas, for
 //                    disk 0, disk 1 and so on.
 //   MEMORY.out       Write the machine's memory to this file when the
@@ -177,7 +183,7 @@ static void stop_it(int signal) {
 }
 
 static void usage(const char* self) {
-    fprintf(stderr, "usage: %s [IMAGE.hex | --machine BITS] [--typed FILE.fs] [--evaluate TEXT] [--trace TEXT] [DISK.img [MEMORY.out]]\n", self);
+    fprintf(stderr, "usage: %s [IMAGE.hex | --machine BITS] [--typed FILE.fs] [--evaluate TEXT] [--trace TEXT] [--expect 'TEXT -> CELLS'] [DISK.img [MEMORY.out]]\n", self);
     exit(EXIT_FAILURE);
 }
 
@@ -391,10 +397,73 @@ static void stacks_said(char* text, size_t room, context *ctx, int sp, int64_t t
     fclose(to);
 }
 
+// What --expect was given: the text to type, and the cells the text is to
+// leave on the data stack.  The text is typed with the trace on, and the
+// trace is held: it is printed only if the stack at the end is another
+// one, or the machine stopped.  A session that meets a wrong answer works
+// the stack out by hand before it runs anything (doc/local-llm-models.md),
+// so the wrong answer is to come with its trace, in the one run.
+static struct {
+    bool given;
+    const char* text;               // the text, as it was given
+    int count;                      // how many cells are expected
+    uint64_t cells[STACK_CELLS];    // those cells, the top last
+    FILE* to;                       // where the trace is held, or NULL once it is printed
+    char* trace;                    // what is held
+    size_t trace_len;
+} EXPECT;
+
+// Prints the trace that is held, and holds no more of it.
+static void trace_released(FILE* to) {
+    if (!EXPECT.to) return;
+    fclose(EXPECT.to);
+    EXPECT.to = NULL;
+    if (STOPS.mid_line) fputc('\n', to);
+    STOPS.mid_line = 0;
+    fwrite(EXPECT.trace, 1, EXPECT.trace_len, to);
+    free(EXPECT.trace);
+    EXPECT.trace = NULL;
+}
+
+// Reads what --expect was given, `TEXT -> CELLS`, and returns the text.
+// A cell is a number as it is typed or as a report prints it: decimal,
+// with a `-` for a negative one, or hex after a `$`.
+static const char* expect_from(char* given) {
+    char* arrow = NULL;
+    for(char* at = given; (at = strstr(at, "->")) != NULL; at += 2) arrow = at;
+    if (!arrow) {
+        fprintf(stderr, "--expect takes 'TEXT -> CELLS': the text to type, and after the -> the cells it is to leave on the data stack, the top last\n");
+        exit(EXIT_FAILURE);
+    }
+    *arrow = 0;
+    for(char* end = arrow; end > given && (end[-1] == ' ' || end[-1] == '\t'); end--) end[-1] = 0;
+    for(char* word = strtok(arrow + 2, " \t\n"); word; word = strtok(NULL, " \t\n")) {
+        const bool negative = word[0] == '-';
+        const char* digits = word + negative;
+        const bool hex = digits[0] == '$';
+        char* end = NULL;
+        uint64_t value = strtoull(digits + hex, &end, hex ? 16 : 10);
+        if (!digits[hex] || *end || EXPECT.count == STACK_CELLS) {
+            fprintf(stderr, "--expect: %s is not a cell: write a number in decimal, or in hex after a $\n", word);
+            exit(EXIT_FAILURE);
+        }
+        EXPECT.cells[EXPECT.count++] = negative ? (uint64_t)0 - value : value;
+    }
+    EXPECT.given = true;
+    EXPECT.text = given;
+    EXPECT.to = open_memstream(&EXPECT.trace, &EXPECT.trace_len);
+    if (!EXPECT.to) exit(EXIT_FAILURE);
+    return(given);
+}
+
 // Prints a line: the place of the step, what it is called, and the stacks.
 static void line_said(context *ctx, int64_t at, const char* called, const char* stacks) {
     char where[NAME_ROOM + 24];
     say_place(where, sizeof(where), ctx, at);
+    if (EXPECT.to) {                // held, for the end of the run
+        fprintf(EXPECT.to, "%-16s %-16s %s\n", where, called, stacks);
+        return;
+    }
     if (STOPS.mid_line) fputc('\n', ctx->OUT);
     STOPS.mid_line = 0;
     fprintf(ctx->OUT, "%-16s %-16s %s\n", where, called, stacks);
@@ -418,6 +487,7 @@ static void pushed_said(context *ctx) {
 static void trace_line(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r) {
     if (at < 0) {
         pushed_said(ctx);
+        if (at == -2) trace_released(ctx->OUT);     // the machine is stopping: what --expect held is said
         return;
     }
     if (STOPS.trace_fresh) {            // the trace was just switched on
@@ -557,6 +627,7 @@ static const char* how_to_trace(const char* self, const char* file, const char* 
 static bool typed_report(context *ctx, const char* file, const char* ended, const char* image, const char* memory_to) {
     int cells = ctx->SP < 0 ? 0 : ctx->SP > STACK_CELLS ? STACK_CELLS : ctx->SP;
     stops_said(ctx);            // what was held back is said first
+    STOPS.mid_line = 0;         // the line the machine was on is ended below
     printf("\n");
     switch (STOPS.reason) {
         case STOP_HALT:
@@ -567,6 +638,26 @@ static bool typed_report(context *ctx, const char* file, const char* ended, cons
             } else {
                 printf("data stack: empty\n");
             }
+            // With --expect, the stack is set beside the one expected.  A
+            // line that ended in an error emptied the stack, so after one
+            // the two are left as they are and the trace is printed.
+            bool expected = true;
+            if (EXPECT.given && !STOPS.counted) {
+                const uint64_t mask = CELL_BITS == 64 ? ~0ull : (1ull << CELL_BITS) - 1;
+                expected = ctx->SP == EXPECT.count;
+                for(int at = 0; expected && at < EXPECT.count; at++) {
+                    if (((uint64_t)ctx->DSTACK[at] & mask) != (EXPECT.cells[at] & mask)) expected = false;
+                }
+                if (expected) {
+                    printf("as expected\n");
+                } else if (!EXPECT.count) {
+                    printf("expected: empty\n");
+                } else {
+                    printf("expected (%d cell%s, top last):", EXPECT.count, EXPECT.count == 1 ? "" : "s");
+                    for(int at = 0; at < EXPECT.count; at++) printf(" $%llX", (unsigned long long)(EXPECT.cells[at] & mask));
+                    printf("\n");
+                }
+            }
             // STOPS.counted is the number of uncaught throws (main, below).
             if (!STOPS.counted) {
                 printf("halted\n");
@@ -574,13 +665,26 @@ static bool typed_report(context *ctx, const char* file, const char* ended, cons
                 printf("halted after %llu uncaught error%s\n",
                        (unsigned long long)STOPS.counted, STOPS.counted == 1 ? "" : "s");
             }
+            if (EXPECT.given && (STOPS.counted || !expected)) {
+                const char* why = STOPS.counted ? "A line ended in an error." : "The stack is not the one expected.";
+                fflush(EXPECT.to);              // so that the length of what is held is known
+                if (EXPECT.trace_len) {
+                    printf("%s Every step of the text, with the stack after it:\n", why);
+                    trace_released(stdout);
+                } else if (file) {
+                    printf("%s The text ran no definition of %s, so it has no steps to print.\n", why, file);
+                } else {
+                    printf("%s No file was given with --typed, so the text ran no definition and has no steps to print.\n", why);
+                }
+            }
             if (STOPS.line_after) fputs(STOPS.line_after, stdout);
-            return(!STOPS.counted);
+            return(!STOPS.counted && expected);
         case STOP_END_OF_INPUT:
             if (ended) printf("%s: end of the text inside an unfinished definition or [if]\n", ended);
             else printf("%s: end of file inside an unfinished definition or [if]\n", file);
             return(false);
         default:
+            trace_released(stdout);     // the machine was stopped: what --expect held is said
             fflush(stdout);
             post_mortem(stderr, ctx, image, memory_to);
             stops_say_line(stderr);
@@ -595,6 +699,7 @@ int main(int argc, char *argv[]) {
         if (!strcmp(arg, "--typed") && idx + 1 < argc) file = argv[++idx];
         else if (!strcmp(arg, "--evaluate") && idx + 1 < argc) text = argv[++idx];
         else if (!strcmp(arg, "--trace") && idx + 1 < argc) traced = argv[++idx];
+        else if (!strcmp(arg, "--expect") && idx + 1 < argc) traced = expect_from(argv[++idx]);
         else if (!strcmp(arg, "--machine") && idx + 1 < argc) bits = argv[++idx];
         else if (arg[0] == '-') usage(argv[0]);
         else if (!image && !disks && is_image(arg)) image = arg;
@@ -686,7 +791,7 @@ int main(int argc, char *argv[]) {
     vm(ctx);
     bool ok = true;
     if (typed) {
-        ok = typed_report(ctx, file, traced ? "--trace" : text ? "--evaluate" : NULL, image, memory_to);
+        ok = typed_report(ctx, file, EXPECT.given ? "--expect" : traced ? "--trace" : text ? "--evaluate" : NULL, image, memory_to);
     } else {
         printf("\n[%lld instructions executed]\n", ctx->CYCLES);
         if (STOPS.on && STOPS.reason != STOP_HALT) {

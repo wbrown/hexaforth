@@ -877,6 +877,12 @@ set_tests_properties(traced-text-exit-error PROPERTIES WILL_FAIL TRUE)
 #   traced-far              a word of the system on another page, which is
 #                           called through `execute`, is reported by its
 #                           own name
+#   traced-last-far and traced-last-near
+#                           a definition's last word, where it is a word of
+#                           the system on another page or in the kernel, is
+#                           reported with the stack as that word left it
+#   traced-stopped-in       the word the machine stopped in is the last line
+#                           of the trace
 #   traced-variable         a fetch and a store through a variable are
 #                           reported by the variable's name, and a number
 #                           stored at once is one step with its store
@@ -887,6 +893,53 @@ machine_test(traced-says-nothing ${FIRST} hexaforth --typed test/typed.fs --trac
 set_tests_properties(traced-says-nothing PROPERTIES FAIL_REGULAR_EXPRESSION "to see both stacks")
 machine_test(traced-far ${FIRST} hexaforth --typed test/typed-far.fs --trace "17 rem5 .")
 set_tests_properties(traced-far PROPERTIES PASS_REGULAR_EXPRESSION "rem5 +\\$5 +data: \\$11 \\$5\nrem5\\+3 +mod +data: \\$2\n")
+machine_test(traced-last-far ${FIRST} hexaforth --typed test/typed-tail.fs --trace "17 third")
+set_tests_properties(traced-last-far PROPERTIES PASS_REGULAR_EXPRESSION "third +\\$3 +data: \\$11 \\$3\nthird\\+3 +/ +data: \\$5\n")
+machine_test(traced-last-near ${FIRST} hexaforth --typed test/typed-tail.fs --trace "9 4 less")
+set_tests_properties(traced-last-near PROPERTIES PASS_REGULAR_EXPRESSION "less +- +data: \\$5\n")
+machine_test(traced-stopped-in ${FIRST} hexaforth --typed test/typed-tail.fs --trace "7 show2")
+set_tests_properties(traced-stopped-in PROPERTIES PASS_REGULAR_EXPRESSION
+        "show2 +\\. +data:\nshow2\\+1 +\\. +data:\n\nstack out of range")
+# `hexaforth --expect`, which types text with the trace held back and says
+# whether the text left the cells that were expected, on the first machine:
+#
+#   expected-right          the stack is the one expected: the run says so,
+#                           and prints no trace
+#   expected-wrong          the stack is another: the run prints both, and
+#                           then the trace of the text
+#   expected-stopped        the machine stopped in the text: the trace is
+#                           printed before the report
+#   expected-exit-ok and expected-exit-error
+#                           the exit status for the stack expected, and for
+#                           another
+#   expected-error          a line ended in an error: the run gives no verdict
+#                           on the stack, which the error emptied, and
+#                           prints the trace
+#   expected-no-file        the text ran no definition, in a run without
+#                           --typed: the run says so in place of a trace
+#   expected-no-arrow       what --expect is given has no `->`
+machine_test(expected-right ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5 -> 3")
+set_tests_properties(expected-right PROPERTIES
+        PASS_REGULAR_EXPRESSION "data stack \\(1 cell, top last\\): \\$3\nas expected\nhalted"
+        FAIL_REGULAR_EXPRESSION "data: ")
+machine_test(expected-wrong ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5 -> 2")
+set_tests_properties(expected-wrong PROPERTIES PASS_REGULAR_EXPRESSION
+        "data stack \\(1 cell, top last\\): \\$3\nexpected \\(1 cell, top last\\): \\$2\nhalted\nThe stack is not the one expected[^\n]*\nrem5 +\\$5 +data: \\$11 \\$5\n")
+machine_test(expected-stopped ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5 . . -> ")
+set_tests_properties(expected-stopped PROPERTIES PASS_REGULAR_EXPRESSION "rem5\\+3 +mod +data: \\$2\n.*stack out of range")
+machine_test(expected-exit-ok ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5 -> 3")
+machine_test(expected-exit-error ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5 -> 2")
+set_tests_properties(expected-exit-error PROPERTIES WILL_FAIL TRUE)
+machine_test(expected-error ${FIRST} hexaforth --typed test/typed-tail.fs --expect "9 4 less nosuch -> ")
+set_tests_properties(expected-error PROPERTIES
+        PASS_REGULAR_EXPRESSION "halted after 1 uncaught error\nA line ended in an error\\. Every step of the text[^\n]*\nless +- +data: \\$5\n"
+        FAIL_REGULAR_EXPRESSION "as expected")
+machine_test(expected-no-file ${FIRST} hexaforth --expect "17 rem5 -> 3")
+set_tests_properties(expected-no-file PROPERTIES PASS_REGULAR_EXPRESSION
+        "error: -13 17 rem5\n.*A line ended in an error\\. No file was given with --typed, so the text ran no definition")
+machine_test(expected-no-arrow ${FIRST} hexaforth --typed test/typed-far.fs --expect "17 rem5")
+set_tests_properties(expected-no-arrow PROPERTIES PASS_REGULAR_EXPRESSION "--expect takes 'TEXT -> CELLS'")
+
 machine_test(traced-variable ${FIRST} hexaforth --typed test/typed-variable.fs --trace "3 tally")
 set_tests_properties(traced-variable PROPERTIES PASS_REGULAR_EXPRESSION
         "tally +total @ +data: \\$3 \\$0\ntally\\+1 +\\+ +data: \\$3\ntally\\+2 +total ! +data:\ntally\\+3 +\\$5 total ! +data:\n")
