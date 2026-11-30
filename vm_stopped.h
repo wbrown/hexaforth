@@ -109,6 +109,11 @@ typedef struct {
     // zero nothing ran, and any report that was held back is to be made:
     // -1 where the trace is ending, and -2 where the machine is stopping.
     void (*trace_say)(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r);
+    // Called when the machine reads the first key of a line of input, once
+    // the line before it is done and before the new line is counted: `line`
+    // and `line_text` are still those of the line that is done, and `line`
+    // is 0 before the first line.  NULL for no such call.
+    void (*line_begins)(context *ctx);
 } vm_stops;
 
 extern vm_stops STOPS;

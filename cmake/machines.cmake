@@ -969,6 +969,30 @@ set_tests_properties(halted-early-lines PROPERTIES PASS_REGULAR_EXPRESSION
 machine_test(halted-at-end ${FIRST} hexaforth --typed test/typed-bye.fs)
 set_tests_properties(halted-at-end PROPERTIES FAIL_REGULAR_EXPRESSION "halted at line")
 
+# A line that ends in an error while a definition is open, on the first
+# machine.  test/typed-open.fs has a definition that nothing ends, and after
+# it a line that was meant to run the new word.  (A regular expression here
+# has a `.` where the output has a semicolon, which would end it.)
+#
+#   open-definition         the line after the error names the definition
+#                           and the line that began it, and says that
+#                           nothing has ended it
+#   open-definition-none    an error outside any definition is followed by
+#                           no such line
+#   open-definition-same    neither is an error on the line that began the
+#                           definition
+machine_test(open-definition ${FIRST} hexaforth --typed test/typed-open.fs)
+set_tests_properties(open-definition PROPERTIES PASS_REGULAR_EXPRESSION
+        "error: -13 7 twice ?\nThe definition of twice began on line 2 and no . has ended it, so line 3 was compiled into it\\. End a definition with .\n")
+machine_test(open-definition-none ${FIRST} hexaforth --typed test/typed-thrown.fs)
+set_tests_properties(open-definition-none PROPERTIES
+        PASS_REGULAR_EXPRESSION "error: -13 no-such-word"
+        FAIL_REGULAR_EXPRESSION "has ended it")
+machine_test(open-definition-same ${FIRST} hexaforth --evaluate ": half 2 nosuch")
+set_tests_properties(open-definition-same PROPERTIES
+        PASS_REGULAR_EXPRESSION "error: -13 : half 2 nosuch"
+        FAIL_REGULAR_EXPRESSION "has ended it")
+
 machine_test(traced-variable ${FIRST} hexaforth --typed test/typed-variable.fs --trace "3 tally")
 set_tests_properties(traced-variable PROPERTIES PASS_REGULAR_EXPRESSION
         "tally +total @ +data: \\$3 \\$0\ntally\\+1 +\\+ +data: \\$3\ntally\\+2 +total ! +data:\ntally\\+3 +\\$5 total ! +data:\n")

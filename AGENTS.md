@@ -96,8 +96,9 @@ Each line of the file is echoed, followed by what it printed and `ok`. The line 
 
 | In the output | Meaning |
 |---|---|
-| `ok` at the end of a line | the line ran |
+| `ok` at the end of a line | the line ran. A line inside a definition that no `;` has ended yet was compiled into that definition, and it also ends with `ok` |
 | `error: -13 17 5 /mod remainder` | a word is undefined. After the number comes the line as far as the word the error came from, so the undefined word is the last one shown, here `remainder`. The rest of the line is skipped, and the stack is emptied |
+| `The definition of square began on line 1 and no ; has ended it, so line 2 was compiled into it.` | the line above this one, with its `error:`, was meant to run and was compiled, because the definition before it has no `;`. Its `error: -13` names the new word itself: a word is in the dictionary only once its `;` is reached. Put the `;` at the end of the definition and run again |
 | `error: -8` | the dictionary or the code page is full |
 | `error: -25 1 2 >r .s` | the line ended with a cell that `>r` put on the return stack still there, or took one with `r>` that it did not put there. A line takes back what it puts there: `1 2 >r .s r>` |
 | `halted` | the file ran to its end, and the exit status is 0 |

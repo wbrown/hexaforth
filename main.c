@@ -666,6 +666,86 @@ static const char* how_to_trace(const char* self, const char* file, const char* 
     return(line);
 }
 
+// A definition that is open: a line began it, and no `;` has ended it.  A
+// line typed after it is compiled into it, and the prompt answers that
+// line with ` ok` all the same.  A line that was meant to run the new word
+// then ends in `error: -13` with the word's own name, because the word is
+// in the dictionary only once its `;` is reached.  A session read that as
+// its word's name being refused, and took nine minutes and four more files
+// to find the `;` it had left out (doc/local-llm-models.md).  So a line
+// that ends in an error while a definition is open is followed by a line
+// that says so (line_begun).
+static struct {
+    int64_t state_at;       // the cell of the nucleus's `state`; 0 before it is looked for, -1 if the image has none
+    bool open;              // set if the machine was compiling when the line it is on began
+    long from;              // the line that began that definition
+    char name[NAME_ROOM];   // its name, or "" where that line gives none
+    uint64_t thrown;        // the number of uncaught throws when the line it is on began (STOPS.counted)
+} OPEN;
+
+// Returns what the nucleus's `state` holds: 0 while it interprets.  The
+// word `state` pushes the address of that cell (nuc.fs).
+static uint64_t state_now(context *ctx) {
+    const uint8_t *bytes = (const uint8_t *)ctx->memory;
+    if (!OPEN.state_at) {
+        int n;
+        const word* words = words_now(ctx, &n);
+        OPEN.state_at = -1;
+        for(int idx=0; idx < n; idx++) {
+            if (!strcmp(words[idx].name, "state")) OPEN.state_at = (int64_t)pushed_at(bytes, words[idx].at);
+        }
+    }
+    if (OPEN.state_at <= 0 || ((uint64_t)OPEN.state_at + 1) * CELL_BYTES > MEM_BYTES) return(0);
+    return(cell_of(bytes, (size_t)OPEN.state_at));
+}
+
+// Writes the name of the definition that a line leaves open: the word
+// after the line's last `:` that no `;` follows.  Comments are passed
+// over.  The name is "" if the line has no such `:`.
+static void opened_by(char* name, size_t room, const char* line, int len) {
+    char words[STOP_LINE + 1];
+    bool named = false;     // the next word is the name
+    name[0] = 0;
+    memcpy(words, line, (size_t)len);
+    words[len] = 0;
+    for(char* word = strtok(words, " \t"); word; word = strtok(NULL, " \t")) {
+        if (named) {
+            snprintf(name, room, "%s", word);
+            named = false;
+        } else if (!strcmp(word, "\\")) {
+            break;
+        } else if (!strcmp(word, "(")) {
+            while (word && !strchr(word, ')')) word = strtok(NULL, " \t");
+            if (!word) break;
+        } else if (!strcmp(word, ":")) {
+            named = true;
+        } else if (!strcmp(word, ";")) {
+            name[0] = 0;
+        }
+    }
+}
+
+// Called at the first key of each line of input, when the line before it
+// is done (STOPS.line_begins).  If that line ended in an error and a
+// definition was open when it began, this says so.  Then it notes whether
+// a definition is open now, and which line began it.
+static void line_begun(context *ctx) {
+    const bool compiling = state_now(ctx) != 0;
+    if (STOPS.line && OPEN.open && STOPS.counted > OPEN.thrown) {
+        if (STOPS.mid_line) fputc('\n', ctx->OUT);
+        STOPS.mid_line = 0;
+        if (OPEN.name[0]) fprintf(ctx->OUT, "The definition of %s began on line %ld and no ; has ended it", OPEN.name, OPEN.from);
+        else fprintf(ctx->OUT, "A definition began on line %ld and no ; has ended it", OPEN.from);
+        fprintf(ctx->OUT, ", so line %ld was compiled into it. End a definition with ;\n", STOPS.line);
+    }
+    if (compiling && !OPEN.open) {
+        OPEN.from = STOPS.line;
+        opened_by(OPEN.name, sizeof(OPEN.name), STOPS.line_text, STOPS.line_len);
+    }
+    OPEN.open = compiling;
+    OPEN.thrown = STOPS.counted;
+}
+
 // Says that the machine halted at a line before the last one it was given,
 // and what was never typed because of it: `left` is the count of such
 // lines in each part (untyped).  A file that ends with `bye` does this to
@@ -872,6 +952,7 @@ int main(int argc, char *argv[]) {
         STOPS.on = 1;
         STOPS.at_end = 1;
         STOPS.counted_at = 1;
+        STOPS.line_begins = line_begun;     // a line that ends in an error inside an open definition is told so
         if (!STOPS.budget) STOPS.budget = STOP_BUDGET_DEFAULT;
         stops_watch_code(ctx);
         // A file run without the trace ends with how to trace, wherever

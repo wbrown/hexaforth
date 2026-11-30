@@ -72,10 +72,11 @@ void stops_said(context *ctx) {
     held_ends(false);
 }
 
-static void stops_key(int key) {
+static void stops_key(context *ctx, int key) {
     if (key == EOF) return;
     if (!STOPS.line || STOPS.line_ended) {      // the first key of a line
         held_ends(true);                        // the line before it is done
+        if (STOPS.line_begins) STOPS.line_begins(ctx);
         STOPS.line++;
         STOPS.line_len = 0;
         STOPS.line_ended = 0;
@@ -316,7 +317,7 @@ static inline int64_t io_read_handler(context *ctx, uint64_t io_addr) {
             STOPS.since = 0;        // it took a key, so it is not running away: restart the count
             int key = fgetc(ctx->IN);
             if (key == EOF && STOPS.at_end) STOPS.ended = 1;    // end of input: stop before the next instruction
-            stops_key(key);
+            stops_key(ctx, key);
             return(key);
         }
         default:
