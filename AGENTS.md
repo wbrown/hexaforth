@@ -7,6 +7,7 @@ Hexaforth is a stack machine, a Forth system that runs on it, and three implemen
 ## Rules
 
 - Say that something builds, runs or passes only when a tool result in this session shows it, and quote that result. Quote only output that a tool actually printed.
+- Do not call a word tested on one input. Run it on a second input that differs from the first, and make the inputs lopsided: two different numbers, and a cell whose two halves differ. A word that takes two values the wrong way round gives the right answer whenever the two are equal, so `7 7` and a cell of all ones hide that fault, and `17 5` and `$100000000` show it (Developing and debugging a word, step 2).
 - A tool call that returned an error left everything as it was. Do not make the same call again, because it returns the same error. Read what the error names and change that in the call. After a second error from one tool, do the step with another: `write` puts a whole file in place where `edit` failed.
 - Run commands yourself with the tools, including any you would otherwise hand to the user.
 - Do not work a whole solution out before running anything. A turn that ends inside its reasoning is discarded, so write one line, run it, and choose the next step from what it printed.
@@ -119,7 +120,12 @@ Each line of the file is echoed, followed by what it printed and `ok`. The line 
 - `--expect 'TEXT -> CELLS'` types its text the same way and sets the stack the text leaves beside the cells after the `->`, the top last. With `: square ( n -- n*n ) dup * ;` in the file, `./hexaforth --typed scratch/try.fs --expect '7 square -> 49'` prints `as expected`. With another stack it prints both stacks and then every step of the text, in that one run (Developing and debugging a word, steps 2 and 3). Write a cell as you type it or as a report prints it: `49`, `-1`, `$31`. The text leaves its answer on the stack, so it has no `.` and no `.x`.
 - `--trace 'TEXT'` types its text the same way with the trace on, which prints a line for each step of your definitions as it runs, with the data stack and what they have put on the return stack (Developing and debugging a word, step 3). The trace of a word of forty lines is about sixty short lines, and it is all there is in the output, so read it whole.
 - `--machine 16` and `--machine 32` run the file on the machine with cells of that size: `./hexaforth --machine 16 --typed scratch/try.fs`. The default is 64-bit cells.
-- `-1` is the cell with every bit set, at each of those sizes: `-1 .x` prints `$FFFFFFFFFFFFFFFF` on the 64-bit machine, `$FFFFFFFF` on the 32-bit and `$FFFF` on the 16-bit. Write `-1` for that cell, in a file and after the `->` of `--expect`. Do not type it as a row of F's: a row is easy to type one F short, and `$FFFFFFFFFFFFFFF`, with fifteen, is another number, which `.x` prints as `$0FFFFFFFFFFFFFFF`.
+- The cell with every bit set is typed `-1`. `-1` and `$FFFFFFFFFFFFFFFF` are the same cell, and that cell is also the largest unsigned number: a cell has no sign of its own, and `u<`, `um*` and `rshift` take it as unsigned.
+  - `./hexaforth --evaluate '-1 $FFFFFFFFFFFFFFFF = .'` prints `-1`, which is true: they are one cell.
+  - `./hexaforth --evaluate '-1 32 rshift .x'` prints `$00000000FFFFFFFF`, the upper half of all ones, shifted as an unsigned cell.
+  - `./hexaforth --evaluate '-1 $FFFFFFFFFFFFFFF = .'` prints `0`, which is false: fifteen F's is another cell, and on the stack it looks the same as sixteen.
+
+  So when a task or a test names that cell as a row of F's, type `-1` in its place: `-1 -1` for two of them. Do not type the row, because it is easy to type one F short.
 - Keep a scratch file under `scratch/`, which git ignores.
 - `words` prints every name in the dictionary, and `see square` prints a word's definition as the machine has it.
 - `doc/words.md` lists every word of the system with its stack comment.
@@ -178,6 +184,30 @@ The machine keeps the stack and prints it, so every step here is a run: words tr
    as expected
    halted
    ```
+
+   One right answer does not test a word, because a fault can hide behind the input. This `/mod` divides the wrong way round, with a `swap` before its `/`:
+
+   ```forth
+   : /mod ( n1 n2 -- rem quot ) 2dup mod -rot swap / ;
+   ```
+
+   `./hexaforth --typed scratch/try.fs --expect '7 7 /mod -> 0 1'` prints `as expected`, because two equal numbers divide the same either way round. Two different numbers show the fault: `--expect '17 5 /mod -> 2 3'` prints
+
+   ```
+   17 5 /mod  ok
+   bye 
+   data stack (2 cells, top last): $2 $0
+   expected (2 cells, top last): $2 $3
+   halted
+   The stack is not the one expected. Every step of the text, with the stack after it:
+   /mod             2dup             data: $11 $5 $11 $5
+   /mod+3           mod              data: $11 $5 $2
+   /mod+4           -rot             data: $2 $11 $5
+   /mod+5           swap             data: $2 $5 $11
+   /mod+8           /                data: $2 $0
+   ```
+
+   So run a word on at least two inputs, and choose them lopsided: numbers that differ from each other, and for a word that takes a cell apart, a cell whose parts differ, such as `$100000000`. A cell of all ones has every part the same, and hides a word that takes the parts in the wrong order.
 
 3. When the stack is another one, `--expect` prints every step of the text with the stack after it, in the same run. Suppose `scratch/try.fs` holds this first version of a range check:
 
