@@ -9,7 +9,7 @@ This document is for running a model served on the same machine as an agent in t
 | Inference server | oMLX 0.8.4 | serves MLX models over the OpenAI chat API at `http://127.0.0.1:8000/v1` |
 | Agent | `omp` 19.1.1 (oh-my-pi) | gives the model its tools, runs it in the tree, and loads `AGENTS.md` |
 | Instructions | `AGENTS.md` | the rules, the machine, and how to write, run and debug Forth here |
-| The tree's tool | `./hexaforth --typed FILE.fs`, `--evaluate 'TEXT'` and `--trace 'TEXT'` | types Forth at the built system, and prints what it printed, the stack and why the machine stopped. `--trace` also prints each instruction of the typed definitions as it runs, with both stacks |
+| The tree's tool | `./hexaforth --typed FILE.fs`, `--evaluate 'TEXT'` and `--trace 'TEXT'` | types Forth at the built system, and prints what it printed, the stack and why the machine stopped. `--trace` also prints a line for each step of the typed definitions as it runs, with the data stack and what they put on the return stack |
 | The tree's `omp` settings | `.omp/config.yml` | gives `omp`'s `edit` tool the form that the models here edit with (What omp does, below) |
 
 LM Studio (Bionic 1.2.2) served the first sessions. oMLX replaced it because LM Studio ignores or overrides request fields that these models depend on (What each server does with a request, below).
@@ -22,12 +22,12 @@ LM Studio (Bionic 1.2.2) served the first sessions. oMLX replaced it because LM 
 | Qwen 3.8 27B, 6-bit | 1.0 | 0.95 | 20 | off | effort medium | 8,192 tokens |
 | Qwen 3.5 35B-A3B, 4-bit | 0.6 | 0.95 | 20 | 1.1 | on | none |
 | Gemma 4 26B-A4B, 8-bit | 1.0 | 0.95 | 64 | 1.25 | on | 8,192 tokens |
-| Nemotron 3.5 Super VL 120B-A12B, NVFP4 | 1.0 | 0.95 | off | off | on | 12,288 tokens |
+| Nemotron 3.5 Super VL 120B-A12B, NVFP4 | 1.0 | 0.95 | off | off | on, at medium effort | 24,576 tokens |
 
 The sampling in each row is the publisher's for that model. The reasoning, the budget and the penalty are those of the model's best session here, and for Gemma, whose sessions each ran to the time limit, those of its last (What each model did, below). The Nemotron is the one model here that finished the task, and it is `nativ-community/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4`, an MLX packing of NVIDIA's own NVFP4 weights, 80.2 GB on disk. oMLX loads it in 14 seconds and runs it without its multi-token prediction head, at 26 tokens a second in a session. For every model:
 
 - Give the model its whole context window and an output limit of 32,768 tokens.
-- Pass `--thinking medium` to `omp` for a model that takes an effort, which gpt-oss-120b and the Qwen 3.8 27B do. `omp`'s own default is high. The Nemotron's effort is a switch in its chat template, which oMLX sets for the model (oMLX, below), and its sessions here ran without it.
+- Pass `--thinking medium` to `omp` for a model that takes an effort, which gpt-oss-120b and the Qwen 3.8 27B do. `omp`'s own default is high. The Nemotron's effort is a switch in its chat template, which oMLX sets for the model (oMLX, below), and its last two sessions ran with it.
 - Give `omp`'s `edit` tool its `replace` form. The tree's `.omp/config.yml` does that for a session that runs in the tree (omp, below).
 - Run `omp` with `--offline` and leave `web_search` out of its tools, which keeps the tree's text on this machine.
 - Run the session under `caffeinate -is`. `--max-time` counts wall-clock time, so a laptop that sleeps uses the limit up.
@@ -188,7 +188,7 @@ Every session had the same task: write a word that multiplies two 64-bit cells i
 
 ## What each model did
 
-The Nemotron 3.5 Super is the one model that finished the task: three of its four sessions ended by themselves with a correct word built from 32-bit halves, each equal to `um*` on seven other pairs of operands. Every session of the other models ended without a correct word. Of those models the Qwen 3.8 27B is the one that built its word from halves: the 6-bit in each of its four sessions, and the 8-bit in its session on oMLX.
+The Nemotron 3.5 Super is the one model that finished the task: five of its seven sessions ended by themselves with a correct word built from 32-bit halves, each equal to `um*` on seven other pairs of operands, and a sixth gave the right product and left its two operands on the stack. Every session of the other models ended without a correct word. Of those models the Qwen 3.8 27B is the one that built its word from halves: the 6-bit in each of its four sessions, and the 8-bit in its session on oMLX.
 
 | Model | Server and settings | What it did |
 |---|---|---|
@@ -210,6 +210,9 @@ The Nemotron 3.5 Super is the one model that finished the task: three of its fou
 | Nemotron 3.5 Super, second session | the same, with a step in `AGENTS.md` that builds a long word from small ones | ended by itself at 43.5 minutes with a correct word. Three turns reasoned to the budget before its first write, at 27 minutes, and 12 minutes of running and fixing followed, on small inputs typed after the file with `--evaluate`. It kept the halves in variables and multiplied them with `um* drop`. It configured and built with `cmake` three times, all 4 of its `edit` calls failed, and 3 of its 14 shell commands broke the shell rule |
 | Nemotron 3.5 Super, third session | the same, with `hexaforth --trace`, `edit` in its `replace` form, and sentences in `AGENTS.md` against building first and against reading `forth/nuc.fs` | ended by itself at 37.7 minutes with a correct word, in 13 variables. It ran no `cmake`, and its one `edit` call applied. It wrote its file at 23 minutes and read `forth/basewords.fs`. 7 of its 14 shell commands broke the shell rule, 6 of them by joining two programs with `&&`, which in 4 were two `hexaforth` runs |
 | Nemotron 3.5 Super, fourth session | the same, with `./hexaforth` at the top of the tree, `scratch/` for its files, the build under one heading of `AGENTS.md`, and the step that works a word out in variables first | ended by itself at 80.6 minutes with a correct word, in 10 variables, which multiplies the halves with `*`. It wrote its file at 8 minutes and made 34 runs, with no `cmake`, 4 `edit` calls that all applied, and 4 shell commands that broke the shell rule. Its first version put cells on the return stack, and it spent ten minutes trying `>r` and `r>` at the prompt, where they did nothing at that time, and searching the source, before it wrote the word again with variables alone. It left the word in variables, where `AGENTS.md` asks for the finished word on the stacks |
+| Nemotron 3.5 Super, fifth session | the same, with `>r` and `r>` working at the prompt, the rule against tracing a definition by hand, and a last line on a run of a file that gives the same run with the trace on | ended by itself at 28.1 minutes with a correct word, in six variables, which was right the first time it ran, at 27 minutes. Its first five calls were a listing, a search of `forth/` and three reads of the source |
+| Nemotron 3.5 Super, sixth session | the same, at medium effort | ended by itself at 44.8 minutes. Its word gives the right product and leaves its two operands on the stack, which each run of its file showed in the last lines and its report left out. Its first request was 7 tokens longer than the fifth session's, which is the line the switch adds, and four turns still reasoned to the budget. Its plan named `--trace`, and it ran none |
+| Nemotron 3.5 Super, seventh session | the same, at medium effort, with a budget of 24,576 | ended by itself at 21.1 minutes with a correct word, in eight variables. No turn reasoned for more than 6,643 tokens. It wrote its file at 5 minutes, and after a wrong answer it ran `--trace` three times and found the fault there: a `hex` at the top of its file had made the shift count `32` mean 50. It cut each trace with `grep`, `head` or `sed`, and 12 of its 15 shell commands broke the shell rule |
 
 What the sessions show about the settings:
 
@@ -221,9 +224,10 @@ What the sessions show about the settings:
 - A model reaches for whatever tool it has. The Qwen 3.8 27B at 8-bit checked its arithmetic in Python through `omp`'s `eval` tool, which is in the `--tools` list above.
 - What the tree tells a model about building shows in its first commands. The Nemotron configured and built with `cmake` three times in its second session. With a sentence in `AGENTS.md` against building first it ran no `cmake` in its third, and none in its fourth, where every command for typing Forth is `./hexaforth` on a file in `scratch/`.
 - The form of `omp`'s `edit` tool decides whether a model changes a file at all (What omp does, above).
-- The Nemotron reasoned to its budget three to five times in each session, about 7.5 minutes a turn at 26 tokens a second.
-- The trace went unused in all four of the Nemotron's sessions, and its reasoning never names `--trace`, which `AGENTS.md` had in seven places for the third and the fourth. The model's own word for working the stack out by hand is a trace, and with a wrong word that is what it did, for up to 24,000 characters of reasoning at a time. Where its trace and the machine differed it doubted the machine's words, and where it wanted the stack at a point inside the word it planned a second version with prints.
-- One session is one sample. The Nemotron's three correct sessions took 43.5, 37.7 and 80.6 minutes, and each had a different `AGENTS.md`.
+- With a budget of 12,288 tokens the Nemotron reasoned to the budget three to five times in each of its first six sessions, about 7.5 minutes a turn at 26 tokens a second. Medium effort made no difference to that in the sixth, whose first turn reasoned for 12,287 tokens, as the fifth session's had without it. In the seventh, with a budget of 24,576, no turn reasoned for more than 6,643 tokens. That is one session at each setting.
+- The trace went unused in the Nemotron's first five sessions, and their reasoning never names `--trace`, which `AGENTS.md` had in seven places for the third and the fourth. The model's own word for working the stack out by hand is a trace, and with a wrong word that is what it did, for up to 24,000 characters of reasoning at a time. Where its trace and the machine differed it doubted the machine's words, and where it wanted the stack at a point inside the word it planned a second version with prints. With a rule in those words, `Do not trace a definition by hand`, and a last line on each run of a file that gives the trace's command, the sixth session named `--trace` in its plan and the seventh ran it three times, in the form that line gives.
+- A trace was 150 characters a line and a line an instruction, 76 lines for the seventh session's word, after 37 lines of the file echoed. Before it ran one the model wrote "But trace is long", and it cut each trace with `grep`, `head` or `sed`, which takes a call for each piece. The same word now traces in 51 lines and 3.3 KB, where the run was 118 lines and 12.8 KB.
+- One session is one sample. The Nemotron's five correct sessions took 43.5, 37.7, 80.6, 28.1 and 21.1 minutes, and no two had the same `AGENTS.md` and settings.
 
 ## How a model reads a printed cell
 
@@ -271,4 +275,6 @@ Each cell of this table has three figures, for the cells printed without leading
 | ran text that used a file's words in a run that left the file out | the sentence in `AGENTS.md` that every run starts from the system as it was built |
 | kept four halves and four products on the stacks in one word of 40 lines, which ran the stack out | the step in `AGENTS.md` that works a word out with its values in variables and then builds the finished word on the stacks from small words, each run first; and the step that finds the word at fault when a stack runs out |
 | debugged a wrong word without the trace, which took `trace-on` and `trace-off` lines in its file | `hexaforth --trace 'TEXT'`, which types its text with the trace on |
+| worked the stack out by hand at each wrong answer, called that a trace, and never named `--trace` | the rule in `AGENTS.md`, `Do not trace a definition by hand`, and a last line on each run of a file without the trace, which gives the same run with the trace on |
+| cut a trace with `grep`, `head` and `sed`, a call for each piece | a trace of one short line for each step, with the data stack and what the definitions put on the return stack, and with the file's own lines left out of a run that has text after the file |
 | typed `>r` and `r>` at the prompt, where each compiled an instruction and moved nothing | `>r`, `r>`, `r@` and `rdrop` work in a line typed at the prompt, and a line that leaves the return stack changed ends in `error: -25` |

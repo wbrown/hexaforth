@@ -798,10 +798,11 @@ set_tests_properties(typed-underflow PROPERTIES
 # are then run.
 #
 #   typed-traced        each instruction of the two definitions is reported
-#                       with its fields and the stacks, each cell in hex
-#                       after a `$`, the call from one to the other is
-#                       followed, a call to a word of the image is one
-#                       line, and nothing is reported after `trace-off`
+#                       with the data stack and what the definitions put
+#                       on the return stack, each cell in hex after a `$`,
+#                       the call from one to the other is followed, a call
+#                       to a word of the image is one line, and nothing is
+#                       reported after `trace-off`
 #   typed-trace-most    the trace stops after the number of reports that
 #                       TRACE_MOST gives
 #
@@ -809,7 +810,7 @@ set_tests_properties(typed-underflow PROPERTIES
 # an instruction with a return folded into it is matched by a dot.
 machine_test(typed-traced ${FIRST} hexaforth --typed test/typed-traced.fs)
 set_tests_properties(typed-traced PROPERTIES PASS_REGULAR_EXPRESSION
-        "sum +false +N->IN +IN\\^N +->T +d\\+1 +r\\+0 +alu +data: \\$3 \\$0 .*twice\\+1 +\\+ . +T->IN +IN\\+N +->T +d-1 +r-1 +RET +alu +data: \\$2 \\$4 .*\\(loopdone\\).*exit +T->IN.*RET +alu +data: \\$6 .*\n6  ok.*4 twice \\. 8  ok")
+        "sum +false +data: \\$3 \\$0\n.*twice\\+1 +\\+ . +data: \\$2 \\$4  return: \\$0 \\$FFFFFFFFFFFFFFFF\n.*\\(loopdone\\) +data: \\$6\n.*exit +data: \\$6\n6  ok.*4 twice \\. 8  ok")
 add_test(NAME typed-trace-most
          COMMAND ${WITH} TRACE_MOST=5 $<TARGET_FILE:hexaforth> --typed test/typed-traced.fs
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
@@ -825,7 +826,10 @@ set_tests_properties(typed-exit-error PROPERTIES WILL_FAIL TRUE)
 #
 #   evaluated               the text is typed, and the run is reported
 #   evaluated-after         the text is typed after the --typed file, and
-#                           runs a word the file defines
+#                           runs a word the file defines.  The file's lines
+#                           ran, and are left out of what is printed
+#   evaluated-after-error   a line of the file that did not run is printed
+#                           all the same, with its error
 #   evaluated-unfinished    the text ends inside a definition
 #   evaluated-exit-ok       the exit status is 0 for text with no errors
 #   evaluated-exit-error    the exit status is non-zero for text with an error
@@ -836,7 +840,9 @@ machine_test(evaluated ${FIRST} hexaforth --evaluate "3 4 + .")
 set_tests_properties(evaluated PROPERTIES PASS_REGULAR_EXPRESSION "3 4 \\+ \\. 7  ok.*data stack: empty\nhalted")
 machine_test(evaluated-after ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice .")
 set_tests_properties(evaluated-after PROPERTIES
-                     PASS_REGULAR_EXPRESSION "21 twice \\. 42  ok.*\\+ twice \\. 14  ok.*data stack: empty\nhalted")
+                     PASS_REGULAR_EXPRESSION "^\\+ twice \\. 14  ok\nbye \ndata stack: empty\nhalted")
+machine_test(evaluated-after-error ${FIRST} hexaforth --typed test/typed-thrown.fs --evaluate "1 .")
+set_tests_properties(evaluated-after-error PROPERTIES PASS_REGULAR_EXPRESSION "error: -13 [^\n]*\n.*1 \\. 1  ok")
 machine_test(evaluated-unfinished ${FIRST} hexaforth --evaluate ": half 2 /")
 set_tests_properties(evaluated-unfinished PROPERTIES PASS_REGULAR_EXPRESSION "--evaluate: end of the text inside")
 machine_test(evaluated-exit-ok ${FIRST} hexaforth --evaluate "3 4 + .")
@@ -856,7 +862,7 @@ set_tests_properties(evaluated-exit-error PROPERTIES WILL_FAIL TRUE)
 #   traced-text-exit-error  the exit status is non-zero for text with an error
 machine_test(traced-text ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice ." --trace "7 twice .")
 set_tests_properties(traced-text PROPERTIES PASS_REGULAR_EXPRESSION
-        "\\+ twice \\. 14  ok\ntrace-on  ok\n7 twice \\. \ntwice +2 +2 +imm +data: \\$7 \\$2 .*twice\\+1 +\\* . +T->IN +IN\\*N +->T +d-1 +r-1 +RET +alu +data: \\$E .*\n14  ok\ntrace-off  ok")
+        "^\\+ twice \\. 14  ok\n7 twice \\. \ntwice +\\$2 \\* . +data: \\$E\n14  ok\nbye ")
 machine_test(traced-text-unfinished ${FIRST} hexaforth --trace ": half 2 /")
 set_tests_properties(traced-text-unfinished PROPERTIES PASS_REGULAR_EXPRESSION "--trace: end of the text inside")
 machine_test(traced-text-exit-error ${FIRST} hexaforth --trace "3 nosuchword")
@@ -871,13 +877,19 @@ set_tests_properties(traced-text-exit-error PROPERTIES WILL_FAIL TRUE)
 #   traced-far              a word of the system on another page, which is
 #                           called through `execute`, is reported by its
 #                           own name
+#   traced-variable         a fetch and a store through a variable are
+#                           reported by the variable's name, and a number
+#                           stored at once is one step with its store
 machine_test(typed-says-trace ${FIRST} hexaforth --typed test/typed.fs --evaluate "+ twice .")
 set_tests_properties(typed-says-trace PROPERTIES PASS_REGULAR_EXPRESSION
         "halted\nto see both stacks after each instruction of this: .*hexaforth --typed test/typed.fs --trace '\\+ twice \\.'")
 machine_test(traced-says-nothing ${FIRST} hexaforth --typed test/typed.fs --trace "7 twice .")
 set_tests_properties(traced-says-nothing PROPERTIES FAIL_REGULAR_EXPRESSION "to see both stacks")
 machine_test(traced-far ${FIRST} hexaforth --typed test/typed-far.fs --trace "17 rem5 .")
-set_tests_properties(traced-far PROPERTIES PASS_REGULAR_EXPRESSION "rem5\\+3 +mod +\\$[0-9A-F]+ +scall +data: \\$2 ")
+set_tests_properties(traced-far PROPERTIES PASS_REGULAR_EXPRESSION "rem5 +\\$5 +data: \\$11 \\$5\nrem5\\+3 +mod +data: \\$2\n")
+machine_test(traced-variable ${FIRST} hexaforth --typed test/typed-variable.fs --trace "3 tally")
+set_tests_properties(traced-variable PROPERTIES PASS_REGULAR_EXPRESSION
+        "tally +total @ +data: \\$3 \\$0\ntally\\+1 +\\+ +data: \\$3\ntally\\+2 +total ! +data:\ntally\\+3 +\\$5 total ! +data:\n")
 
 # The program at the top of the tree (CMakeLists.txt), which is a link to
 # the built hexaforth:

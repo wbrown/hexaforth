@@ -26,9 +26,11 @@
 // without halting, the line it was running.  Its exit status is 0 only if
 // the machine halted and every throw was caught.
 //
-// After `trace-on`, the program prints a line for each instruction that
-// runs in a definition made since the image was loaded, with the
-// instruction's fields and both stacks, until `trace-off` (vm_stopped.h).
+// After `trace-on`, the program prints a line for each step that runs in a
+// definition made since the image was loaded, with the data stack and
+// what the definitions put on the return stack, until `trace-off`
+// (trace_line, below; vm_stopped.h).  With text after a file, a line of
+// the file that ran is left out of what is printed.
 //
 
 #include <signal.h>
@@ -184,6 +186,13 @@ static bool is_image(const char* name) {
     return(len > 4 && !strcmp(name + len - 4, ".hex"));
 }
 
+// Returns the number of lines that end in the first `len` characters.
+static long lines_in(const char* text, size_t len) {
+    long lines = 0;
+    for(size_t at = 0; at < len; at++) if (text[at] == '\n') lines++;
+    return(lines);
+}
+
 // Returns a stream of the file's contents, then `more`, then `traced`
 // between the lines `trace-on` and `trace-off`, then the line `bye`.  Any
 // of `path`, `more` and `traced` may be NULL.
@@ -207,15 +216,21 @@ static FILE* typed_from(const char* path, const char* more, const char* traced) 
     }
     if (file) fclose(file);
     if (len && text[len - 1] != '\n') text[len++] = '\n';      // end the file's last line, so that what follows starts a new one
+    // With text after it, the file's lines are quiet: one that ran is left
+    // out of what is printed, and so are the two lines that switch the
+    // trace (STOPS.quiet_to, vm.c).
+    if (file && (more || traced)) STOPS.quiet_to = lines_in(text, len);
     if (extra) memcpy(text + len, more, extra);
     len += extra;
     if (len && text[len - 1] != '\n') text[len++] = '\n';
     if (traced) {
+        STOPS.quiet_also[0] = lines_in(text, len) + 1;
         memcpy(text + len, on, sizeof(on) - 1);
         len += sizeof(on) - 1;
         memcpy(text + len, traced, last);
         len += last;
         if (text[len - 1] != '\n') text[len++] = '\n';
+        STOPS.quiet_also[1] = lines_in(text, len) + 1;
         memcpy(text + len, off, sizeof(off) - 1);
         len += sizeof(off) - 1;
     }
@@ -243,11 +258,12 @@ static void say_stack(FILE* to, const int64_t* cells, int depth, int64_t top, in
 
 static const char* TABLES;      // the names file beside the image, which has the labels of its headerless words
 
-// Returns the word an instruction is in, or NULL if it is in none.  The
-// words are the image's labels and every header now in the machine's
-// memory (util/words.h).  They are listed again when a chain of the
-// dictionary has a new first header, which one has after each definition.
-static const word* word_around(context *ctx, int64_t at) {
+// Returns the machine's words, in the order of their places, and how many
+// there are.  They are the image's labels and every header now in the
+// machine's memory (util/words.h), and are listed again when a chain of
+// the dictionary has a new first header, which one has after each
+// definition.
+static const word* words_now(context *ctx, int* count) {
     static word* words;
     static int n;
     static uint32_t first[DICT_CHAINS];
@@ -262,9 +278,47 @@ static const word* word_around(context *ctx, int64_t at) {
         free(words);
         n = words_of(bytes, MEM_BYTES, TABLES, &words);
     }
+    *count = n;
+    return(words);
+}
+
+// Returns the word an instruction is in, or NULL if it is in none.
+static const word* word_around(context *ctx, int64_t at) {
+    int n;
+    const word* words = words_now(ctx, &n);
     const word* in = NULL;
     for(int idx=0; idx < n && words[idx].at <= at; idx++) if (words[idx].size) in = &words[idx];
     return(in && at < in->at + in->size ? in : NULL);
+}
+
+// Returns the name of the variable whose cell is at `address`, or NULL if
+// no word is that variable.  A variable is a word that pushes the address
+// of its cell and returns (`variable`, nuc.fs), and the compiler makes a
+// fetch or a store through one a single instruction that has the address
+// and not the name.  The newest such word is the one the source means.
+static const char* variable_at(context *ctx, uint64_t address) {
+    int n;
+    const word* words = words_now(ctx, &n);
+    const char* name = NULL;
+    int64_t newest = -1;
+    for(int idx=0; idx < n; idx++) {
+        const word* w = &words[idx];
+        if (w->size < 2 || w->at <= newest) continue;
+        uint64_t pushed = 0;
+        int64_t at = w->at;
+        for(; at < w->at + w->size - 1; at++) {
+            instruction ins = *(const instruction*)&ctx->memory[at];
+            if (!ins.lit.lit_f || ins.lit.lit_shifts == 3 || (at == w->at) == (bool)ins.lit.lit_add) break;
+            pushed += (uint64_t)ins.lit.lit_v << (ins.lit.lit_shifts * LIT_BITS);
+        }
+        instruction last = *(const instruction*)&ctx->memory[w->at + w->size - 1];
+        if (at != w->at + w->size - 1 || last.lit.lit_f || last.alu.op_type != OP_TYPE_ALU || !last.alu.r_eip) continue;
+        if (pushed == address) {
+            name = w->name;
+            newest = w->at;
+        }
+    }
+    return(name);
 }
 
 // Writes a place in the code as the word it is in and the distance into
@@ -293,62 +347,186 @@ static bool switches_trace(context *ctx, int64_t at) {
     return(false);
 }
 
-// Returns the address that the instructions before `at` push: a number
-// pushed, and then the numbers added to it.  That is how a word on another
-// page is called, with a call of `execute` after them (cross.fs, call,).
-// Returns -1 if the instructions before `at` are anything else.
-static int64_t pushed_before(context *ctx, int64_t at) {
-    int64_t sum = 0;
-    for(int64_t back = at - 1; back > 0; back--) {
-        instruction ins = *(const instruction*)&ctx->memory[back];
-        if (!ins.lit.lit_f || ins.lit.lit_shifts == 3) return(-1);
-        sum += (int64_t)ins.lit.lit_v << (ins.lit.lit_shifts * LIT_BITS);
-        if (!ins.lit.lit_add) return(sum);
+// A line of the trace is for one instruction that has just run, except
+// where several instructions are one step of the source.  Those are one
+// line, made when the last of them has run:
+//
+//   - a number, which is one literal instruction or several;
+//   - a number and the instruction that takes it, as in `$20 rshift`;
+//   - a call of a word on another page, which is the word's address pushed
+//     and a call of `execute` (cross.fs, call,).
+//
+// A line has where the step is, what it is called, the data stack, and what
+// the traced code has itself put on the return stack.  The return
+// addresses of its calls are left out, and so is whatever was on the
+// return stack when the trace was switched on (STOPS.trace_base).  A
+// session reads a trace for the stack, and cut a trace of 76 lines of 150
+// characters with grep, head and sed (doc/local-llm-models.md).
+
+// A number that was pushed, whose line is held for the instruction after it.
+static struct {
+    bool held;
+    int64_t at, last;           // where its first instruction is, and its last
+    uint64_t number;
+    char stacks[1024];          // the stacks as its last instruction left them, as a line has them
+} PUSHED;
+
+static bool RETURNS_TO[STACK_CELLS + 1];    // the cells of the return stack that are return addresses of traced calls
+static int WAS_DEEP;                        // how deep the return stack was at the instruction reported last
+
+// Writes the stacks as a line has them: the data stack, and the cells the
+// traced code put on the return stack, if it put any.
+static void stacks_said(char* text, size_t room, context *ctx, int sp, int64_t t, int rsp, int64_t r) {
+    const uint64_t mask = CELL_BITS == 64 ? ~0ull : (1ull << CELL_BITS) - 1;
+    FILE* to = fmemopen(text, room, "w");
+    if (!to) exit(EXIT_FAILURE);
+    bool any = false;
+    fprintf(to, "data:");
+    say_stack(to, ctx->DSTACK, sp, t, 8);
+    for(int cell = STOPS.trace_base < 0 ? 0 : STOPS.trace_base; cell < rsp && cell < STACK_CELLS; cell++) {
+        if (RETURNS_TO[cell]) continue;
+        fprintf(to, "%s $%llX", any ? "" : "  return:", (unsigned long long)((uint64_t)(cell == rsp - 1 ? r : ctx->RSTACK[cell]) & mask));
+        any = true;
     }
-    return(-1);
+    fclose(to);
 }
 
-// Reports an instruction that has just run (STOPS.trace_say): where it
-// is, what it is called, its fields as vm_opcodes.h writes them, and both
-// stacks as it left them.  A literal is called by its number, a variable
-// instruction by its cell, a call by the word it calls, and a jump or a
-// branch by where it goes.  An instruction with a return folded into it
-// is called by its name and `;`.
-static void trace_line(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r) {
-    const uint16_t code = ctx->memory[at];
-    instruction ins = *(const instruction*)&code;
-    char where[NAME_ROOM + 24], called[NAME_ROOM + 24];
-    if (switches_trace(ctx, at)) return;
+// Prints a line: the place of the step, what it is called, and the stacks.
+static void line_said(context *ctx, int64_t at, const char* called, const char* stacks) {
+    char where[NAME_ROOM + 24];
     say_place(where, sizeof(where), ctx, at);
-    if (ins.lit.lit_f && ins.lit.lit_shifts == 3) {
-        snprintf(called, sizeof(called), "var%s $%llX", ins.lit.lit_add ? "!" : "@", (unsigned long long)(VAR_BASE + ins.lit.lit_v));
-    } else if (ins.lit.lit_f) {
-        snprintf(called, sizeof(called), "%s%llu", ins.lit.lit_add ? "+" : "",
-                 (unsigned long long)ins.lit.lit_v << (ins.lit.lit_shifts * LIT_BITS));
-    } else if (ins.alu.op_type != OP_TYPE_ALU) {
-        // A call of `execute` just after an address was pushed is the call
-        // of the word at that address, and is called by that word's name.
-        int64_t to = branch(at + 1, ins.jmp.target);
-        const word* runs = word_around(ctx, to);
-        int64_t far = runs && runs->at == to && !strcmp(runs->name, "execute") ? pushed_before(ctx, at) : -1;
-        say_place(called, sizeof(called), ctx, far >= 0 ? far : to);
-    } else {
-        const char* name = lookup_opcode(ctx->words, ins);
-        instruction plain = ins;
-        plain.alu.r_eip = 0;
-        plain.alu.rstack = 0;
-        const char* returning = !name && ins.alu.r_eip && ins.alu.rstack == -1 ? lookup_opcode(ctx->words, plain) : NULL;
-        snprintf(called, sizeof(called), "%s%s", name ? name : returning ? returning : "", returning ? " ;" : "");
-    }
-    char* fields = instruction_to_str(ins);
     if (STOPS.mid_line) fputc('\n', ctx->OUT);
     STOPS.mid_line = 0;
-    fprintf(ctx->OUT, "%-16s %-12s %s  data:", where, called, fields);
-    say_stack(ctx->OUT, ctx->DSTACK, sp, t, 8);
-    fprintf(ctx->OUT, "  return:");
-    say_stack(ctx->OUT, ctx->RSTACK, rsp, r, 4);
-    fputc('\n', ctx->OUT);
-    free(fields);
+    fprintf(ctx->OUT, "%-16s %-16s %s\n", where, called, stacks);
+}
+
+// Prints the line of a number that is held, if one is.
+static void pushed_said(context *ctx) {
+    char called[32];
+    if (!PUSHED.held) return;
+    PUSHED.held = false;
+    snprintf(called, sizeof(called), "$%llX", (unsigned long long)PUSHED.number);
+    line_said(ctx, PUSHED.at, called, PUSHED.stacks);
+}
+
+// Reports an instruction that has just run (STOPS.trace_say).  A number is
+// called by its value in hex, a fetch or a store through a variable by the
+// variable's name, a call by the word it calls, and a jump or a branch by
+// where it goes.  An
+// instruction with a return folded into it is called by its name and `;`.
+// With `at` below zero, the number that is held is reported.
+static void trace_line(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r) {
+    if (at < 0) {
+        pushed_said(ctx);
+        return;
+    }
+    if (STOPS.trace_fresh) {            // the trace was just switched on
+        STOPS.trace_fresh = 0;
+        PUSHED.held = false;
+        memset(RETURNS_TO, 0, sizeof(RETURNS_TO));
+        WAS_DEEP = STOPS.trace_base;
+    }
+    const uint16_t code = ctx->memory[at];
+    instruction ins = *(const instruction*)&code;
+    char called[NAME_ROOM + 64], stacks[1024];
+    if (switches_trace(ctx, at)) return;
+    const bool next = PUSHED.held && at == PUSHED.last + 1;     // the instruction after the number that is held
+    const bool goes = !ins.lit.lit_f && ins.alu.op_type != OP_TYPE_ALU;
+    int64_t to = goes ? branch(at + 1, ins.jmp.target) : -1;
+    if (goes) {
+        // A call of `execute` just after an address was pushed is the call
+        // of the word at that address.
+        const word* runs = word_around(ctx, to);
+        if (next && runs && runs->at == to && !strcmp(runs->name, "execute")) {
+            to = (int64_t)PUSHED.number;
+            PUSHED.held = false;
+        }
+    }
+    // What this instruction put on the return stack is the traced code's
+    // own, unless it is the return address of a call into traced code.
+    for(int cell = WAS_DEEP < 0 ? 0 : WAS_DEEP; cell < rsp && cell <= STACK_CELLS; cell++) RETURNS_TO[cell] = false;
+    if (goes && ins.alu.op_type == OP_TYPE_CALL && rsp == WAS_DEEP + 1 && rsp >= 1 && rsp <= STACK_CELLS
+        && to >= 0 && !(STOPS.image[to >> 3] & (1 << (to & 7)))) {
+        RETURNS_TO[rsp - 1] = true;
+    }
+    WAS_DEEP = rsp;
+    stacks_said(stacks, sizeof(stacks), ctx, sp, t, rsp, r);
+
+    if (ins.lit.lit_f && ins.lit.lit_shifts != 3) {
+        const uint64_t value = (uint64_t)ins.lit.lit_v << (ins.lit.lit_shifts * LIT_BITS);
+        if (ins.lit.lit_add && next) {          // more of the number that is held
+            PUSHED.number += value;
+            PUSHED.last = at;
+            strcpy(PUSHED.stacks, stacks);
+            return;
+        }
+        pushed_said(ctx);
+        if (!ins.lit.lit_add) {                 // a number pushed: its line is held
+            PUSHED.held = true;
+            PUSHED.at = PUSHED.last = at;
+            PUSHED.number = value;
+            strcpy(PUSHED.stacks, stacks);
+            return;
+        }
+        snprintf(called, sizeof(called), "$%llX +", (unsigned long long)value);     // a number added to the top
+        line_said(ctx, at, called, stacks);
+        return;
+    }
+    if (ins.lit.lit_f) {
+        // A variable fetched or stored, called as the source has it:
+        // `total @`.  A number stored at once is one step with the store.
+        const uint64_t cell = VAR_BASE + ins.lit.lit_v;
+        const char* variable = variable_at(ctx, cell);
+        char does[NAME_ROOM + 32];
+        if (variable) snprintf(does, sizeof(does), "%s %s", variable, ins.lit.lit_add ? "!" : "@");
+        else snprintf(does, sizeof(does), "var%s $%llX", ins.lit.lit_add ? "!" : "@", (unsigned long long)cell);
+        if (next && ins.lit.lit_add) {
+            PUSHED.held = false;
+            snprintf(called, sizeof(called), "$%llX %s", (unsigned long long)PUSHED.number, does);
+            line_said(ctx, PUSHED.at, called, stacks);
+            return;
+        }
+        pushed_said(ctx);
+        line_said(ctx, at, does, stacks);
+        return;
+    }
+    if (goes) {
+        pushed_said(ctx);
+        say_place(called, sizeof(called), ctx, to);
+        line_said(ctx, at, called, stacks);
+        return;
+    }
+    const char* name = lookup_opcode(ctx->words, ins);
+    instruction plain = ins;
+    plain.alu.r_eip = 0;
+    plain.alu.rstack = 0;
+    const char* returning = !name && ins.alu.r_eip && ins.alu.rstack == -1 ? lookup_opcode(ctx->words, plain) : NULL;
+    char does[NAME_ROOM + 24];
+    if (name || returning) {
+        snprintf(does, sizeof(does), "%s%s", name ? name : returning, returning ? " ;" : "");
+    } else {
+        // An instruction with no name is called by its fields, as
+        // vm_opcodes.h writes them, with one space between them.
+        char* fields = instruction_to_str(ins);
+        size_t len = 0;
+        does[len++] = '[';
+        for(const char* from = fields; *from && len < sizeof(does) - 2; from++) {
+            if (*from == ' ' && (len == 1 || does[len - 1] == ' ')) continue;
+            does[len++] = *from;
+        }
+        while (len > 1 && does[len - 1] == ' ') len--;
+        does[len++] = ']';
+        does[len] = 0;
+        free(fields);
+    }
+    if (next) {                                 // the number that is held, and the instruction that takes it
+        PUSHED.held = false;
+        snprintf(called, sizeof(called), "$%llX %s", (unsigned long long)PUSHED.number, does);
+        line_said(ctx, PUSHED.at, called, stacks);
+        return;
+    }
+    pushed_said(ctx);
+    line_said(ctx, at, does, stacks);
 }
 
 // Returns the line that says how to trace, which is the last line of a
@@ -378,6 +556,7 @@ static const char* how_to_trace(const char* self, const char* file, const char* 
 // halted and every throw was caught.
 static bool typed_report(context *ctx, const char* file, const char* ended, const char* image, const char* memory_to) {
     int cells = ctx->SP < 0 ? 0 : ctx->SP > STACK_CELLS ? STACK_CELLS : ctx->SP;
+    stops_said(ctx);            // what was held back is said first
     printf("\n");
     switch (STOPS.reason) {
         case STOP_HALT:

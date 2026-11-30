@@ -24,9 +24,58 @@ void stops_put(int64_t cell, int64_t cells) {
 // Records a key the machine read from its input, as part of the line it
 // is on.  The nucleus reads a whole line before it runs any of it, so the
 // line read last is the line being run.
+// ---- the lines of input whose output is left out (STOPS.quiet_to)
+//
+// Text can be typed after a file, to try what the file defines.  The
+// file's lines are then quiet: what the machine prints on one is held
+// until the line is done, and is left out if it ends with the prompt's
+// " ok", which is a line that ran.  A line that did anything else is
+// printed as it always is.
+
+static FILE *held_to;       // where what is held goes when it is printed
+
+static bool quiet_line(void) {
+    return(STOPS.line && (STOPS.line <= STOPS.quiet_to || STOPS.line == STOPS.quiet_also[0] || STOPS.line == STOPS.quiet_also[1]));
+}
+
+// Ends the holding of a line's output.  It is printed, unless `ran` is set
+// and it ends with " ok".
+static void held_ends(bool ran) {
+    size_t len = STOPS.held_len, end = len;
+    STOPS.held_len = 0;
+    if (!len) return;
+    while (end && (STOPS.held[end - 1] == '\n' || STOPS.held[end - 1] == '\r')) end--;
+    if (ran && end >= 3 && !memcmp(STOPS.held + end - 3, " ok", 3)) return;
+    fwrite(STOPS.held, 1, len, held_to);
+    STOPS.mid_line = STOPS.held[len - 1] != '\n';
+}
+
+// Sends a character to the console, or holds it if the machine is on a
+// quiet line.
+static void console_put(context *ctx, uint8_t c) {
+    if (!quiet_line()) {
+        fputc(c, ctx->OUT);
+        STOPS.mid_line = c != '\n';
+        return;
+    }
+    if (STOPS.held_len == STOPS.held_room) {
+        STOPS.held_room = STOPS.held_room ? STOPS.held_room * 2 : 256;
+        STOPS.held = realloc(STOPS.held, STOPS.held_room);
+        if (!STOPS.held) exit(EXIT_FAILURE);
+    }
+    held_to = ctx->OUT;
+    STOPS.held[STOPS.held_len++] = (char)c;
+}
+
+void stops_said(context *ctx) {
+    if (STOPS.trace_say) STOPS.trace_say(ctx, -1, 0, 0, 0, 0);
+    held_ends(false);
+}
+
 static void stops_key(int key) {
     if (key == EOF) return;
     if (!STOPS.line || STOPS.line_ended) {      // the first key of a line
+        held_ends(true);                        // the line before it is done
         STOPS.line++;
         STOPS.line_len = 0;
         STOPS.line_ended = 0;
@@ -53,12 +102,17 @@ void stops_mark_image(context *ctx) {
 }
 
 // Turns the trace on or off, when the machine writes to the trace's port.
-static void trace_switch(int on) {
+// The depth of the return stack at that write is kept: what is deeper is
+// the traced code's own (STOPS.trace_base).
+static void trace_switch(context *ctx, int on) {
     if (!on) {
+        if (STOPS.trace && STOPS.trace_say) STOPS.trace_say(ctx, -1, 0, 0, 0, 0);
         STOPS.trace = 0;
         return;
     }
     if (STOPS.trace || !STOPS.trace_say || !STOPS.image) return;
+    STOPS.trace_base = ctx->RSP;
+    STOPS.trace_fresh = 1;
     if (!STOPS.trace_most) {
         const char* most = getenv("TRACE_MOST");
         STOPS.trace_most = most ? strtol(most, NULL, 10) : TRACE_MOST_DEFAULT;
@@ -81,6 +135,7 @@ static void trace_step(context *ctx, int64_t at, int sp, int64_t t, int rsp, int
         STOPS.trace_say(ctx, STOPS.trace_at, sp, t, rsp, r);
         STOPS.trace_at = -1;
         if (++STOPS.trace_said >= STOPS.trace_most) {
+            STOPS.trace_say(ctx, -1, 0, 0, 0, 0);
             fflush(ctx->OUT);
             fprintf(stderr, "the trace stopped after %ld instructions, the most it reports in one run (TRACE_MOST)\n",
                     STOPS.trace_said);
@@ -221,8 +276,7 @@ static inline int64_t io_write_handler(context *ctx, uint64_t io_addr, int64_t i
     }
     switch (io_addr) {
         case 0xf1:
-            fputc((uint8_t)io_write, ctx->OUT);
-            STOPS.mid_line = (uint8_t)io_write != '\n';
+            console_put(ctx, (uint8_t)io_write);
             return(TRUE);
         case 0xf0: {
             uint8_t msb = clz(io_write) + 1;
@@ -234,7 +288,7 @@ static inline int64_t io_write_handler(context *ctx, uint64_t io_addr, int64_t i
             return(TRUE);
         }
         case IO_TRACE:
-            trace_switch(io_write != 0);
+            trace_switch(ctx, io_write != 0);
             return(TRUE);
         default:
             return(FALSE);
@@ -334,6 +388,7 @@ void print_state(context *ctx, int16_t RSP, int16_t SP, int64_t EIP, int64_t R, 
 #ifdef STRICT_STACK
 #define DEPTHS() \
     if (SP < 0 || SP > STACK_CELLS || RSP < 0 || RSP > STACK_CELLS) { \
+        stops_said(ctx);        /* what was held back is said first */ \
         fflush(ctx->OUT);       /* what the machine printed comes before the report */ \
         fprintf(stderr, "\nstack out of range (data %d, return %d) at $%llX\n", \
                 SP, RSP, (unsigned long long)EIP - 1); \

@@ -85,6 +85,12 @@ typedef struct {
     int line_len;               // how many characters of that line were read
     char line_text[STOP_LINE];  // those characters
     const char *line_after;     // a line to say after that line is named, with its newline, or NULL for none
+    long quiet_to;              // what the machine prints on the lines of input up to this one is left out, if the line ran
+    long quiet_also[2];         // the same for these two lines, or 0 for none
+    char *held;                 // what the machine has printed on such a line so far
+    size_t held_len, held_room; // how much of it there is, and how much there is room for
+    int trace_base;             // how deep the return stack was when the trace was switched on
+    int trace_fresh;            // set when the trace is switched on, for trace_say to start afresh
     int mid_line;               // set while the last character the machine sent to the console did not end a line
     int trace;                  // set while the trace is on
     uint8_t *image;             // one bit per instruction: set if the image had an instruction there when it was loaded
@@ -93,7 +99,9 @@ typedef struct {
     long trace_said;            // the number of reports made in this run
     long trace_most;            // the most reports to make
     // Reports the instruction at `at`, which has just run and left the
-    // stacks `sp` and `rsp` deep, with `t` and `r` on top.
+    // stacks `sp` and `rsp` deep, with `t` and `r` on top.  With `at` below
+    // zero nothing ran: the trace is ending or the machine is stopping, and
+    // any report that was held back is to be made.
     void (*trace_say)(context *ctx, int64_t at, int sp, int64_t t, int rsp, int64_t r);
 } vm_stops;
 
@@ -104,6 +112,7 @@ void stops_watch_code(context *ctx);        // from now on, stop before running 
 void stops_put(int64_t cell, int64_t cells);// marks cells as written
 const char* stop_reason(void);
 void stops_say_line(FILE *to);              // prints the number and the text of the line of input the machine is running, if it read any
+void stops_said(context *ctx);              // before a report: makes any trace report that was held back, and prints what a quiet line has printed
 void stops_mark_image(context *ctx);        // records which instructions are in memory now, as the image's: the trace reports the others
 
 // Prints the report of where the machine stopped.  Its memory is written

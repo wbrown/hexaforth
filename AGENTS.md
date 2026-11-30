@@ -24,10 +24,11 @@ In the shell:
 
 - Edit a file with the `edit` tool and create one with the `write` tool. Read a file with the `read` tool, and search with the `grep` and `glob` tools. The shell is for running programs.
 - A shell call is one program and its arguments, run from the top of the tree. Do not use `&&`, `||`, `;`, pipes, `<` or here-documents. Do not run `cd`, `echo`, `cat`, `head`, `tail`, `sed`, `awk`, `grep`, `sort`, `wc`, `diff`, `python` or a debugger.
-- Read a program's output whole, and give each program a call of its own. Three calls that break the rule above, each with the call to make in its place:
+- Read a program's output whole, and give each program a call of its own. Four calls that break the rule above, each with the call to make in its place:
   - Wrong: `./hexaforth --typed scratch/try.fs 2>&1 | tail -6`. Right: `./hexaforth --typed scratch/try.fs`. `tail` and `head` cut the output, and the line with the `error:` can be in the part they cut. The stack and the reason the machine stopped are the last lines `hexaforth` prints.
   - Wrong: `ls scratch && ./hexaforth --typed scratch/try.fs`. Right: the `glob` tool for the files, and then `./hexaforth --typed scratch/try.fs` in a call of its own.
   - Wrong: `./hexaforth --evaluate 'words' | grep mod`. Right: the `grep` tool on `doc/words.md`, which has every word with its stack comment.
+  - Wrong: `./hexaforth --typed scratch/try.fs --trace '5 0 10 between? .' 2>&1 | grep between | sed -n '35,60p'`. Right: `./hexaforth --typed scratch/try.fs --trace '5 0 10 between? .'`. A trace is a line for each step of your definitions and nothing more, so one call prints all of it. A piece cut out of it leaves the rest for another call, and each call is another turn.
 - Ask the tree's own tools (Tools, below) about an image, a profile or a program's output, and extend one of them when the question is beyond them all.
 
 ## The machine
@@ -105,9 +106,9 @@ Each line of the file is echoed, followed by what it printed and `ok`. At the en
 | `the machine stopped: it ran on` | an infinite loop, in the line that `while running line` gives |
 | `to see both stacks after each instruction of this: ./hexaforth --typed FILE --trace 'TEXT'` | the last line of a run of a file without the trace: the same run with the trace on. Run it when the run printed a wrong answer or stopped |
 
-- `--evaluate 'TEXT'` types its text at the system in place of a file, so one line can be tried from the command line: `./hexaforth --evaluate '17 5 mod .'` prints `17 5 mod . 2  ok`. With `--typed` as well, the text is typed after the file's last line, where it can run the words the file defines. Put the text in single quotes, because inside double quotes the shell replaces `$ff`. A line with a `'` in it, such as `'q' emit`, goes in the file.
+- `--evaluate 'TEXT'` types its text at the system in place of a file, so one line can be tried from the command line: `./hexaforth --evaluate '17 5 mod .'` prints `17 5 mod . 2  ok`. With `--typed` as well, the text is typed after the file's last line, where it can run the words the file defines. Only the text's lines are then printed: a line of the file is left out when it ran, and is printed with its error when it stopped at one. Put the text in single quotes, because inside double quotes the shell replaces `$ff`. A line with a `'` in it, such as `'q' emit`, goes in the file.
 - Every run starts from the system as it was built, so a word defined in one run is gone in the next. Name the file with `--typed` in every run that uses its words: `./hexaforth --evaluate '7 twice .'` by itself ends in `error: -13 7 twice`.
-- `--trace 'TEXT'` types its text the same way with the trace on, which prints each instruction of your definitions as it runs, with both stacks (Developing and debugging a word, step 3).
+- `--trace 'TEXT'` types its text the same way with the trace on, which prints a line for each step of your definitions as it runs, with the data stack and what they have put on the return stack (Developing and debugging a word, step 3). The trace of a word of forty lines is about sixty short lines, and it is all there is in the output, so read it whole.
 - `--machine 16` and `--machine 32` run the file on the machine with cells of that size: `./hexaforth --machine 16 --typed scratch/try.fs`. The default is 64-bit cells.
 - Keep a scratch file under `scratch/`, which git ignores.
 - `words` prints every name in the dictionary, and `see square` prints a word's definition as the machine has it.
@@ -167,19 +168,19 @@ The machine keeps the stack and prints it, so every step here is a run: words tr
    prints
 
    ```
-   : between? ( n lo hi -- f ) over - -rot - u< ;  ok
-   trace-on  ok
    5 0 10 between? . 
-   between?         over                 N->IN   IN->      ->T     d+1    r+0       alu      data: $5 $0 $A $0  return: $1 $735 $735 $5C7
-   between?+1       -            $00E9                                              scall    data: $5 $0 $A  return: $1 $735 $735 $5C7
-   between?+2       -rot         $002C                                              scall    data: $A $5 $0  return: $1 $735 $735 $5C7
-   between?+3       -            $00E9                                              scall    data: $A $5  return: $1 $735 $735 $5C7
-   between?+4       u< ;                 T->IN   Nu<IN     ->T     d-1    r-1  RET  alu      data: $0  return: $1 $735 $735
+   between?         over             data: $5 $0 $A $0
+   between?+1       -                data: $5 $0 $A
+   between?+2       -rot             data: $A $5 $0
+   between?+3       -                data: $A $5
+   between?+4       u< ;             data: $0
    0  ok
-   trace-off  ok
+   bye 
+   data stack: empty
+   halted
    ```
 
-   `--trace` types its text between the lines `trace-on` and `trace-off`. From the one to the other, `hexaforth` prints a line for each instruction that runs in a definition of the file, once the instruction has run: where it is, what it is called, its fields as `vm_opcodes.h` writes them, and the data and return stacks as it left them, each cell in hex after a `$`, with the top last.
+   The whole of a trace is short enough to read, so read all of it: a line for each step of a definition of the file, once the step has run. A line has where the step is, what it is called, and the data stack as the step left it, each cell in hex after a `$`, with the top last. The file's own lines are left out, because they ran.
 
    Read the data stack down the lines, against what each word was meant to leave. `over` and `-` left `$5 $0 $A`, which is n, lo and hi-lo, as meant. `-rot` and the second `-` left `$A $5`, which is hi-lo with n-lo on top of it. `u<` is true when the second cell is less than the top, so it compared hi-lo with n-lo, and the comparison meant is n-lo with hi-lo. The fault is at the first line whose stack differs from what was meant. Change that one thing, here a `swap` before `u<`, and test again with numbers inside the range, outside it and at each end of it:
 
@@ -251,40 +252,64 @@ The machine keeps the stack and prints it, so every step here is a run: words tr
    5 15 0 0 10 10 inside? .  0 9 0 0 10 10 inside? . 0 -1  ok
    ```
 
-   A trace of a word built this way follows each call into the small word, and shows a value on the return stack while it is parked there. `--trace '5 7 0 1 10 11 inside? .'` starts:
+   A trace of a word built this way follows each call into the small word, and shows a value on the return stack while it is parked there. `--trace '5 7 0 1 10 11 inside? .'` prints:
 
    ```
-   inside?          paired       $1D0A                                              scall    data: $5 $7 $0 $1 $A $B  return: ... $735 $735 $5C7 $BD12
-   paired           rot          $0067                                              scall    data: $5 $7 $0 $A $B $1  return: ... $735 $735 $5C7 $BD12
-   paired+1         swap >r              N->IN   T<>N,IN-> ->R     d-1    r+1       alu      data: $5 $7 $0 $A $1  return: ... $735 $5C7 $BD12 $B
-   paired+2         >r                   T->IN   IN->      ->R     d-1    r+1       alu      data: $5 $7 $0 $A  return: ... $5C7 $BD12 $B $1
-   paired+3         rot          $0067                                              scall    data: $5 $0 $A $7  return: ... $5C7 $BD12 $B $1
-   paired+4         r>                   R->IN   IN->      ->T     d+1    r-1       alu      data: $5 $0 $A $7 $1  return: ... $735 $5C7 $BD12 $B
-   paired+5         r>                   R->IN   IN->      ->T     d+1    r-1       alu      data: $5 $0 $A $7 $1 $B  return: ... $735 $735 $5C7 $BD12
-   paired+6         exit                 T->IN   IN->      ->T     d+0    r-1  RET  alu      data: $5 $0 $A $7 $1 $B  return: $1 $735 $735 $5C7
-   inside?+1        between?     $1D04                                              scall    data: $5 $0 $A $7 $1 $B  return: ... $735 $735 $5C7 $BD13
+   5 7 0 1 10 11 inside? . 
+   inside?          paired           data: $5 $7 $0 $1 $A $B
+   paired           rot              data: $5 $7 $0 $A $B $1
+   paired+1         swap >r          data: $5 $7 $0 $A $1  return: $B
+   paired+2         >r               data: $5 $7 $0 $A  return: $B $1
+   paired+3         rot              data: $5 $0 $A $7  return: $B $1
+   paired+4         r>               data: $5 $0 $A $7 $1  return: $B
+   paired+5         r>               data: $5 $0 $A $7 $1 $B
+   paired+6         exit             data: $5 $0 $A $7 $1 $B
+   inside?+1        between?         data: $5 $0 $A $7 $1 $B
+   between?         over             data: $5 $0 $A $7 $1 $B $1
+   between?+1       -                data: $5 $0 $A $7 $1 $A
+   between?+2       -rot             data: $5 $0 $A $A $7 $1
+   between?+3       -                data: $5 $0 $A $A $6
+   between?+4       swap             data: $5 $0 $A $6 $A
+   between?+5       u< ;             data: $5 $0 $A $FFFFFFFFFFFFFFFF
+   inside?+2        >r               data: $5 $0 $A  return: $FFFFFFFFFFFFFFFF
+   inside?+3        between?         data: $5 $0 $A  return: $FFFFFFFFFFFFFFFF
+   between?         over             data: $5 $0 $A $0  return: $FFFFFFFFFFFFFFFF
+   between?+1       -                data: $5 $0 $A  return: $FFFFFFFFFFFFFFFF
+   between?+2       -rot             data: $A $5 $0  return: $FFFFFFFFFFFFFFFF
+   between?+3       -                data: $A $5  return: $FFFFFFFFFFFFFFFF
+   between?+4       swap             data: $5 $A  return: $FFFFFFFFFFFFFFFF
+   between?+5       u< ;             data: $FFFFFFFFFFFFFFFF  return: $FFFFFFFFFFFFFFFF
+   inside?+4        r>               data: $FFFFFFFFFFFFFFFF $FFFFFFFFFFFFFFFF
+   inside?+5        and ;            data: $FFFFFFFFFFFFFFFF
+   -1  ok
    ```
 
-   The first line is the call of `paired`, with the stack it was handed, and the lines under it are `paired` itself. The `$B` and the `$1` at the right of the return stack are b and t, parked there by the two `>r` and brought back by the two `r>`. The last line is the call of `between?`, with the stack `paired` left for it, and the trace goes on into `between?` in the same way. When a word built from tested words gives a wrong answer, read the stack at each call line: the first call that was handed the wrong cells is where the fault is.
+   The first line is the call of `paired`, with the stack it was handed, and the lines under it are `paired` itself. `return:` is what the definitions have put on the return stack, and a line leaves it out when that is nothing: the `$B` and the `$1` are b and t, parked there by the two `>r` and brought back by the two `r>`. Each `between?` line is a call, with the stack that `between?` was handed, and its own lines follow. When a word built from tested words gives a wrong answer, read the stack at each call line: the first call that was handed the wrong cells is where the fault is.
 
-5. A loop is traced the same way, with a line for each instruction of each turn. With `: sum ( n -- total ) 0 swap 0 do i + loop ;` in the file, `--trace '2 sum .'` traces two turns. The start of that run, and then its second turn and the end of the word:
-
-   ```
-   sum              false                N->IN   IN^N      ->T     d+1    r+0       alu      data: $2 $0  return: $1 $735 $735 $5C7
-   sum+1            swap                 N->IN   T<>N,IN-> ->T     d+0    r+0       alu      data: $0 $2  return: $1 $735 $735 $5C7
-   sum+2            false                N->IN   IN^N      ->T     d+1    r+0       alu      data: $0 $2 $0  return: $1 $735 $735 $5C7
-   sum+3            (do)         $04DC                                              scall    data: $0 $FFFFFFFFFFFFFFFE  return: ... $735 $735 $5C7 $0
-   ```
+5. A loop is traced the same way, with a line for each step of each turn. With `: sum ( n -- total ) 0 swap 0 do i + loop ;` as the file, `--trace '2 sum .'` traces two turns:
 
    ```
-   sum+4            >r                   T->IN   IN->      ->R     d-1    r+1       alu      data: $0  return: ... $735 $5C7 $0 $FFFFFFFFFFFFFFFF
-   sum+5            i            $0537                                              scall    data: $0 $1  return: ... $735 $5C7 $0 $FFFFFFFFFFFFFFFF
-   sum+6            +                    T->IN   IN+N      ->T     d-1    r+0       alu      data: $1  return: ... $735 $5C7 $0 $FFFFFFFFFFFFFFFF
-   sum+7            r>                   R->IN   IN->      ->T     d+1    r-1       alu      data: $1 $FFFFFFFFFFFFFFFF  return: ... $735 $735 $5C7 $0
-   sum+8            (loopnext)   $04EA                                              scall    data: $1 $0 $0  return: ... $735 $735 $5C7 $0
-   sum+9            sum+11       $1D0F                                              0jump    data: $1 $0  return: ... $735 $735 $5C7 $0
-   sum+11           (loopdone)   $0436                                              scall    data: $1  return: $1 $735 $735 $5C7
-   sum+12           exit                 T->IN   IN->      ->T     d+0    r-1  RET  alu      data: $1  return: $1 $735 $735
+   2 sum . 
+   sum              false            data: $2 $0
+   sum+1            swap             data: $0 $2
+   sum+2            false            data: $0 $2 $0
+   sum+3            (do)             data: $0 $FFFFFFFFFFFFFFFE  return: $0
+   sum+4            >r               data: $0  return: $0 $FFFFFFFFFFFFFFFE
+   sum+5            i                data: $0 $0  return: $0 $FFFFFFFFFFFFFFFE
+   sum+6            +                data: $0  return: $0 $FFFFFFFFFFFFFFFE
+   sum+7            r>               data: $0 $FFFFFFFFFFFFFFFE  return: $0
+   sum+8            (loopnext)       data: $0 $FFFFFFFFFFFFFFFF $FFFFFFFFFFFFFFFF  return: $0
+   sum+9            sum+11           data: $0 $FFFFFFFFFFFFFFFF  return: $0
+   sum+10           sum+4            data: $0 $FFFFFFFFFFFFFFFF  return: $0
+   sum+4            >r               data: $0  return: $0 $FFFFFFFFFFFFFFFF
+   sum+5            i                data: $0 $1  return: $0 $FFFFFFFFFFFFFFFF
+   sum+6            +                data: $1  return: $0 $FFFFFFFFFFFFFFFF
+   sum+7            r>               data: $1 $FFFFFFFFFFFFFFFF  return: $0
+   sum+8            (loopnext)       data: $1 $0 $0  return: $0
+   sum+9            sum+11           data: $1 $0  return: $0
+   sum+11           (loopdone)       data: $1
+   sum+12           exit             data: $1
+   1  ok
    ```
 
    | In the trace | Meaning |
@@ -292,10 +317,14 @@ The machine keeps the stack and prints it, so every step here is a run: words tr
    | `false` | a `0` in the definition, which is compiled as that instruction |
    | `u< ;` | the definition's last word with its return in the same instruction |
    | `swap >r` | two words that the compiler made one instruction of |
-   | `scall` in a line, as for `i` and `-` | a call to a word of the system, printed when that word has returned |
-   | `scall` to another definition of the file, as for `paired` | the call, printed with the stack that definition was handed, and then a line for each of that definition's instructions |
-   | `2445` and `+4096` before a line named for a word, such as `mod` | a call to a word of the system on another page: two instructions push its address, and the third calls it and is named for it |
+   | `$20 rshift`, `$FFFFFFFF and` | a number and the word that takes it, as one step. A number is in hex after a `$`, as the stacks are, so `32 rshift` in the file is `$20 rshift` here |
+   | `$5` by itself | a number that the next step does not take at once |
+   | `i`, `-`, `mod` | a call to a word of the system, as one step, printed when that word has returned |
+   | `paired`, a definition of the file | the call, printed with the stack that definition was handed, and then a line for each of that definition's steps |
+   | `total @`, `total !`, `$5 total !` | a variable fetched or stored, by its name, and a number stored in one as one step |
    | `sum+11` as the name | a jump or a branch, named by the place it goes to |
+   | a name in brackets, such as `[N->IN IN>>T ->R d-1 r+1 alu]` | several words that the compiler made one instruction of and that have no name together: the instruction's fields, as `vm_opcodes.h` writes them |
+   | `return:` | what your definitions have put on the return stack, with the top last. The return addresses of their calls are left out |
    | `the trace stopped after 500 instructions` | the limit of one run, which `TRACE_MOST=2000 ./hexaforth --typed scratch/try.fs` raises |
 
    `trace-on` and `trace-off` are words, so they can also stand in a file, around the lines to trace. They do nothing on a machine other than the reference VM.
@@ -324,12 +353,13 @@ The machine keeps the stack and prints it, so every step here is a run: words tr
 
      `/mod` left the two cells that its stack comment says, and the line has three `.`, so the third `.` is the word at fault.
 
-   - When a definition leaves fewer cells than its stack comment says, the word at fault is inside it, and `--trace` shows which. With `: mean ( a b -- n ) + 2/ nip ;` as the whole of `scratch/try.fs`, `./hexaforth --typed scratch/try.fs --evaluate '10 14 mean'` reports `data stack: empty` where the comment says one cell, and `./hexaforth --typed scratch/try.fs --trace '10 14 mean .'` ends with
+   - When a definition leaves fewer cells than its stack comment says, the word at fault is inside it, and `--trace` shows which. With `: mean ( a b -- n ) + 2/ nip ;` as the whole of `scratch/try.fs`, `./hexaforth --typed scratch/try.fs --evaluate '10 14 mean'` reports `data stack: empty` where the comment says one cell, and `./hexaforth --typed scratch/try.fs --trace '10 14 mean .'` prints
 
      ```
-     mean             +                    T->IN   IN+N      ->T     d-1    r+0       alu      data: $18  return: $1 $735 $735 $5C7
-     mean+1           2/           $00F3                                              scall    data: $C  return: $1 $735 $735 $5C7
-     mean+2           nip ;                T->IN   IN->      ->T     d-1    r-1  RET  alu      data:  return: $1 $735 $735
+     10 14 mean . 
+     mean             +                data: $18
+     mean+1           2/               data: $C
+     mean+2           nip ;            data:
      1
      stack out of range (data -1, return 5) at $31
      the return stack: $369 $5C7 $735 $735 $1
@@ -521,7 +551,7 @@ A target is run with `cmake --build build/cmake --target NAME`.
 |---|---|
 | `./hexaforth --typed FILE.fs` | types a file of Forth at the built system, and prints what it printed, the stack and why the machine stopped (Writing Forth, above) |
 | `./hexaforth --evaluate 'TEXT'` | types the text in place of a file, or after the file that `--typed` names. `--evaluate 'words'` lists every name in the dictionary, and `--evaluate 'see NAME'` prints a word's definition |
-| `./hexaforth --typed FILE.fs --trace 'TEXT'` | types the text after the file with the trace on: a line for each instruction of the file's definitions that the text runs, with both stacks |
+| `./hexaforth --typed FILE.fs --trace 'TEXT'` | types the text after the file with the trace on: a line for each step of the file's definitions that the text runs, with the data stack and what the definitions put on the return stack |
 | `build/cmake/hexaforth-debug --evaluate 'TEXT'` | the same run with a trace of every instruction from the machine's start, the system's own as well, which is tens of thousands of lines for one line of text. `--trace` traces your definitions alone |
 | `build/cmake/disasm_hex IMAGE.hex [NAME...]` | an image's code, one instruction to a line, for every word or for the named ones |
 | `build/cmake/disasm_hex IMAGE.hex --typed FILE.fs` | what the nucleus compiles when `FILE.fs` is typed at it |
