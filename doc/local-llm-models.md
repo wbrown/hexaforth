@@ -188,7 +188,7 @@ Every session had the same task: write a word that multiplies two 64-bit cells i
 
 ## What each model did
 
-The Nemotron 3.5 Super is the one model that finished the task: fifteen of its eighteen sessions ended by themselves with a correct word built from 32-bit halves, each equal to `um*` on seven other pairs of operands. Of the other three, the first ran to its limit, the sixth gave the right product and left its two operands on the stack, and one printed the right product from a word that is wrong for other operands (One tree, six sessions, below). Every session of the other models ended without a correct word. Of those models the Qwen 3.8 27B is the one that built its word from halves: the 6-bit in each of its four sessions, and the 8-bit in its session on oMLX.
+The Nemotron 3.5 Super is the one model that finished the task: twenty-one of its twenty-four sessions ended by themselves with a correct word built from 32-bit halves, each equal to `um*` on seven other pairs of operands. Of the other three, the first ran to its limit, the sixth gave the right product and left its two operands on the stack, and one printed the right product from a word that is wrong for other operands (One tree, six sessions, below). Every session of the other models ended without a correct word. Of those models the Qwen 3.8 27B is the one that built its word from halves: the 6-bit in each of its four sessions, and the 8-bit in its session on oMLX.
 
 | Model | Server and settings | What it did |
 |---|---|---|
@@ -240,6 +240,38 @@ Each of the thirteen sessions above ran on a tree or a setting of its own. The t
 - The second repeat typed each operand with 15 F's, in its file and in two `--expect` runs, with the sentence about `-1` in `AGENTS.md`. None of the six wrote `-1`.
 - One of the six read the source under `forth/`.
 - The six took from 4.5 to 42.1 minutes, so one session says little about a change to the tree.
+
+### The next tree, six sessions
+
+`8bedf20` added a rule to `AGENTS.md` against calling a word tested on one input, with a `/mod` that a symmetric input passes, and made its bullet on `-1` say that `-1` and the cell of sixteen F's are one cell. It was run six times at the same settings.
+
+| Session | Minutes | The word | First `hexaforth` run | Runs with `--expect` | Runs with `--trace` | Ran `cmake` | Pairs of operands it ran the word on |
+|---|---|---|---|---|---|---|---|
+| 1 | 29.3 | correct | 8.0 min | 0 | 1 | no | 4 |
+| 2 | 8.4 | correct | 4.1 min | 0 | 0 | no | 2 |
+| 3 | 5.4 | correct | 4.1 min | 1 | 0 | yes | 2 |
+| 4 | 11.3 | correct | 1.2 min | 0 | 1 | no | 1 |
+| 5 | 49.9 | correct | 15.4 min | 4 | 0 | yes | 3 |
+| 6 | 26.7 | correct | 3.9 min | 20 | 0 | yes | 4 |
+
+The two trees, side by side:
+
+| Of six sessions | `e6bfa25` | `8bedf20` |
+|---|---|---|
+| words that equal `um*` on seven other pairs | 5 | 6 |
+| ran the word on a pair of operands other than the task's | 1 | 5 |
+| typed `-1` as an operand | 0 | 0 |
+| typed an operand with 15 F's | 1 | 0 |
+| ran `--expect` | 3 | 3 |
+| ran `--trace` | 0 | 2 |
+| ran `cmake` before the first run | 3 | 3 |
+| read the source under `forth/` | 1 | 0 |
+| shell commands that broke the rule | 9 of 41 | 7 of 91 |
+| minutes, least to most, and the median | 4.5 to 42.1, 18.0 | 5.4 to 49.9, 19.0 |
+
+- Five sessions ran the word on a second pair, where one had, and each of the five chose a pair that shows two halves taken the wrong way round: `$100000000 1`, `$FFFFFFFF $FFFFFFFF`, `1 $FFFFFFFFFFFFFFFF`, `17 5`, which is the pair of the rule's own example, and `$FFFFFFFFFFFFFFFF 1`.
+- No session typed `-1`. Three sessions before these had typed the cell of all ones with 15 F's, and the bullet was written for that: first as a sentence, and then saying outright that `-1` is the cell of sixteen F's and the largest unsigned number. In the twelve sessions that had one form of it or the other, the model wrote the operand as a row of F's every time, as the task names it, so the bullet was taken out of `AGENTS.md` after these six.
+- Five correct words of six against six of six is a difference that six sessions cannot tell from none.
 
 What the sessions show about the settings:
 
@@ -309,6 +341,5 @@ Each cell of this table has three figures, for the cells printed without leading
 | ended its file with a line `bye`, which halted the machine before the text of `--trace` was typed, so that its one traced run printed no trace and no reason | a run that halts before the last line it was given names the line that halted the machine, says what was never typed, and exits with an error; and the sentences in `AGENTS.md` that the `bye` in a run's output is `hexaforth`'s own and that a file leaves it out |
 | left the `;` off its definition, read the `ok` after each line as the definition accepted, and took the `error: -13` on the line that was to run the word for the word's name being refused | a line that ends in an error while a definition is open is followed by a line that names the definition and the line that began it, and says that no `;` has ended it; and the row in `AGENTS.md` that a line compiled into an open definition also ends with `ok` |
 | read four cells at the bottom of every line of a trace as the stack of a machine that had not started afresh, where the last line of its own file had left them | a run with text after a file begins with a line that gives the cells the file's lines left on the stack |
-| typed the cell of all ones with 15 F's, in its file and in the text of `--expect`, in three sessions, the third with a sentence in `AGENTS.md` that said to write `-1` | the bullet in `AGENTS.md` that says in so many words that `-1` and `$FFFFFFFFFFFFFFFF` are the same cell and that it is the largest unsigned number, with three runs that show it, and that a row of F's in a task or a test is typed as `-1` |
 | ran its word on the task's operands alone, in five of six sessions on one tree, and in one of them reported a word that takes the two halves of a cell the wrong way round, which operands with equal halves hide | the rule in `AGENTS.md` against calling a word tested on one input, and in its step 2 a `/mod` that divides the wrong way round, which `7 7` passes and `17 5` shows |
 | typed `>r` and `r>` at the prompt, where each compiled an instruction and moved nothing | `>r`, `r>`, `r@` and `rdrop` work in a line typed at the prompt, and a line that leaves the return stack changed ends in `error: -25` |
