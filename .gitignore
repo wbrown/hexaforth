@@ -2,6 +2,10 @@ build/
 forth/test_cases.fs
 .pi/
 
+# Where a file of Forth is put to be typed at ./hexaforth (CMakeLists.txt).
+# ./hexaforth itself, a link to the built program, is ignored below.
+/scratch/
+
 # clangd's index of the tree, which it keeps where it is run
 /.cache/
 

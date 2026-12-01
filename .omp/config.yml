@@ -1,0 +1,10 @@
+# What omp (oh-my-pi) is told when it runs in this tree.
+#
+# Its edit tool takes the form `replace`: a call names a file, the text to
+# find and the text to put in its place, and `read` prints a file as it is.
+# omp's default form, `hashline`, is a patch language of its own, in which
+# `read` prints each line as its number, a colon and its text, so a
+# definition reads `2:: double`.  Local models failed 72 of their 121 edits
+# in that form, and one wrote `: : double` back into its file.
+edit:
+  mode: replace

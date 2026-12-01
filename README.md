@@ -28,7 +28,7 @@ As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-
 - What could have been: a desktop on a machine of that size and speed.
 - A Forth operating system with a desktop: overlapping windows, regions, a menu, a pointer, proportional text, and programs. There is a Forth prompt in a window, a block editor, a viewer that reads a TIFF and dithers it, a calculator, a paint program and a decompiler.
 - The instruction set, in which an instruction is a control word: where the ALU's input comes from, the operation, where the result goes, and how each stack moves.
-- How little code it takes. The kernel is 3,524 bytes, in a 4,096-byte ROM, the paint program is 2,232 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
+- How little code it takes. The kernel is 3,632 bytes, in a 4,096-byte ROM, the paint program is 2,232 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
 
 It is meant to be built from TTL, on an FPGA, or through TinyTapeout.
 
@@ -96,7 +96,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | words | bytes of code |
 |---|---|---|
-| The kernel, in a 4,096-byte ROM | 272 | 3,622 |
+| The kernel, in a 4,096-byte ROM | 272 | 3,632 |
 | All drawing: fills, copying, text | 156 | 5,208 |
 | Regions | 37 | 1,386 |
 | The window manager | 116 | 3,534 |
@@ -109,8 +109,8 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The paint program | 51 | 2,230 |
 | The decompiler and the Words window | 144 | 4,916 |
 | Files on the disks, found by label, and the boot's console | 49 | 1,588 |
-| The compiler's peephole, for typed code | 113 | 3,658 |
-| Everything | 1,595 | 40,900 |
+| The compiler's peephole, for typed code | 113 | 3,690 |
+| Everything | 1,595 | 40,942 |
 
 The dictionary holds 645 names in 6,036 bytes, at five bits per character.
 
@@ -189,9 +189,11 @@ The settings belong to the configure step, so one written after `--target demo` 
 
 ## Using local LLM agents
 
-A model served on the same machine can work in this tree as an agent. `AGENTS.md` is what an agent reads: the rules, the machine, and how to write, run and debug Forth here. An agent runs Forth with `build/cmake/hexaforth --typed FILE.fs` and `--evaluate 'TEXT'`, which type it at the built system and print what it printed, the stack and why the machine stopped.
+A model served on the same machine can work in this tree as an agent. `AGENTS.md` is what an agent reads: the rules, the machine, and how to write, run and debug Forth here. An agent keeps its files of Forth in `scratch/` and runs them with `./hexaforth`, a link that the build puts at the top of the tree. `./hexaforth --typed FILE.fs` and `--evaluate 'TEXT'` type the Forth at the built system and print what it printed, the stack and why the machine stopped. `--trace 'TEXT'` also prints each step of the agent's definitions as it runs, and `--expect 'TEXT -> CELLS'` compares the stack that the text leaves with the cells given and prints that trace when the two differ.
 
-[doc/local-llm-models.md](doc/local-llm-models.md) has the setup that was used, with oMLX as the inference server and `omp` as the agent, the sampling and reasoning settings for each model, what each server does with a request's fields, and what each model did in its sessions.
+[doc/local-llm-models.md](doc/local-llm-models.md) has which model works and how the others did on the same task, the setup, with oMLX as the inference server and `omp` as the agent, the sampling and reasoning settings for each model, and what each server does with a request's fields.
+
+`omp` reads its settings for this tree from `.omp/config.yml`, which gives its `edit` tool the form in which a call names a file, the text to find and the text to put in its place.
 
 ## What is in the tree
 

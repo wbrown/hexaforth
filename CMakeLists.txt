@@ -41,6 +41,21 @@ if(NOT CMAKE_BINARY_DIR STREQUAL "${BUILD}")
                      ${BUILD}/compile_commands.json SYMBOLIC)
 endif()
 
+# hexaforth is also at the top of the tree, as a link to the built program,
+# and scratch/, which is not checked in, is where a file of Forth is put to
+# be typed at it: `./hexaforth --typed scratch/try.fs`.  A model that reads
+# build/cmake in every command takes a build to come first (AGENTS.md).
+# The link gives the program's place from the top of the tree, so a copy of
+# the tree has a link to its own program.  When CMake builds in the source's
+# own directory, the program is at the top already.  A program that such a
+# build left there earlier is replaced by the link, so ./hexaforth is always
+# the program built now.
+if(NOT CMAKE_BINARY_DIR STREQUAL "${CMAKE_SOURCE_DIR}")
+    file(RELATIVE_PATH BUILT_AT ${CMAKE_SOURCE_DIR} ${CMAKE_BINARY_DIR}/hexaforth)
+    file(CREATE_LINK ${BUILT_AT} ${CMAKE_SOURCE_DIR}/hexaforth SYMBOLIC)
+endif()
+file(MAKE_DIRECTORY ${CMAKE_SOURCE_DIR}/scratch)
+
 set(CMAKE_C_STANDARD 99)
 
 # Built as a release unless it is said otherwise: built with no flags, the

@@ -204,6 +204,18 @@ static check CHECKS[] = {
     {"and so is a quote that is no character", "'ab\n12345", 0, {0}, "error: -13"},
     {"an error while compiling leaves the prompt interpreting", ": bad nosuch\n12345", 0, {0}, "error: -13"},
 
+    // The return-stack words typed at the prompt, where nothing is being
+    // compiled, do to the line's stacks what they do in a definition.  A
+    // line takes back what it puts on the return stack, and a line that
+    // ends with a cell left there is refused with -25.
+    {"a cell on the return stack and back, typed at the prompt", "1 2 >r 3 r>", 3, {1, 3, 2}},
+    {"two cells there, and back in turn", "1 2 >r >r 3 r> r>", 3, {3, 1, 2}},
+    {"a cell there copied, and one dropped", "9 >r r@ r>  1 2 >r rdrop", 3, {9, 9, 1}},
+    {"the same words in a definition", ": p >r 3 r> ; 1 2 p", 3, {1, 3, 2}},
+    {"a line that leaves a cell on the return stack is refused", "1 2 >r\n12345", 0, {0}, "error: -25 1 2 >r"},
+    {"and so is a line that takes a cell it did not put there", "1 r>\n12345", 0, {0}, "error: -25 1 r>"},
+    {"text that is evaluated may use them as a line does", ": t s\" 4 >r 5 r> +\" evaluate ; t", 1, {9}},
+
     // The kernel's words for single cells, double cells and characters.
     {"smaller, larger, without the sign and halved", "3 5 min 5 3 min -3 5 max -7 abs 7 abs 7 2/ -8 2/ 5 negate",
      8, {3, 3, 5, 7, 7, 3, -4, -5}},

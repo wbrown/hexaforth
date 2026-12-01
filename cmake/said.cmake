@@ -18,7 +18,7 @@ set(SAID_ANOTHERS ltdl.h unicorn/unicorn.h libcc.fs
                   tv80s.v tv80_core.v tv80_alu.v tv80_mcode.v tv80_reg.v)
 set(SAID_MADE     test_cases.fs cmake_install.cmake typed.fs asks-gray.fs asks-PIC-SIZE.fs asks-view-PIC-SIZE.fs half.fs
                   phrasetest.fs Vhexaforth.h Vhexaforth___024root.h Vhf_mem.h Vsoc.h)
-set(SAID_ANY      name.fs program.fs yourprogram.fs mine.fs)
+set(SAID_ANY      name.fs program.fs yourprogram.fs mine.fs try.fs)
 set(SAID_GONE     vmdisk.fs virtio-blk.fs)
 set(SAID_WORDS    cw.h)
 tool(said_files util/said.c)
