@@ -420,7 +420,7 @@ static bool switches_trace(context *ctx, int64_t at) {
 // addresses of its calls are left out, and so is whatever was on the
 // return stack when the trace was switched on (STOPS.trace_base).  A
 // session reads a trace for the stack, and cut a trace of 76 lines of 150
-// characters with grep, head and sed (doc/local-llm-models.md).
+// characters with grep, head and sed.
 
 // A number that was pushed, whose line is held for the instruction after it.
 static struct {
@@ -454,8 +454,8 @@ static void stacks_said(char* text, size_t room, context *ctx, int sp, int64_t t
 // leave on the data stack.  The text is typed with the trace on, and the
 // trace is held: it is printed only if the stack at the end is another
 // one, or the machine stopped.  A session that meets a wrong answer works
-// the stack out by hand before it runs anything (doc/local-llm-models.md),
-// so the wrong answer is to come with its trace, in the one run.
+// the stack out by hand before it runs anything, so the wrong answer is to
+// come with its trace, in the one run.
 static struct {
     bool given;
     const char* text;               // the text, as it was given
@@ -655,9 +655,9 @@ static void trace_line(context *ctx, int64_t at, int sp, int64_t t, int rsp, int
 // Returns the line that says how to trace, which is the last line of a
 // typed run of a file that ran without the trace (STOPS.line_after).  The
 // end of a run's output is where a wrong answer is read, and a session
-// that meets one there has been seen to work the stack out by hand instead
-// (doc/local-llm-models.md).  With text from --evaluate that fits on a
-// command line as it is, the line is the same run with the trace on.
+// that meets one there has been seen to work the stack out by hand instead.
+// With text from --evaluate that fits on a command line as it is, the line
+// is the same run with the trace on.
 // `self` is the name this program was run by.
 static const char* how_to_trace(const char* self, const char* file, const char* text) {
     static char line[2048];
@@ -675,9 +675,8 @@ static const char* how_to_trace(const char* self, const char* file, const char* 
 // then ends in `error: -13` with the word's own name, because the word is
 // in the dictionary only once its `;` is reached.  A session read that as
 // its word's name being refused, and took nine minutes and four more files
-// to find the `;` it had left out (doc/local-llm-models.md).  So a line
-// that ends in an error while a definition is open is followed by a line
-// that says so (line_begun).
+// to find the `;` it had left out.  So a line that ends in an error while
+// a definition is open is followed by a line that says so (line_begun).
 static struct {
     int64_t state_at;       // the cell of the nucleus's `state`; 0 before it is looked for, -1 if the image has none
     bool open;              // set if the machine was compiling when the line it is on began
@@ -746,7 +745,7 @@ static void line_begun(context *ctx) {
     // than that when the file's last line is done is what the file left,
     // and text typed after the file starts with it there.  A session's
     // file left four cells, and it took them for the stack of a machine
-    // that had not started afresh (doc/local-llm-models.md).
+    // that had not started afresh.
     if (!STOPS.line) TYPED.depth = ctx->SP;
     if (STOPS.line && STOPS.line == TYPED.file && (TYPED.more > TYPED.file || TYPED.traced_from)) {
         const int left = ctx->SP - TYPED.depth;
@@ -772,7 +771,7 @@ static void line_begun(context *ctx) {
 // lines in each part (untyped).  A file that ends with `bye` does this to
 // the text of --evaluate, --trace or --expect, which is typed after the
 // file.  A session's file ended so, and its one traced run printed no
-// trace and no reason (doc/local-llm-models.md).
+// trace and no reason.
 static void halted_early(const char* file, const long left[3]) {
     const long at = STOPS.line;
     const int in = at <= TYPED.file ? 0 : at <= TYPED.more ? 1 : 2;     // the part that line is in

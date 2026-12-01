@@ -191,7 +191,7 @@ The settings belong to the configure step, so one written after `--target demo` 
 
 A model served on the same machine can work in this tree as an agent. `AGENTS.md` is what an agent reads: the rules, the machine, and how to write, run and debug Forth here. An agent keeps its files of Forth in `scratch/` and runs them with `./hexaforth`, a link that the build puts at the top of the tree. `./hexaforth --typed FILE.fs` and `--evaluate 'TEXT'` type the Forth at the built system and print what it printed, the stack and why the machine stopped. `--trace 'TEXT'` also prints each step of the agent's definitions as it runs, and `--expect 'TEXT -> CELLS'` compares the stack that the text leaves with the cells given and prints that trace when the two differ.
 
-[doc/local-llm-models.md](doc/local-llm-models.md) has the setup that was used, with oMLX as the inference server and `omp` as the agent, the sampling and reasoning settings for each model, what each server does with a request's fields, and what each model did in its sessions.
+[doc/local-llm-models.md](doc/local-llm-models.md) has which model works and how the others did on the same task, the setup, with oMLX as the inference server and `omp` as the agent, the sampling and reasoning settings for each model, and what each server does with a request's fields.
 
 `omp` reads its settings for this tree from `.omp/config.yml`, which gives its `edit` tool the form in which a call names a file, the text to find and the text to put in its place.
 
