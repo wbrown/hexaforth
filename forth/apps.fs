@@ -1,15 +1,16 @@
-\ apps.fs - the applications and their pages; a disk's block 1
-meta 2 big-page  3 small-page target  include tiff.fs
-meta 2 small-page target  include atkinson.fs
-meta 1 big-page target  include text.fs
-meta 1 small-page target  include term.fs
-meta 3 small-page target  include edit.fs
-meta 1 small-page target  include see.fs
-meta 2 sys-page target  include gray.fs
-meta 3 big-page target  include view.fs
-meta 3 small-page target  include calc.fs
-meta 1 small-page target  include paint.fs
+\ apps.fs - the applications and their pages, the front one first
+meta 1 big-page  2 small-page target  require text.fs
+meta 3 small-page target  require tasks.fs  require winplace.fs
+meta 1 small-page target  require term.fs
+meta 3 small-page target  require calc.fs
+meta 1 small-page target  require see.fs
+meta 3 small-page target  require edit.fs
+meta 2 big-page  3 small-page target  require tiff.fs
+meta 2 small-page target  require atkinson.fs
+meta 2 sys-page target  require gray.fs
+meta 3 big-page target  require view.fs
+meta 1 small-page target  require paint.fs
 W64? [if]
-include virtio.fs  include virtio-input.fs  include mandrill.fs
+require mandrill.fs
 [then]
-meta 2 small-page target  include desk.fs
+meta 2 small-page target  require start.fs

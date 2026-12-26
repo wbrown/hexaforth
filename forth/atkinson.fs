@@ -1,5 +1,7 @@
 \ atkinson.fs - Atkinson dithering of the image tiff.fs has read
 
+require tiff.fs
+
 \ Each pixel is thresholded, and one eighth of its error goes to
 \ each of six neighbours:
 \             *  1  1
@@ -125,7 +127,7 @@ create dth 0 ,          \ the dither in hand: its record
 ;
 
 : anew ( x -- a )
-    afull @ d# 4 lshift d# 2 + >c halloc 1+  tuck alanes ;
+    afull @ d# 4 lshift d# 2 + hwork 1+  tuck alanes ;
 
 \ what the pixel beside each end of the row would give it
 : apreset ( a -- )
@@ -341,16 +343,16 @@ INK-BLACK? [if] [else] invert [then]
 
 \ into a bitmap laid as the display is; xt is its arow
 : (dither) ( bitmap img x y w h xt -- dither )
-    d# 14 >c halloc dth !  arow !
+    d# 14 hwork dth !  arow !
     akh !  >r  ay0 !  LANESHIFT rshift aoff !  r>
     swap dup aimg ! image!  swap abm !             ( w )
     PXMASK + PXSHIFT rshift abm @ CELL + !
     tw @  arow @ ['] ahalf-row = if d# 1 rshift then
     arow @ ['] atwice-row = if 2* then  aw !  awidths
-    arow @ ['] aown <> if an @ >c halloc agr ! then
+    arow @ ['] aown <> if an @ hwork agr ! then
     alane-rows
-    \ a bitmap that has no memory is given it, last, to be kept
-    abm @ @ 0= if abm @ CELL + @ akh @ * >c halloc abm @ ! then
+    \ a bitmap that has no memory is given it, to be kept
+    abm @ @ 0= if abm @ CELL + @ akh @ * halloc abm @ ! then
     pixels  d# 0 ay !  dth @
 ;
 
@@ -592,13 +594,13 @@ W32+? [if] [else]
 \ is four plane rows.
 header dither-levels
 : dither-levels ( planes img shift -- dither )
-    d# 17 >c halloc dth !
+    d# 17 hwork dth !
     ash !  dup aimg ! image!  abm !
     tw @ ash @ rshift aw !  awidths
     d# 0 aoff !  d# 0 ay0 !  th @ ash @ rshift akh !
     d# 0 arow !
-    ash @ if awide >c halloc agw ! then
-    d# 272 >c halloc  dup levels-table  d# 760 - alt !
+    ash @ if awide hwork agw ! then
+    d# 272 hwork  dup levels-table  d# 760 - alt !
     alane-rows  pixels
     d# 0 ay !  dth @
 ;

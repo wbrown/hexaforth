@@ -27,8 +27,8 @@
 // counting VM (bench/counting.c), its counts are written.  If it was built
 // with the VM that watches the heap (bench/heap.c), that VM's report is
 // printed.  If BOOTED is set, the memory of a machine started from its ROM
-// alone is written to the file it names once the machine has booted,
-// before anything is typed at its prompt (deskvm.c).
+// alone is written to the file it names once every application has been
+// picked from the menu, and so compiled (deskcheck.c, desk_begins).
 //
 
 #include <stdio.h>

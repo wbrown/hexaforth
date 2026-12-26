@@ -48,7 +48,7 @@ int main(int argc, char *argv[]) {
     uint64_t image = symbol_at(symbols, "image");
     qemu_image(image);
 
-    desk on = { true, argv[4], argv[6] };
+    desk on = { true, argv[4], argv[6], boots };
     int failed = desk_checks(&on);
     // If MEMORY is set in the environment, the machine's memory as the
     // checks left it is written to the file MEMORY names.  The tools that

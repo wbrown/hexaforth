@@ -9,7 +9,8 @@
 \ ends at the region's top; the last has none and ends at NEVER.
 \ A rectangle is 0 top, 2 x0 x1 bottom, 0 never.
 \ A region starts on an even cell: a crossing at an odd address
-\ goes inside.  Nothing checks that a region fits RGN-CELLS.
+\ goes inside.  What would be more than RGN-CELLS is made a
+\ simpler region that has all of it inside.
 
 $100 constant RGN-CELLS
 
@@ -20,7 +21,7 @@ header rgn-none : rgn-none ( rgn -- ) \ nothing is in it
 nearby-end
 
 header new-rgn : new-rgn ( -- rgn ) \ with nothing in it
-    RGN-CELLS 1+ >c halloc  dup d# 1 and +  dup rgn-none
+    RGN-CELLS 1+ halloc  dup d# 1 and +  dup rgn-none
 ;
 
 nearby
@@ -60,6 +61,52 @@ header rect-rgn : rect-rgn ( x y w h rgn -- )
     over c# 5 + @  over c# 5 + @  min  r@ c# 5 + !
     over CELL2 + @  over CELL2 + @  max  r@ CELL2 + !
     c# 6 + @  swap c# 6 + @  min  r@ c# 6 + !
+    r> rect-seal
+;
+
+\ ---- the rectangle around
+
+: bands ( rgn -- end band ) \ to go through its bands
+    dup 1+ swap @ bounds ;
+
+: rgn-left ( rgn -- x ) \ the least any band starts at
+    END-MIN >r bands
+    begin
+        2dup xor
+    while
+        dup @ if dup 1+ @ r> min >r then
+        band-next
+    repeat
+    2drop r>
+;
+
+: rgn-right ( rgn -- x ) \ and the most any ends at
+    END-MIN negate >r bands
+    begin
+        2dup xor
+    while
+        dup @ if dup dup @ + @ r> max >r then
+        band-next
+    repeat
+    2drop r>
+;
+
+: rgn-bottom ( rgn -- end ) dup @ + d# 2 - @ ;
+
+\ the rectangle around it, which must have something in it
+header rgn-box : rgn-box ( rgn -- x y w h )
+    dup >r rgn-left                           ( x ) ( R: rgn )
+    r@ CELL2 + @ AS-END -                     ( x y )
+    over r@ rgn-right swap -                  ( x y w )
+    over r> rgn-bottom AS-END - swap -        ( x y w h )
+;
+
+: rgn-around ( a b to -- ) \ the rectangle around both
+    >r
+    over rgn-left  over rgn-left  min  r@ c# 4 + !
+    over rgn-right  over rgn-right  max  r@ c# 5 + !
+    over CELL2 + @  over CELL2 + @  min  r@ CELL2 + !
+    rgn-bottom swap rgn-bottom max  r@ c# 6 + !
     r> rect-seal
 ;
 nearby-end
@@ -130,35 +177,46 @@ nearby
     then
 ;
 
-: rgn-op ( a b to merge -- )
+\ is there room after `last` for all the crossings of two bands?
+: bands-fit? ( a b to last -- f )
+    band-next swap -  rot @ +  swap @ +  RGN-CELLS 1- < ;
+
+: rgn-op ( a b to merge -- fits? )
     swap dup >r  ( a b merge to ) ( R: to )
     1+  d# 0 over !
     swap >r >r  ( a b ) ( R: to merge last )
     1+ swap 1+ swap
     begin
+        2dup r> r> r@ swap >r swap dup >r  bands-fit? 0= if
+            2drop rdrop rdrop rdrop false exit
+        then
         r> r@ swap dup >r  rgn-band  ( a b end band )
         r> rgn-kept >r  NEVER =
     until
     2drop
     r> band-next rdrop r>                   ( after to )
-    tuck - 1- swap !
+    tuck - 1- swap !  true
 ;
 
-\ `to` must not be either of the regions combined.
+\ `to` must not be either of the regions combined.  A result
+\ with too many crossings is all of b, the rectangle around
+\ both, or all of a.
 header rgn-and : rgn-and ( a b to -- ) \ what is in both
     >r
     over rgn-empty? over rgn-empty? or if
         2drop r> rgn-none exit
     then
     over rect? over rect? and if r> rect-and exit then
-    r> ['] merge-and rgn-op
+    2dup r@ ['] merge-and rgn-op if 2drop rdrop exit then
+    nip r> rgn-copy
 ;
 
 header rgn-or : rgn-or ( a b to -- ) \ what is in either
     >r
     over rgn-empty? if nip r> rgn-copy exit then
     dup rgn-empty? if drop r> rgn-copy exit then
-    r> ['] merge-or rgn-op
+    2dup r@ ['] merge-or rgn-op if 2drop rdrop exit then
+    r> rgn-around
 ;
 nearby-end
 
@@ -170,15 +228,11 @@ header rgn-diff : rgn-diff ( a b to -- ) \ in a and not in b
         2dup r@ rect-and
         r@ rgn-empty? if drop r> rgn-copy exit then
     then
-    r> ['] merge-diff rgn-op
+    2dup r@ ['] merge-diff rgn-op if 2drop rdrop exit then
+    drop r> rgn-copy
 ;
 
-\ ---- moving, and the rectangle around
-
-nearby
-: bands ( rgn -- end band ) \ to go through its bands
-    dup 1+ swap @ bounds ;
-nearby-end
+\ ---- moving
 
 : rgn-down ( dy rgn -- ) \ every band but the last ends lower
     swap >r bands          ( end band ) ( R: dy )
@@ -211,38 +265,6 @@ nearby-end
 header rgn-offset : rgn-offset ( dx dy rgn -- ) \ move it
     tuck rgn-down rgn-along
 ;
-
-nearby
-: rgn-left ( rgn -- x ) \ the least any band starts at
-    END-MIN >r bands
-    begin
-        2dup xor
-    while
-        dup @ if dup 1+ @ r> min >r then
-        band-next
-    repeat
-    2drop r>
-;
-
-: rgn-right ( rgn -- x ) \ and the most any ends at
-    END-MIN negate >r bands
-    begin
-        2dup xor
-    while
-        dup @ if dup dup @ + @ r> max >r then
-        band-next
-    repeat
-    2drop r>
-;
-
-\ the rectangle around it, which must have something in it
-header rgn-box : rgn-box ( rgn -- x y w h )
-    dup >r rgn-left                           ( x ) ( R: rgn )
-    r@ CELL2 + @ AS-END -                     ( x y )
-    over r@ rgn-right swap -                  ( x y w )
-    over r> dup @ + d# 2 - @ AS-END - swap -  ( x y w h )
-;
-nearby-end
 
 \ ---- scrolling
 
@@ -307,7 +329,7 @@ $102 constant RGN-STEP  \ from one region to the next of three
 header scroll-rect : scroll-rect ( x y w h dx dy -- )
     scroll-update @ 0= if new-rgn scroll-update ! then
     2swap >r >r 2swap r> r>  ( dx dy x y w h )
-    RGN-STEP d# 3 * >c hreuse >r  ( R: three regions )
+    RGN-STEP d# 3 * halloc >r  ( R: three regions )
     r@ scroll-may  r@ scroll-to
     clip-rgn @ -rot                               ( clip dx dy )
     r@ RGN-STEP 2* + scroll-move

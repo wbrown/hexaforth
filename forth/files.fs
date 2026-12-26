@@ -30,10 +30,12 @@ header find-disks
 ;
 
 \ An entry's number counts through the disks, ENTRIES to a disk.
+header entry@
 : entry@ ( n -- e ) \ as a byte's address
     ENTRIES u/mod DISK-SHIFT lshift block
     swap ENTRY-BYTES * + ;
 
+header indexed?
 : indexed? ( n -- f ) \ has the disk entry n is of an index?
     ENTRIES u/mod nip  indexed @ swap rshift d# 1 and ;
 
@@ -48,6 +50,7 @@ header find-disks
     2drop rdrop true
 ;
 
+header label?
 : label? ( c-addr u e -- f ) \ has the entry at e that label?
     2dup c@ = if 1+ swap same-chars? exit then
     drop 2drop false
@@ -86,9 +89,8 @@ header labelled
 $400 constant OWN-CELLS  \ a piece of memory for names,
 $100 constant OWN-LEAST  \ and the least a block is begun with
 
-\ the newest piece, the dictionary's own hdp and hdl, and where
-\ the scratch was (placement.fs)
-create own 0 , 0 , 0 , 0 ,
+\ the newest piece, and the dictionary's own hdp and hdl
+create own 0 , 0 , 0 ,
 
 \ the newest of the headers that stay: a chain of their own
 \ until the file is done
@@ -97,7 +99,7 @@ create stays 0 ,
 \ A piece: the piece before it, where its names end, the names.
 : own-piece ( -- )
     own @ ?dup if hdp @ swap 1+ ! then
-    OWN-CELLS >c halloc
+    OWN-CELLS halloc
     own @ over !  dup own !
     dup CELL2 + hdp !  OWN-CELLS + hdl !
 ;
@@ -111,14 +113,13 @@ create stays 0 ,
     \ the cell the dictionary's own headers end at
     own @ if own 1+ @ exit then  hdp @ ;
 
-\ a file is begun: dpl, where the dictionary's headers end, the
-\ stays of the file this is read from, and where its own names
-\ start
-: own-names ( -- limit old stays first? base )
-    dpl @  dict-end  stays @  d# 0 stays !
-    own @ 0=  dup if
+\ a file is begun: dpl, the scratch, where the dictionary's
+\ headers end, the stays and the newest piece of the file this
+\ is read from, or 0, and where its own names start
+: own-names ( -- limit scr old stays piece base )
+    dpl @  scratch @  dict-end  stays @  d# 0 stays !
+    own @  dup 0= if
         hdp @ own 1+ !  hdl @ own CELL2 + !  own-piece
-        scratch @ own c# 3 + !
     then
     hdp @
 ;
@@ -149,11 +150,12 @@ create stays 0 ,
 \ the first block, or 0; how many have records; how many in all
 header own-kept create own-kept 0 , 0 , 0 ,
 create own-fill 0 ,     \ the cells that are used of the last
-high
-\ the least place and the most of each block
-header own-ix create own-ix
-    meta disk-own-blocks 2* cell-bytes * target allot
-unhigh
+bulk
+\ the least place and the most of each block's words, and then
+\ of its data
+create own-ix
+    meta disk-own-blocks 4 * cell-bytes * target allot
+unbulk
 create "own-names"
     'o' c, 'w' c, 'n' c, '-' c, 'n' c, 'a' c, 'm' c, 'e' c,
     's' c,
@@ -167,16 +169,27 @@ create "own-names"
 
 : own-buf ( -- a ) \ the block that records are going in
     own-kept @ own-kept 1+ @ + 1- cblock ;
-: own-ix-at ( -- a ) own-kept 1+ @ 1- 2* own-ix + ;
+header own-ix-of
+: own-ix-of ( b -- a ) d# 2 lshift own-ix + ; \ block b's four
+: own-ix-at ( -- a ) own-kept 1+ @ 1- own-ix-of ;
+
+: own-none ( a -- ) \ a least and a most, of none
+    d# -1 d# 1 rshift over !  d# 0 swap 1+ ! ;
+: own-span ( x a -- ) \ those at a take in x
+    2dup @ min over !  1+ tuck @ max swap ! ;
 
 : own-more ( -- f ) \ another block, if there is one
     own-kept 1+ @ own-kept CELL2 + @ u< 0= if false exit then
     d# 1 own-kept 1+ +!
     d# 0 own-buf BLKCELLS cells-fill  update
     d# 1 own-fill !
-    d# -1 d# 1 rshift own-ix-at !  d# 0 own-ix-at 1+ !
+    own-ix-at dup own-none CELL2 + own-none
     true
 ;
+
+header data?
+: data? ( x -- f ) \ is it where data is?
+    VARS - DATA-CELLS u< ;
 
 : name-cells ( hdr -- n ) \ the cells of its name
     CELL2 +  d# 0
@@ -216,11 +229,10 @@ header pushes
     swap 1+ @ TOPBIT rshift  d# 1 TOPBIT lshift or
     r> swap r@ or                           ( to key first )
     3rd !  dup rot 1+ !                     ( key ) ( R: kind )
-    r> if drop else
-        dup own-ix-at @ min own-ix-at !
-        own-ix-at 1+ @ max own-ix-at 1+ !
+    r@ 0= over data? or if
+        dup own-ix-at r@ + own-span
     then
-    d# 1 own-buf +!  update
+    drop rdrop  d# 1 own-buf +!  update
 ;
 
 : keep-run ( a e -- ) \ the headers from a up to e
@@ -230,28 +242,33 @@ header pushes
     2drop
 ;
 
-: pieces ( -- n )
-    d# 0 own @ begin dup while @ swap 1+ swap repeat drop ;
-: piece# ( n -- piece ) \ the piece n before the newest
-    own @ swap negate begin dup while swap @ swap 1+ repeat
-    drop ;
+: piece-after ( piece -- piece' ) \ after 0 is the oldest
+    own @ begin 2dup @ xor while @ repeat nip ;
 
-: own-keep ( -- ) \ every piece's headers, the oldest first
+\ the headers from base on, which is in piece, the oldest first
+: own-keep ( base piece -- )
     hdp @ own @ 1+ !
-    pieces negate
-    begin dup while
-        dup invert piece#  dup CELL2 + swap 1+ @ keep-run
-        1+
+    begin
+        tuck 1+ @ keep-run                  ( piece )
+        dup own @ xor
+    while
+        piece-after  dup CELL2 + swap
     repeat
     drop
 ;
 
-: own-free ( -- ) \ the names kept, and the pieces given back
-    own-where if own-keep then
-    own 1+ @ hdp !  own CELL2 + @ hdl !
-    begin own @ ?dup while
-        dup @ own !  OWN-CELLS hgive
+\ the names from base on are kept, and the pieces since piece
+\ given back; with 0 for piece, headers are the dictionary's
+: own-free ( piece base -- )
+    own-where if
+        dup 3rd ?dup 0= if d# 0 piece-after then  own-keep
+    then
+    hdp !
+    begin dup own @ xor while
+        own @  dup @ own !  OWN-CELLS hgive
     repeat
+    ?dup if OWN-CELLS + hdl ! exit then
+    own 1+ @ hdp !  own CELL2 + @ hdl !
 ;
 
 \ The headers linked since the file began are the first of each
@@ -273,18 +290,25 @@ header pushes
     rdrop drop
 ;
 
-\ the file is done: its own headers are out of the dictionary;
-\ and when the first file is, the scratch is given back
-: own-done ( limit old stays first? base -- )
-    >r rot r>                   ( limit stays first? old base )
+\ the file is done: its own headers are out of the dictionary,
+\ and what it had of the scratch is given back
+: own-done ( limit scr old stays piece base -- )
+    >r rot r>               ( limit scr stays piece old base )
     CHAINS negate
     begin dup while
         >r  forth CHAINS + r@ + own-out  r> 1+
     repeat
-    drop 2drop  d# 0 lastword !
-    stays-in
-    if own-free  own c# 3 + @ scratch-back then
-    stays !  dpl !
+    drop nip  d# 0 lastword !
+    stays-in  own-free
+    stays !  scratch-back  dpl !
+;
+
+\ a header that is the dictionary's, and not the file's own
+: public ( "name" -- )
+    own @ 0= if mkheader exit then
+    hdp @ hdl @  own 1+ @ hdp !  own CELL2 + @ hdl !
+    mkheader
+    hdp @ own 1+ !  hdl !  hdp !
 ;
 
 \ The code compiled next is found by this name once the file is
@@ -292,10 +316,8 @@ header pushes
 header header
 : name-stays ( "name" -- )
     own @ 0= if parse-name 2drop exit then
-    hdp @ hdl @  own 1+ @ hdp !  own CELL2 + @ hdl !
-    mkheader  lastword @ 1+ stay-xt !
+    public  lastword @ 1+ stay-xt !
     stays @ lastword @ !  lastword @ stays !  d# 0 lastword !
-    hdp @ own 1+ !  hdl !  hdp !
 ;
 
 \ ---- a file's own words that only push a number
@@ -337,29 +359,64 @@ create line-said 0 ,    \ true while anything is on the line
 
 : line-ends ( -- ) line-said @ if cr then  d# 0 line-said ! ;
 
-: file-blocks ( first last -- ) \ loaded, a dot as each starts
-    1+ swap                                 ( end blk )
+\ n as the file begins, a dot for each block
+header dotted
+: dotted ( label i n -- )
+    swap if 2drop [char] . emit else nip . then ;
+
+\ ( label i n -- ): says that block i of the n that a file has
+\ starts, or with 0 for i that the file does.  The label is a
+\ counted string's cell.
+header 'block-said create 'block-said 0 ,
+meta t' dotted t' 'block-said tvar! target
+
+: block-said ( first end blk label -- first end blk )
+    >r  3dup rot tuck -  1+ -rot -          ( first end blk i n )
+    r> -rot  'block-said @ execute
+;
+
+: file-blocks ( first end label -- ) \ loaded, and each said
+    >r  over 1-  r@ block-said  1+          ( first end blk )
     begin
         2dup xor
     while
-        [char] . emit  true line-said !  own-room
-        dup >r swap >r  load  r> r> 1+
+        r@ block-said  own-room
+        dup >r swap >r swap >r  load  r> r> r> 1+
     repeat
-    2drop
+    rdrop 2drop drop
+;
+
+\ the cells a label is kept in, the most an entry has room for
+meta disk-entry-type cell-bytes / target constant LABEL-CELLS
+
+: source? ( type -- f ) dup TYPE-SOURCE = swap TYPE-APP = or ;
+
+header include-named
+: include-named ( c-addr u -- ) \ the source of that label
+    line-ends  align
+    2dup type space  true line-said !
+    here >c 2dup c!  1+ swap  dup >r  cmove \ out of the buffer
+    here >c 1+ r>  d# 0 find-label
+    dup 0= d# 38 -throw
+    dup entry@ ENTRY-TYPE + uw@ source? 0= d# 38 -throw
+    its-blocks over +  LABEL-CELLS halloc   ( first end label )
+    here over LABEL-CELLS cells-move  dup >r
+    own-names >r >r >r >r >r >r
+    ['] file-blocks catch  dup if nip nip nip then
+    r> r> r> r> r> r> own-done  r> LABEL-CELLS hgive
+    cp @ SCRATCH0 u< 0= if drop d# -8 then  \ in the scratch
+    line-ends  throw
 ;
 
 header include
-: include-label ( "label" -- )
-    line-ends  align
-    parse-name  2dup type space  true line-said !
-    here >c swap  dup >r  cmove   \ out of the block's buffer
-    here >c r>  d# 0 find-label
-    dup 0= d# 38 -throw
-    dup entry@ ENTRY-TYPE + uw@ TYPE-SOURCE <> d# 38 -throw
-    its-blocks  dup .  over + 1-
-    own-names >r >r >r >r >r
-    ['] file-blocks catch  dup if nip nip then
-    r> r> r> r> r> own-done
-    cp @ SCRATCH0 u< 0= if drop d# -8 then  \ in the scratch
-    line-ends  throw
+: include-label ( "label" -- ) parse-name include-named ;
+
+\ A file that has been required has a word of its name, which
+\ does nothing.
+header require
+: require-label ( "label" -- ) \ included, if it has no such word
+    >in @  parse-name sfind if 2drop exit then
+    2drop  dup >r >in !  include-label
+    blk @ ?dup if block drop then       \ the label, read again
+    code-room  r> >in !  public attach exit,
 ;

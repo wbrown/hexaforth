@@ -1,61 +1,50 @@
 \ machine.fs - access to the machine underneath the VM
 
-lacks? dev! [if]
-include reg.fs
-[then]
+require reg.fs
 
 \ ---- memory above the display, used a cell at a time: on a
 \ machine of 64K cells no byte there has an address
 
-header himem \ the next cell to give out: an even cell
+\ The free cells are one run: what is kept is taken from its
+\ start, and a task's working memory from its end.  A piece is
+\ an even number of cells, from an even cell.
+
+header himem \ where the free cells start
     create himem  meta display-end target ,
+header hitop \ and where they end
+    create hitop  meta heap-end target ,
 
-\ room for u bytes, from an even cell.  It is always new.
 nearby
+: evened ( n -- n' ) 1+ d# -2 and ;
+: hroom ( n -- n' ) \ evened; it throws if fewer are free
+    dup hitop @ himem @ - u> d# 8 -throw  evened ;
+
 header halloc
-: halloc ( u -- a )
-    CELLB 1- + c>                       ( cells )
-    himem @                             ( cells a )
-    2dup MEM-END swap - u> d# 8 -throw
-    tuck + 1+ d# -2 and himem !
-;
-nearby-end
+: halloc ( n -- a ) \ n cells, to keep
+    hroom  himem @ swap himem +! ;
+header hwork
+: hwork ( n -- a ) \ n cells of working memory
+    hroom  negate hitop +!  hitop @ ;
 
-\ what was given back: one run, the biggest there has been
-create hole 0 , 0 ,  \ where it starts, and its cells
+header hlast?
+: hlast? ( a n -- f ) \ are they the last that halloc gave?
+    evened + himem @ = ;
 
-nearby
-header hfree
-: hfree ( a cells -- ) \ from a, an even cell, they are nobody's
-    2dup + hole @ = if hole CELL + +!  hole !  exit then
-    dup hole CELL + @ u> if
-        hole CELL + !  hole !
-    else
-        2drop
-    then
-;
-
+\ free again, if they are the last that halloc or hwork gave
 header hgive
-: hgive ( a cells -- ) \ done with: himem comes back, or hfree
-    2dup + 1+ d# -2 and himem @ = if drop himem ! exit then
-    hfree
-;
-
-header hreuse
-: hreuse ( u -- a ) \ of what was given back, or new
-    dup CELLB 1- + c>  1+ d# -2 and                 ( u cells )
-    dup hole CELL + @ u> if drop halloc exit then
-    nip  hole @ swap                                ( a cells )
-    dup hole +!  negate hole CELL + +!
+: hgive ( a n -- )
+    2dup hlast? if drop himem ! exit then
+    over hitop @ = if evened hitop +! drop exit then
+    2drop
 ;
 nearby-end
 
-: (with-room) ( x u xt -- ) swap halloc swap execute ;
+: (with-room) ( x n xt -- ) swap halloc swap execute ;
 
-\ xt ( x a -- ) run with u bytes at a, which are then given
+\ xt ( x a -- ) run with n cells at a, which are then given
 \ back; false if there was no room or it threw
 header with-room
-: with-room ( x u xt -- ok? )
+: with-room ( x n xt -- ok? )
     himem @ >r
     ['] (with-room) catch if 2drop drop false else true then
     r> himem !

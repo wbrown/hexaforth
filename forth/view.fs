@@ -1,12 +1,15 @@
 \ view.fs - the image viewer
 
+require tasks.fs  require winplace.fs
+require tiff.fs  require atkinson.fs  require gray.fs
+
 \ A viewer is a record with its task's record at its end; a
 \ window keeps its viewer in win-data.
 
 create vw 0 ,           \ the viewer in use: its record
 
-$2f constant VIEW-CELLS
-#36 constant VTASK-AT   \ where its task's record starts
+$30 constant VIEW-CELLS
+#37 constant VTASK-AT  \ where its task's record starts
 
 : bm     ( -- a ) vw @ ;          \ the bitmap: two cells
 : bmh    ( -- a ) vw @ CELL2 + ;  \ rows of the picture made,
@@ -30,9 +33,9 @@ $2f constant VIEW-CELLS
 : vbusy  ( -- a ) vw @ c# 19 + ;  \ true while its task works
 : vband  ( -- a ) vw @ c# 20 + ;  \ the band the gray draws in
 : vrow   ( -- a ) vw @ c# 21 + ;  \ rows of samples kept
-: varena ( -- a ) vw @ c# 22 + ;  \ the menu's memory: start,
-: vtop   ( -- a ) vw @ c# 23 + ;  \ end,
-: vmark  ( -- a ) vw @ c# 24 + ;  \ and where its gray ends
+: vgrpb  ( -- a ) vw @ c# 22 + ;  \ and how many to a block
+: vtop   ( -- a ) vw @ c# 23 + ;  \ hitop before the reader,
+: vmark  ( -- a ) vw @ c# 24 + ;  \ and before the mask
 : vks    ( -- a ) vw @ c# 25 + ;  \ a kept sample's side
 : vwhole ( -- a ) vw @ c# 26 + ;  \ true once all rows made
 : vsaved ( -- a ) vw @ c# 27 + ;  \ bitmap rows on the disk
@@ -43,8 +46,9 @@ $2f constant VIEW-CELLS
 : vgpb    ( -- a ) vw @ c# 31 + ; \ the gray's paint block,
 : vgin    ( -- a ) vw @ c# 32 + ; \ or 0; its first row;
 : vgmk    ( -- a ) vw @ c# 33 + ; \ the block rows are made in
-: vgsaved ( -- a ) vw @ c# 34 + ; \ rows of samples on disk;
-: vgrpb   ( -- a ) vw @ c# 35 + ; \ and how many to a block
+: vgsaved ( -- a ) vw @ c# 34 + ; \ rows of samples on disk
+: vlow    ( -- a ) vw @ c# 35 + ; \ its working memory's start,
+: vend    ( -- a ) vw @ c# 36 + ; \ or 0; and its end
 : vtask  ( -- a ) vw @ VTASK-AT + ;
 
 create vparts 3 ,  \ the parts of the stacks free: a bit each
@@ -68,27 +72,25 @@ create vparts 3 ,  \ the parts of the stacks free: a bit each
     then
 ;
 
-\ the viewer's memory from a up to vtop is freed: by setting
-\ himem back if it was the last given out, and if not by hfree
-: vback ( a -- )
-    himem @ vtop @ = if dup himem ! vtop ! exit then
-    vtop @ over - hfree
-;
+\ ---- working memory (hwork)
 
-: vdone ( a -- ) \ the dither's memory from a, and the reader's
-    himem @ vtop @ = >r  vback  vimg @ tiff-close
-    r> if himem @ vtop ! then
-;
+\ A viewer takes all of its own in one turn, so it is one piece,
+\ from vlow to vend.  It is freed only while it is the last that
+\ was taken.
 
-\ is the menu's memory still the last given out?  If not, it
-\ starts again at himem.
-: vkept? ( -- f )
-    varena @ if
-        himem @ vtop @ = if true exit then
-        varena @ vtop @ over - hfree
-    then
-    himem @ dup varena ! vtop !  d# 0 vgray !  false
-;
+: work-last? ( -- f ) \ has it some, the last taken?
+    vlow @ dup hitop @ = and ;
+: work-under? ( -- f ) \ has it some, with other memory below?
+    vlow @ dup hitop @ <> and ;
+
+: work-undo ( -- ) \ what was taken since work-begin is free
+    vend @ hitop !  d# 0 vlow ! ;
+: work-gone ( -- ) \ its own is free, if it can be
+    work-last? if work-undo then ;
+: work-begin ( -- ) \ before it takes some; it can have none yet
+    work-gone  vlow @ 0<> d# 8 -throw  hitop @ vend ! ;
+: work-taken ( -- ) \ once it has taken all of it
+    hitop @ vlow ! ;
 
 \ ---- the bitmap on the disk
 
@@ -140,13 +142,11 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
 ;
 
 : whole-bitmap ( -- ) \ memory for all of it
-    vcells >c halloc bm ! ;
+    vcells halloc bm ! ;
 
 : vbitmap ( -- ) \ its memory: a block, or all of it
     vkw @ PXMASK + PXSHIFT rshift bm 1+ !  d# 0 vsaved !
-    to-disk? if
-        vw @ vondisk !  BLKCELLS >c halloc bm !  exit
-    then
+    to-disk? if vw @ vondisk !  BLKCELLS hwork bm !  exit then
     whole-bitmap
 ;
 
@@ -155,17 +155,16 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
     d# 0 bmh !  d# 0 vseen !
     bm vimg @ vleft @ vy0 @ vkw @ vkh @
     vhalf @ if dither-half else dither-part then  vdth !
-    himem @ vtop !
 ;
 
 : in-block ( -- a ) \ where the block being made is in memory
     vsaved @ v-chunk drop ;
 
-\ the disk did not take a block: dithered again, into memory
+\ the disk did not take a block: dithered again, into memory,
+\ with the working memory it has already
 : in-memory ( -- )
-    d# 0 vondisk !
-    vdth @ vdone  in-block BLKCELLS hgive
-    d# 0 vsaved !  whole-bitmap  dither-begin
+    d# 0 vondisk !  d# 0 vsaved !  whole-bitmap
+    hitop @  vend @ hitop !  dither-begin  hitop !
 ;
 
 : block-out ( -- ) \ the block's rows are made: it is written
@@ -181,10 +180,8 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
 ;
 
 : view-made ( -- ) \ the last row is made: its memory given back
-    vimg @ if vdth @ vdone  d# 0 vimg !  d# 0 vdth ! then
-    vondisk @ vw @ = if
-        in-block BLKCELLS hgive  d# 0 bm !
-    then
+    work-gone  d# 0 vimg !  d# 0 vdth !
+    vondisk @ vw @ = if d# 0 bm ! then
     view-done
 ;
 
@@ -206,7 +203,7 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
 : view-spawn ( xt -- ) \ its task, in a free part of the stacks
     vparts @ d# 1 and if d# 1 else d# 2 then
     dup vpart !  dup vparts xor!
-    d# 1 = if d# 96 else d# 64 then
+    d# 1 = if VIEW2-PART else VIEW1-PART then
     dup vtask spawn
     true vbusy !
 ;
@@ -224,14 +221,20 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
     PXMASK invert and vleft !
 ;
 
+: view-begin ( blk# w h -- ) \ its size, and its dither begun
+    rot dup vblk ! tiff-open  vsize  vkeep  vbitmap
+    dither-begin
+;
+
 header view-load
 : view-load ( blk# w h -- viewer ) \ the TIFF at a block
     vparts @ 0= d# 8 -throw
     blk-need
-    VIEW-CELLS >c halloc  dup vw !
+    VIEW-CELLS halloc  dup vw !
     d# 0 swap VIEW-CELLS cells-fill
-    rot dup vblk ! tiff-open  vsize  vkeep  vbitmap
-    dither-begin  ['] view-row view-spawn
+    work-begin
+    ['] view-begin catch ?dup if work-undo throw then
+    work-taken  ['] view-row view-spawn
     vw @
 ;
 
@@ -276,7 +279,7 @@ header view-load
         vwhole @ if vkh @ else made then r> -  copy-bits
     then
     vondisk @ vw @ =  clip-rows drop vsaved @ < and if
-        d# 1024 CELLB 2* +  ['] (view-show) with-room
+        BLKCELLS CELL2 +  ['] (view-show) with-room
     then
     drop
 ;
@@ -311,15 +314,13 @@ header view-load
     2drop
 ;
 
-header view-draw : view-draw ( win -- )
+: view-draw ( win -- )
     dup win-data @ ?dup 0= if drop exit then
     vw !  vwin !
     copy-mode
     vmode @ if vgray @ if gray-shown exit then then
     d# 0 dithered
 ;
-
-header ignore-key : ignore-key ( c win -- ) 2drop ;
 
 \ ---- the picture's menu: how the picture is drawn
 
@@ -358,28 +359,13 @@ W32+? [if]
     view-shown
 ;
 
-: pic-unread ( -- ) \ the reader freed, if outside the arena
-    vimg @ ?dup if
-        dup varena @ u<  over himem @ u< 0=
-        or if tiff-close else drop then
-    then
-;
-
 : pic-dither ( -- ) \ as it was dithered; the gray given back
-    vkept? drop  varena @ himem !  d# 0 varena !  d# 0 vgray !
+    work-gone  d# 0 vgray !
     vy0 @ vkh @ + bmh !  d# 0 vseen !  view-shown
 ;
 
 : gray-lost ( -- ) \ the disk did not take a block of the gray
-    pic-unread  d# 0 vimg !  d# 0 vmode !  pic-dither
-    view-done
-;
-
-: make-free ( -- ) \ the block the gray's rows were made in
-    vgmk @ ?dup if
-        BLKCELLS hgive  d# 0 vgmk !  himem @ vtop !
-    then
-;
+    d# 0 vimg !  d# 0 vmode !  pic-dither  view-done ;
 
 : block-kept ( -- f ) \ false if the disk did not take a block
     vgpb @ 0= if true exit then
@@ -393,17 +379,15 @@ W32+? [if]
     block-kept 0= if gray-lost exit then
     pic-made
     vrow @ vgray @ gray-rows < if exit then
-    himem @ vtop @ = if
-        vgray @ gray-dither vdone make-free
-    then
-    d# 0 vimg !
+    work-last? if vtop @ hitop !  work-taken then
+    d# 0 vgmk !  d# 0 vimg !
     view-done
 ;
 
 \ ---- what a pick does
 
 : band-new ( -- band ) \ a band as wide as the bitmap is
-    bm 1+ @ BAND-ROWS * CELL2 + >c halloc
+    bm 1+ @ BAND-ROWS * CELL2 + hwork
     bm 1+ @ over 1+ !
 ;
 
@@ -423,41 +407,42 @@ W32+? [if]
     BLKCELLS gs-cells u/mod nip vgrpb !
     vondisk @ vw @ =
     vgrpb @ GRAY-BLKS * vgray @ gray-rows < 0=  and if
-        BLKCELLS >c halloc vgpb !  exit
+        BLKCELLS hwork vgpb !  exit
     then
     vgray @ gray-planes
 ;
 
-: pic-start ( -- ) \ the arena again, from its start
-    varena @ himem !
+\ the gray and its drawing are kept while it is shown, and the
+\ reader and what makes the gray are done with before that
+: pic-start ( -- )
     vpw @ vph @ pic-ks gray-plan  pic-ks vks !
-    himem @ vmark !
+    hitop @ vmark !
     pic-mask
-    vgpb @ if BLKCELLS >c halloc vgmk ! then
+    hitop @ vtop !
+    vgpb @ if BLKCELLS hwork vgmk ! then
     vblk @ tiff-open  dup vimg !  vgray @ gray-open
-    himem @ vtop !
 ;
 
 \ the gray through the mask again, if it is kept as fine as this
 : pic-again ( -- f )
-    vkept? if vgray @ if vks @ pic-ks = if
-        vmark @ himem !  pic-mask  himem @ vtop !
+    vgray @ if vks @ pic-ks = if
+        vmark @ hitop !  pic-mask  work-taken
         vgray @ gray-rows vrow !  pic-made  true exit
-    then then then
+    then then
     false
 ;
 
 : pic-gray ( -- ) \ through the mask, the gray made first
     pic-again if exit then
     begin               \ as fine as memory allows
-        d# 0 vimg !
+        work-begin  d# 0 vimg !
         ['] pic-start catch
     while
-        pic-unread
-        vd @ d# 2 < 0= if d# -8 throw then
+        work-undo
+        vd @ d# 2 < 0= d# 8 -throw
         d# 1 vd +!
     repeat
-    d# 0 vrow !  ['] pic-turn view-spawn
+    work-taken  d# 0 vrow !  ['] pic-turn view-spawn
 ;
 
 : changed! ( x a -- f ) \ x stored at a: true if that changed it
@@ -480,18 +465,21 @@ W32+? [if]
     vmode @ and if pic-gray then
 ;
 
+\ Atkinson, line 0, needs no memory.  The others do nothing
+\ while other memory is below the viewer's.
 : pic-pick ( i -- )
     pic-vw 0= if drop exit then
     vbusy @  vparts @ 0= or if drop exit then
+    dup if work-under? if drop exit then then
     vmode @ >r  vd @ >r  vbr @ >r
     ['] pic-do catch if     \ out of memory: as it was
-        drop  r> vbr !  r> vd !  r> vmode !  d# 0 vgray !
+        drop  r> vbr !  r> vd !  r> vmode !
+        work-undo  d# 0 vgray !
         exit
     then
     rdrop rdrop rdrop
 ;
 
-header view-menu
 : view-menu ( win -- )
     t-atkinson pic-lines !  t-ordered pic-lines 1+ !
     t-blue pic-lines CELL2 + !
@@ -504,7 +492,32 @@ header view-menu
     pic-menu swap win-menu !
 ;
 
-create t-mandrill ," mandrill.tiff"  \ the picture's label
+create picture-label ," mandrill.tiff"
 
 header picture-blk
-: picture-blk ( -- blk|0 ) t-mandrill >c count labelled drop ;
+: picture-blk ( -- blk|0 )
+    picture-label >c count labelled drop ;
+
+create view-place #48 , #7 , #514 , #532 ,
+create view-small #48 , #7 , #258 , #276 ,  \ a small screen's
+
+\ its window, with its menu
+: view-window ( x y w h title -- win )
+    ['] view-draw ['] ignore-key d# 0 window
+    dup view-menu ;
+
+: view-picture ( win -- ) \ the picture is made, in its window
+    wm-regions  >r
+    picture-blk  r@ CELL2 + @ d# 2 -  r@ c# 3 + @ d# 20 -
+    ['] view-load catch if 2drop drop d# 0 then
+    r> win-data !
+;
+
+\ makes its window, and the picture, if there is a disk
+: view-open ( title -- )
+    'blk-read @ 0= if drop exit then
+    >r
+    fb-h @ d# 576 < if view-small else view-place then placed
+    r> view-window view-picture ;
+
+app Mandrill view-open

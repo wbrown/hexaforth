@@ -133,6 +133,15 @@ header code-off
     highest over = if h# fff or 1+ lay-at exit then
     drop code-on ;
 
+header code-free
+: code-free ( -- n ) \ bytes with no code, of the pages past page 1
+    page-kept  SCRATCH0 CODE-BASE - >r
+    pages CODE-BASE d# 12 rshift +  CODE-SIZE d# 12 rshift bounds
+    begin 2dup xor while
+        dup @ h# fff and  r> swap - >r  1+
+    repeat
+    2drop  r> d# 1 lshift ;
+
 header code-page
 : cw-code-page ( n -- ) \ on from where page n's code had got to
     blk @ 0= if drop exit then

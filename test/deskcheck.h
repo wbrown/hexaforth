@@ -23,6 +23,7 @@ const char* desk_boot(void);                        // starts the desktop, and r
 void desk_type(const char* text);                   // presses and releases the key for each character
 void desk_key(const char* name, const char* with);  // presses a key given by name or character, holding `with` if that is not NULL
 void desk_pointer(int x, int y);                    // moves the pointer to a position on the screen
+void desk_moves(int x0, int y0, int x1, int y1);    // moves the pointer along a diagonal, with a report for every pixel, all sent at once
 void desk_button(bool down);                        // presses or releases the pointer's button
 void desk_turns(int turns);                         // lets the desktop run for that many turns of its event loop
 const uint8_t* desk_screen(void);
@@ -38,6 +39,7 @@ typedef struct {
     bool names;                 // true if its disk has the tables of names
     const char* picture;        // the path of a file with the picture that is on its disk
     const char* out;            // the directory where the screens are saved
+    bool empty;                 // true if its desktop starts with no window: its applications are compiled when they are picked from the menu
 } desk;
 
 // The check being run and the action being performed, for the failure
@@ -50,7 +52,7 @@ int desk_checks(const desk* machine);
 
 // For a program that drives a desktop without checking it
 // (bench/profile.c).  desk_begins() starts the desktop, and returns true
-// if its windows are where forth/desk.fs puts them.  desk_does() performs
+// if its windows are where they are to start.  desk_does() performs
 // actions, written in the notation the checks use (does(), in
 // deskcheck.c).
 bool desk_begins(const desk* machine);

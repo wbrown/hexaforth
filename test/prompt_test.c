@@ -158,6 +158,23 @@ static check CHECKS[] = {
      "picture[\n"
      "' row| catch ###.\n"
      "' ]picture catch  himem @ h0 @ -", 5, {-24, -24, 0, -24, 0}},
+    // The heap's free cells are one run (machine.fs).  Memory that is kept
+    // comes from its start and working memory from its end, so neither is
+    // in the way of the other, and freeing one leaves no hole.
+    {"working memory is freed past memory that was kept meanwhile",
+     "create h0 himem @ ,  create t0 hitop @ ,\n"
+     "8 hwork  8 halloc drop  t0 @ swap - 8 =\n"
+     "hitop @ 8 hgive  hitop @ t0 @ -  himem @ h0 @ - 8 =", 3, {-1, 0, -1}},
+    {"which piece was the last kept, and a piece of an odd number of cells",
+     "3 halloc 5 halloc  over 3 hlast?  over 5 hlast?  2swap swap -", 3, {0, -1, 4}},
+    {"more cells than are free are refused, at either end, and none are taken",
+     "create h0 himem @ ,  create t0 hitop @ ,  : b1 -1 halloc ;  : b2 -1 hwork ;\n"
+     "' b1 catch  ' b2 catch  himem @ h0 @ -  hitop @ t0 @ -", 4, {-8, -8, 0, 0}},
+    // An instruction is two bytes, so a definition takes twice the
+    // instructions the code pointer moved.
+    {"a definition's code comes off the bytes free for code",
+     "create c0 0 ,  create f0 0 ,  cp @ c0 !  code-free f0 !  : cf 1 . 2 . 3 . ;\n"
+     "f0 @ code-free -  dup 0<>  swap cp @ c0 @ - 2* =", 2, {-1, -1}},
     // A word defined between `meta` and `target` is placed in the scratch,
     // which is not kept (placement.fs).  Code that is kept gets such a word
     // inline.  A word that cannot be compiled inline is refused there, and
@@ -459,6 +476,9 @@ static check CHECKS[] = {
      ": ok? ( -- f ) true  tt tb.lines @ 1- 0 do i li ! whole? and loop ;\n"
      "lines  tt tb.lines @ 1 >  ok?  guard @", 3, {-1, -1, 12345}},
 
+    // A constant of the system's source that has a header (tasks.fs) is its
+    // number when its name is typed.
+    {"a constant of the system's, typed", "VIEW1-PART VIEW2-PART COMPILER-PART", 3, {64, 96, 128}},
     // Tasks: one that counts, and a loop that keeps its index across
     // pauses.  The task's record is the eleven cells a task record takes,
     // and the counter is the cell right after it, so a spawn that wrote
@@ -548,6 +568,20 @@ static check CHECKS[] = {
      ": all? ( -- flag ) true 32 0 do i right? and loop ;\n"
      ": un ( f e -- flag ) e ! f !  lay  z e @ +  z f @ +  uncoded  all? ;\n"
      "7 23 un  5 26 un  6 13 un  4 28 un  9 10 un  6 25 un  5 13 un  9 9 un", 8, {-1, -1, -1, -1, -1, -1, -1, -1}},
+    // A small word is tried inline with the instructions before it kept
+    // past the code (keep, join.fs), and near the end of a page there may
+    // be no room for them.  A definition is filled to each of forty places
+    // before the end of its page, and small words are compiled there.  The
+    // sixty-four instructions of the next page must stay as they were
+    // laid.
+    {"small words tried inline at the end of a page leave the next page alone",
+     "variable from  variable next  variable k\n"
+     ": filled ( -- ) begin cp @ next @ k @ - u< while postpone dup repeat ; immediate\n"
+     ": lay ( -- ) next @ 64 bounds do 4660 i i! loop ;\n"
+     ": right? ( -- flag ) true next @ 64 bounds do i i@ 4660 = and loop ;\n"
+     ": one ( n -- flag ) k !  lay  from @ cp !  s\" : t filled 0= 1- 0= ;\" evaluate  right? ;\n"
+     ": all ( -- flag ) true 60 20 do i one and loop ;\n"
+     "cp @ from !  cp @ 4095 or 1+ next !  all", 1, {-1}},
     // The longest line the tools type (TYPED_MOST, nucleus.h).  Its last
     // character is a number, which is lost if the machine reads less.
     {"a line as long as the machine reads is read whole", FULL_LINE, 2, {1, 2}},

@@ -176,7 +176,7 @@ static void run(const dither_test* test) {
     memcpy(cell_at(room), bytes[0], len[0]);
     if (count > 1) memcpy(cell_at(room + cells[0]), bytes[1], len[1]);
 
-    line("%d halloc constant r0", (int)((cells[0] + cells[1]) * CELL_BYTES));
+    line("%d halloc constant r0", (int)(cells[0] + cells[1]));
     if (count > 1) line("r0 %d + constant r1", (int)cells[0]);
     for(int n=0; n < count; n++) {
         line("create b%d 0 , 0 ,", n);

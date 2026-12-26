@@ -8,15 +8,15 @@
 // about to be stored to (STORES), and cells that a disk read fills
 // (FILLS).
 //
-// Allocations are detected from the nucleus's own variables.  himem moves
-// up when halloc allocates memory, and moves back when memory is freed by
-// setting himem to an earlier value.  hreuse allocates from the run of
-// cells that hfree keeps (hole).  hfree takes the memory being freed as
-// its arguments.  This program does not read a size from any of those
-// words: a piece is the cells the pointer moved over.
+// Allocations are detected from the nucleus's own variables.  The free
+// cells are one run, from himem to hitop.  himem moves up when halloc
+// allocates memory that is kept, and hitop moves down when hwork allocates
+// a task's working memory.  Each moves back when memory is freed.  This
+// program does not read a size from any word: a piece is the cells the
+// pointer moved over.
 //
 // The word that asked for a piece is the word that contains the call or
-// jump to halloc or hreuse.  The word that called it is found from the
+// jump to halloc or hwork.  The word that called it is found from the
 // nearest return address on the return stack that is in a different word.
 // The number of cells of a piece that were stored to is the number that
 // an instruction stored to, or a disk read filled, while the piece was
@@ -36,9 +36,10 @@
 // When the machine stops, the results are written to the file named by the
 // environment variable HEAP, if it is set (heap_said):
 //
-//   - how far the heap reached, and which word had asked then
-//   - how much of the heap was allocated, how much was kept for reuse and
-//     how much was neither when the machine stopped
+//   - the least of the heap that was free at any time, and which word had
+//     asked then
+//   - how much of the heap was allocated from each end, how much was free,
+//     and how much was neither when the machine stopped
 //   - the most cells each stack held
 //   - one line for each word that asked: the number of pieces, the size
 //     of a piece, the amount it has allocated now and had at most, and
@@ -75,8 +76,8 @@ static void filled(context* ctx, uint64_t cell, uint64_t cells);
 static context* MACHINE;
 static word* WORDS;             // the image's words, in order of address
 static int NWORDS;
-static uint64_t HIMEM, HOLE;    // the addresses of the nucleus's variables himem and hole, or 0 if the image has none
-static long HALLOC = -1, HREUSE = -1, HFREE = -1;      // the index in WORDS of each of the three words, or -1
+static uint64_t HIMEM, HITOP;   // the addresses of the nucleus's variables himem and hitop, or 0 if the image has none
+static long HALLOC = -1, HWORK = -1;    // the indexes in WORDS of halloc and hwork, or -1
 
 // An allocated piece of the heap.
 typedef struct {
@@ -99,10 +100,11 @@ static long naskers, askers_room;
 
 static uint8_t* TOUCHED;        // for each cell of memory: 1 if it was stored to since it was allocated
 static uint64_t FROM;           // the heap's first cell: the value of himem in the image
-static uint64_t FURTHEST;       // the end of the highest piece allocated so far
-static long FURTHEST_FOR = -1;  // the index in ASKERS of the word whose piece reached it, or -1
+static uint64_t TO;             // the cell after the heap's last: the value of hitop in the image
+static uint64_t LEAST_FREE;     // the fewest cells that were free at any time
+static long LEAST_FOR = -1;     // the index in ASKERS of the word whose piece left that few, or -1
 static int64_t LEFT = -1;       // the address of the last jump or call that ran
-static int64_t ASKING = -1;     // the address of the jump or call that went to halloc or hreuse, or -1
+static int64_t ASKING = -1;     // the address of the jump or call that went to halloc or hwork, or -1
 static long given_out;          // the number of pieces allocated so far
 static uint64_t held_now;       // the cells allocated now
 
@@ -153,6 +155,10 @@ static long word_called(const char* name) {
     return(place >= 0 ? word_holding(place) : -1);
 }
 
+// Returns a value of hitop as a cell number.  The end of the smallest
+// machine's memory is one more than a cell holds, and reads as 0.
+static uint64_t top_of(uint64_t x) { return(x ? x : CELLS); }
+
 // Starts recording.  It is called when the machine starts.  The first
 // time, it reads the image's words from the machine's memory, which holds
 // the image unchanged at that time.
@@ -162,10 +168,9 @@ static void watch(context* ctx) {
         const char* tables = getenv("HEAP_NAMES");
         NWORDS = words_of((const uint8_t*)ctx->memory, MEM_BYTES, tables, &WORDS);
         HIMEM = variable(tables, "himem");
-        HOLE = variable(tables, "hole");
+        HITOP = variable(tables, "hitop");
         HALLOC = word_called("halloc");
-        HREUSE = word_called("hreuse");
-        HFREE = word_called("hfree");
+        HWORK = word_called("hwork");
         OWN_NAMES = word_called("own-names");
         OWN_DONE = word_called("own-done");
         TOUCHED = room_for(CELLS, 1);
@@ -174,8 +179,10 @@ static void watch(context* ctx) {
     held_now = 0;
     DEEPEST = DEEPEST_RETURN = reading = most_reading = reading_then = 0;
     DEEPEST_AT = -1;
-    FROM = FURTHEST = HIMEM ? cell_now(HIMEM) : 0;
-    FURTHEST_FOR = -1;
+    FROM = HIMEM ? cell_now(HIMEM) : 0;
+    TO = HITOP ? top_of(cell_now(HITOP)) : CELLS;
+    LEAST_FREE = TO - FROM;
+    LEAST_FOR = -1;
     LEFT = ASKING = -1;
 }
 
@@ -212,17 +219,17 @@ static int returns_to(context* ctx, uint64_t at) {
 }
 
 // Records that `cells` cells at `at` were allocated.  The word that asked
-// is the one that contains the call or jump to halloc or hreuse.  If
-// there was no such call, it is the word that contains the instruction at
-// `by`, which moved the pointer.  `rsp` and `r` are the return stack's
-// pointer and its top: the return stack is searched for the word that
-// called the one that asked.
-static void given(context* ctx, uint64_t at, uint64_t cells, int64_t by, int rsp, int64_t r) {
+// is the one that contains the call or jump to halloc or hwork.  If there
+// was no such call, it is the word that contains the instruction at `by`,
+// which moved the pointer.  `left` is how many cells are free after it.
+// `rsp` and `r` are the return stack's pointer and its top: the return
+// stack is searched for the word that called the one that asked.
+static void given(context* ctx, uint64_t at, uint64_t cells, uint64_t left, int64_t by, int rsp, int64_t r) {
     int who = word_holding(ASKING >= 0 ? ASKING : by), of = -1;
     for(int down=0; down < DEEP && of < 0 && rsp - 1 - down >= 0; down++) {
         uint64_t back = ucell(down ? ctx->RSTACK[rsp - 1 - down] : r);
         int in = returns_to(ctx, back) ? word_holding((int64_t)back - 1) : -1;
-        if (in >= 0 && in != who && !inside(HALLOC, (int64_t)back - 1) && !inside(HREUSE, (int64_t)back - 1)) of = in;
+        if (in >= 0 && in != who && !inside(HALLOC, (int64_t)back - 1) && !inside(HWORK, (int64_t)back - 1)) of = in;
     }
     long which = 0;
     while (which < naskers && (ASKERS[which].who != who || ASKERS[which].of != of)) which++;
@@ -244,23 +251,16 @@ static void given(context* ctx, uint64_t at, uint64_t cells, int64_t by, int rsp
     while (to > 0 && PIECES[to - 1].at > at) PIECES[to] = PIECES[to - 1], to--;
     PIECES[to] = (piece){ at, cells, which };
     for(uint64_t cell=at; cell < at + cells && cell < CELLS; cell++) TOUCHED[cell] = 0;
-    if (at + cells > FURTHEST) FURTHEST = at + cells, FURTHEST_FOR = which;
+    if (left < LEAST_FREE) LEAST_FREE = left, LEAST_FOR = which;
     ASKING = -1;
 }
 
-// Records that `cells` cells at `at` were freed: every piece that starts
-// inside them is freed.
-static void given_back(uint64_t at, uint64_t cells) {
+// Records that the cells from `at` up to `to` were freed: every piece that
+// starts inside them is freed, and a piece that starts before `at` and
+// crosses it keeps only its cells before it.
+static void given_back(uint64_t at, uint64_t to) {
     for(long idx=npieces - 1; idx >= 0; idx--) {
-        if (PIECES[idx].at >= at && PIECES[idx].at < at + cells) let_go(idx, 0);
-    }
-}
-
-// Records that himem moved back to `at`.  Every piece that starts at or
-// past `at` is freed, and a piece that crosses `at` keeps only its cells
-// before it.
-static void back_to(uint64_t at) {
-    for(long idx=npieces - 1; idx >= 0; idx--) {
+        if (PIECES[idx].at >= to) continue;
         if (PIECES[idx].at >= at) let_go(idx, 0);
         else if (PIECES[idx].at + PIECES[idx].cells > at) let_go(idx, at - PIECES[idx].at);
     }
@@ -279,11 +279,7 @@ static void ran(context* ctx, int64_t at, int sp, int rsp, int64_t t, int64_t r)
         for(int idx=0; idx < rsp && idx < STACK_CELLS; idx++) DEEPEST_HELD[idx] = idx == rsp - 1 ? r : ctx->RSTACK[idx];
     }
     if (!HIMEM) return;
-    if ((HALLOC >= 0 && at == WORDS[HALLOC].at) || (HREUSE >= 0 && at == WORDS[HREUSE].at)) {
-        if (!inside(HREUSE, LEFT)) ASKING = LEFT;       // when hreuse calls halloc, the word that asked is still the one that called hreuse
-    } else if (HFREE >= 0 && at == WORDS[HFREE].at && sp >= 2) {
-        given_back(ucell(ctx->DSTACK[sp - 2]), ucell(t));
-    }
+    if ((HALLOC >= 0 && at == WORDS[HALLOC].at) || (HWORK >= 0 && at == WORDS[HWORK].at)) ASKING = LEFT;
     instruction ins = *(instruction*)&ctx->memory[at];
     if (!ins.lit.lit_f && (ins.jmp.op_type == OP_TYPE_JMP || ins.jmp.op_type == OP_TYPE_CALL)) LEFT = at;
 }
@@ -295,11 +291,13 @@ static void stored(context* ctx, int64_t addr, int64_t x, int64_t next, int rsp,
     uint64_t cell = ucell(addr), was, is = ucell(x);
     if (cell == HIMEM) {
         was = cell_now(HIMEM);
-        if (is > was) given(ctx, was, is - was, next - 1, rsp, r);
-        else if (is < was) back_to(is);
-    } else if (HOLE && cell == HOLE && inside(HREUSE, next - 1)) {
-        was = cell_now(HOLE);
-        if (is > was) given(ctx, was, is - was, next - 1, rsp, r);
+        if (is > was) given(ctx, was, is - was, (HITOP ? top_of(cell_now(HITOP)) : TO) - is, next - 1, rsp, r);
+        else if (is < was) given_back(is, was);
+    } else if (HITOP && cell == HITOP) {
+        was = top_of(cell_now(HITOP));
+        is = top_of(is);
+        if (is < was) given(ctx, is, was - is, is - cell_now(HIMEM), next - 1, rsp, r);
+        else if (is > was) given_back(was, is);
     } else if (cell < CELLS) {
         TOUCHED[cell] = 1;
     }
@@ -388,22 +386,18 @@ void heap_said(void) {
         uint64_t was = stored_to(&PIECES[idx]);
         if (was > a->stored) a->stored = was;
     }
-    uint64_t now = cell_now(HIMEM), kept = 0;
-    if (HOLE && cell_now(HOLE) >= FROM && cell_now(HOLE) + cell_now(HOLE + 1) <= now) kept = cell_now(HOLE + 1);
-    uint64_t extent = now > FROM ? now - FROM : 0;
+    uint64_t low = cell_now(HIMEM) - FROM, high = TO - (HITOP ? top_of(cell_now(HITOP)) : TO), taken = low + high;
 
-    fprintf(out, "the heap, as it was given out while the machine ran: from byte $%llx, cell $%llx\n",
-            (unsigned long long)(FROM * bytes), (unsigned long long)FROM);
-    fprintf(out, "  pieces given out: %ld.  The furthest it reached: byte $%llx, %llu bytes from its start",
-            given_out, (unsigned long long)(FURTHEST * bytes), (unsigned long long)((FURTHEST - FROM) * bytes));
-    if (FURTHEST_FOR >= 0) {
-        fprintf(out, ", for %s (%s)", named(ASKERS[FURTHEST_FOR].who), named(ASKERS[FURTHEST_FOR].of));
-    }
-    fprintf(out, "\n  when the machine stopped: %llu bytes from its start to byte $%llx; %llu held in %ld pieces, "
-            "%llu kept to be had again, %llu neither\n",
-            (unsigned long long)(extent * bytes), (unsigned long long)(now * bytes),
-            (unsigned long long)(held_now * bytes), npieces, (unsigned long long)(kept * bytes),
-            (unsigned long long)((extent > held_now + kept ? extent - held_now - kept : 0) * bytes));
+    fprintf(out, "the heap, as it was given out while the machine ran: from byte $%llx, cell $%llx, %llu bytes\n",
+            (unsigned long long)(FROM * bytes), (unsigned long long)FROM, (unsigned long long)((TO - FROM) * bytes));
+    fprintf(out, "  pieces given out: %ld.  The least that was free: %llu bytes",
+            given_out, (unsigned long long)(LEAST_FREE * bytes));
+    if (LEAST_FOR >= 0) fprintf(out, ", for %s (%s)", named(ASKERS[LEAST_FOR].who), named(ASKERS[LEAST_FOR].of));
+    fprintf(out, "\n  when the machine stopped: %llu bytes taken from its start and %llu from its end, %llu free; "
+            "%llu held in %ld pieces, %llu neither held nor free\n",
+            (unsigned long long)(low * bytes), (unsigned long long)(high * bytes),
+            (unsigned long long)((TO - FROM - taken) * bytes), (unsigned long long)(held_now * bytes), npieces,
+            (unsigned long long)((taken > held_now ? taken - held_now : 0) * bytes));
     fprintf(out, "  the stacks, %d cells each: the data stack had %d at the most, and the return stack %d, in %s",
             STACK_CELLS, DEEPEST, DEEPEST_RETURN, named(DEEPEST_AT >= 0 ? word_holding(DEEPEST_AT) : -1));
     if (OWN_NAMES >= 0 && OWN_DONE >= 0) {

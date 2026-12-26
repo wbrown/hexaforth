@@ -3,7 +3,8 @@
 \ The tools, two to a row: pencil and brush, eraser and line,
 \ rectangle and filled rectangle, oval and filled oval.
 
-include icons.fs        \ the tools' pictures
+require icons.fs        \ the tools' pictures
+require winplace.fs
 
 bulk
 create p-brick  $ff prow, $80 prow, $80 prow, $80 prow,
@@ -55,7 +56,7 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
 : (with-blk) ( xt a -- ) pblk !  execute ;
 
 : with-blk ( xt -- ok? ) \ with a block of memory at pblk
-    d# 1024 ['] (with-blk) with-room
+    BLKCELLS ['] (with-blk) with-room
 ;
 
 : mark? ( -- f ) \ has the block a canvas of this machine's?
@@ -121,9 +122,11 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
     2drop
 ;
 
+: cv-cells ( -- n ) pcv CELL + @ cv-h @ * ;
+
 : canvas ( -- ) \ in memory: as the disk has it, or white
     pcv @ if exit then
-    pcv CELL + @ cv-h @ *  dup >c hreuse  dup pcv ! ( cells a )
+    cv-cells dup halloc  dup pcv !                  ( cells a )
     swap  d# 0 RAW>SRC -rot  cells-fill
     d# 0 pdirty !
     paged? if
@@ -133,15 +136,17 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
     then
 ;
 
-: page-out ( -- ) \ written if drawn in, and out of memory
+\ written if drawn in, and out of memory; it stays in memory if
+\ memory was given out after it
+: page-out ( -- )
     pcv @ 0= if exit then
     paged? 0= if exit then
     pdirty @ if
         ['] cv-write with-blk 0= if d# 3 pstate ! exit then
         d# 1 pstate !  d# 0 pdirty !
     then
-    pcv @  pcv CELL + @ cv-h @ *  hgive
-    d# 0 pcv !
+    pcv @ cv-cells  2dup hlast? 0= if 2drop exit then
+    hgive  d# 0 pcv !
 ;
 
 : paint-front ( win -- )
@@ -429,7 +434,6 @@ create oxo 0 ,  create oin 0 ,
     2dup dot  2dup cv-inval
 ;
 
-header paint-click
 : paint-click ( x y win -- )
     pwin !  paint-init
     over d# 44 < if tool-click exit then
@@ -500,8 +504,19 @@ header paint-click
     then
 ;
 
-header paint-draw
 : paint-draw ( win -- )
     pwin !  paint-init
     copy-mode  ptools  phand  ppats-draw  pcanvas
 ;
+
+create paint-place #23 , #24 , #431 , #297 ,
+create paint-small #23 , #24 , #287 , #193 ,  \ a small screen's
+
+: paint-open ( title -- ) \ makes its window
+    >r
+    fb-h @ d# 576 < if paint-small else paint-place then placed
+    r> ['] paint-draw ['] ignore-key ['] paint-click
+    window drop
+;
+
+app HexaPaint paint-open

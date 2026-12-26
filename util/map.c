@@ -23,9 +23,10 @@
 //   The dictionary's headers, from the oldest to the newest, and the
 //   header pointer (hdp).
 //
-//   The heap: the memory allocated so far, from where the image left himem
-//   to where himem is now, and within it the block that has been freed for
-//   reuse (hole).  Memory does not record who allocated a block, and this
+//   The heap: the memory allocated from its start, from where the image
+//   left himem to where himem is now, and the memory allocated from its
+//   end, from where hitop is now to where the image left it.  Memory does
+//   not record who allocated a block, and this
 //   program does not guess.  The reference VM that watches the heap
 //   reports that for a machine it ran (bench/heap.c).
 //
@@ -66,9 +67,9 @@
 //                            to its limit
 //   the dictionary           used up to the header pointer, and free from
 //                            there to hdl
-//   the heap                 used from where the image left himem to where
-//                            himem is now, and free from there to the end
-//                            of the memory that can be allocated
+//   the heap                 free from himem to hitop, and used from where
+//                            the image left each of them to where it is
+//                            now
 //
 // Memory is cells, and nothing in the machine distinguishes code from
 // data: a page is the range one call instruction reaches, and which cells
@@ -273,8 +274,12 @@ static void rows_of(int state, const layout* m, const char* tables, const uint8_
     // The display, the data the image placed above it, and the heap.
     uint64_t himem = cell_named(m, tables, "himem");
     long heap_from = himem ? (long)cell_of(m->bytes, himem) : 0, heap_now = (long)NOW(himem);
-    long given_to = pushed_named(m, "mem-end");
-    if (!given_to) given_to = (long)(MEMORY / CELL_BYTES);
+    // The end of the smallest machine's memory is one more than a cell
+    // holds, and reads as 0.
+    uint64_t hitop = cell_named(m, tables, "hitop");
+    long heap_to = hitop ? (long)cell_of(m->bytes, hitop) : 0, top_now = (long)NOW(hitop);
+    if (!heap_to) heap_to = (long)(MEMORY / CELL_BYTES);
+    if (!top_now) top_now = (long)(MEMORY / CELL_BYTES);
     if (DISP_W) {
         long display_end = DISP_BASE + (long)(DISP_BANKS - 1) * DISP_BANK_STEP + (long)DISP_ROWS_PER_BANK * DISP_STRIDE;
         row_is(state, "the display", (size_t)DISP_BASE * CELL_BYTES, (display_end - DISP_BASE) * CELL_BYTES, -1, NO_UNIT);
@@ -284,8 +289,8 @@ static void rows_of(int state, const layout* m, const char* tables, const uint8_
         }
     }
     if (himem) {
-        row_is(state, "the heap", (size_t)heap_from * CELL_BYTES, (heap_now - heap_from) * CELL_BYTES,
-               (given_to - heap_now) * CELL_BYTES, CELLS);
+        row_is(state, "the heap", (size_t)heap_from * CELL_BYTES, (heap_now - heap_from + heap_to - top_now) * CELL_BYTES,
+               (top_now - heap_now) * CELL_BYTES, CELLS);
     }
 #undef NOW
 }
@@ -357,7 +362,7 @@ int main(int argc, char *argv[]) {
     // The nucleus's pointers: their values in the image, and their values
     // now.
     uint64_t dp = variable(tables, "dp"), hdp = variable(tables, "hdp"), cp = variable(tables, "cp");
-    uint64_t himem = variable(tables, "himem"), hole = variable(tables, "hole");
+    uint64_t himem = variable(tables, "himem"), hitop = variable(tables, "hitop");
     uint64_t data_then = cell_of(IMAGE.bytes, dp), data_now = in_memory(dp);
     // The header pointer holds a cell address, which is converted to a
     // byte address here.
@@ -435,15 +440,16 @@ int main(int argc, char *argv[]) {
     part_is(headers_from, headers_to, 0, "the dictionary: %d headers, %llu bytes of them made at run time",
             headers, (unsigned long long)(headers_now > headers_then ? headers_now - headers_then : 0));
 
-    // The heap, and the block in it that has been freed for reuse.
+    // The heap: what is allocated from its start, and from its end.
     if (heap_now > heap_then) {
         part_is(heap_then * CELL_BYTES, heap_now * CELL_BYTES, 0, "the heap: given out");
     } else {
         part_is(heap_then * CELL_BYTES, heap_then * CELL_BYTES, 0, "the heap starts here: nothing given out");
     }
-    uint64_t hole_at = hole ? in_memory(hole) : 0, hole_cells = hole ? in_memory(hole + 1) : 0;
-    if (hole_cells) {
-        part_is(hole_at * CELL_BYTES, (hole_at + hole_cells) * CELL_BYTES, 1, "given back, to be had again (hole)");
+    uint64_t top_then = hitop ? cell_of(IMAGE.bytes, hitop) : 0, top_now = hitop ? in_memory(hitop) : 0;
+    if (!top_then) top_then = MEMORY / CELL_BYTES;
+    if (top_now && top_now < top_then) {
+        part_is(top_now * CELL_BYTES, top_then * CELL_BYTES, 0, "the heap: given out from its end (hitop)");
     }
 
     // Everything non-zero that is in none of those parts.  A stretch is one

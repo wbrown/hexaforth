@@ -27,6 +27,7 @@
 #define TURN    150             // the time one turn is given
 #define STARTS  10000           // the longest wait for QEMU to start
 #define BOOTS   120000          // the longest wait for the desktop to come up
+#define TAKES   60000           // the longest wait for the machine to handle an event
 #define STEP    50              // the interval between checks while waiting
 
 // NAMED gives QEMU's name for each key whose name is not its character.
@@ -105,9 +106,9 @@ static const char* answer(void) {
     return(line);
 }
 
-// Sends QEMU a QMP command, and waits until QEMU answers with a result or
-// an error.
-static void command(const char* format, ...) {
+// Sends QEMU a QMP command, waits until QEMU answers with a result or an
+// error, and returns that answer.  It is valid until the next command.
+static const char* command(const char* format, ...) {
     va_list args;
     va_start(args, format);
     char* told = text_of(format, args);
@@ -116,7 +117,9 @@ static void command(const char* format, ...) {
     told[len++] = '\n';
     if (write(qmp, told, len) != (ssize_t)len) fail("it cannot be told");
     free(told);
-    for(const char* said = answer(); !strstr(said, "\"return\"") && !strstr(said, "\"error\""); said = answer());
+    const char* said = answer();
+    while(!strstr(said, "\"return\"") && !strstr(said, "\"error\"")) said = answer();
+    return(said);
 }
 
 // Copies a disk into a directory and returns the copy's path.  QEMU is
@@ -226,15 +229,89 @@ uint64_t qemu_cell(uint64_t address) {
     return(cell);
 }
 
-// Sends input events to the machine through QMP, and then waits one STEP.
+// The queue of each input device: how many buffers it has, and where in the
+// guest's memory its two rings are.  The second 16 bits of a ring count
+// the buffers put in it.  The device puts a buffer in the used ring for
+// each event, and the machine puts it back in the available ring when it
+// has handled the event (forth/virtio-input.fs, idev-give).
+static struct { unsigned buffers; uint64_t available, used; } inputs[4];
+static int ninputs;
+
+// Returns the number after a name in an answer of QEMU's.
+static uint64_t number_of(const char* said, const char* name) {
+    const char* at = strstr(said, name);
+    if (at == NULL || (at = strchr(at, ':')) == NULL) {
+        fprintf(stderr, "QEMU: it did not say %s: %s\n", name, said);
+        exit(EXIT_FAILURE);
+    }
+    return(strtoull(at + 1, NULL, 10));
+}
+
+// Asks QEMU for its input devices and their queues.
+static void inputs_find(void) {
+    static const char PATH[] = "\"path\": \"";
+    char* devices = text("%s", command("{\"execute\": \"x-query-virtio\"}"));
+    for(char* at = devices; (at = strstr(at, PATH)) != NULL;) {
+        at += strlen(PATH);
+        int len = (int)strcspn(at, "\"");
+        const char* said = command("{\"execute\": \"x-query-virtio-queue-status\", "
+                                   "\"arguments\": {\"path\": \"%.*s\", \"queue\": 0}}", len, at);
+        if (!strstr(said, "\"virtio-input\"")) continue;
+        if (ninputs == sizeof(inputs) / sizeof(inputs[0])) break;
+        inputs[ninputs].buffers = (unsigned)number_of(said, "\"vring-num\"");
+        inputs[ninputs].available = number_of(said, "\"vring-avail\"");
+        inputs[ninputs].used = number_of(said, "\"vring-used\"");
+        ninputs++;
+    }
+    free(devices);
+    if (!ninputs) {
+        fprintf(stderr, "QEMU: it has no input device\n");
+        exit(EXIT_FAILURE);
+    }
+}
+
+// Waits until the machine has handled every event it was sent, which is
+// when every buffer of every input device is available again.
+static void taken(void) {
+    if (!ninputs) inputs_find();
+    for(int n=0, waited=0; n < ninputs;) {
+        uint16_t available = (uint16_t)(qemu_cell(inputs[n].available) >> 16);
+        uint16_t used = (uint16_t)(qemu_cell(inputs[n].used) >> 16);
+        if ((uint16_t)(available - used) == inputs[n].buffers) {
+            n++;
+            continue;
+        }
+        if (waited++ > TAKES) {
+            fprintf(stderr, "QEMU: the machine has stopped taking events%s%s\n",
+                    desk_checking ? ", during the check: " : "", desk_checking ? desk_checking : "");
+            exit(EXIT_FAILURE);
+        }
+        wait_ms(1);
+    }
+}
+
+// Sends input events to the machine through QMP.
+static void events(const char* format, va_list args) {
+    char* said = text_of(format, args);
+    command("{\"execute\": \"input-send-event\", \"arguments\": {\"events\": [%s]}}", said);
+    free(said);
+}
+
+// The same, and then waits until the machine has handled them.
 static void event(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    char* said = text_of(format, args);
+    events(format, args);
     va_end(args);
-    command("{\"execute\": \"input-send-event\", \"arguments\": {\"events\": [%s]}}", said);
-    free(said);
-    wait_ms(STEP);
+    taken();
+}
+
+// The same, without waiting.
+static void event_now(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    events(format, args);
+    va_end(args);
 }
 
 // Presses or releases the key that QEMU calls `name`.
@@ -314,10 +391,20 @@ void desk_key(const char* name, const char* with) {
     free(held);
 }
 
+static const char POSITION[] = "{\"type\": \"abs\", \"data\": {\"axis\": \"x\", \"value\": %d}}, "
+                               "{\"type\": \"abs\", \"data\": {\"axis\": \"y\", \"value\": %d}}";
+
 void desk_pointer(int x, int y) {
-    event("{\"type\": \"abs\", \"data\": {\"axis\": \"x\", \"value\": %d}}, "
-          "{\"type\": \"abs\", \"data\": {\"axis\": \"y\", \"value\": %d}}",
-          x * 0x8000 / W + 1, y * 0x8000 / H + 1);
+    event(POSITION, x * 0x8000 / W + 1, y * 0x8000 / H + 1);
+}
+
+// The device drops a report when its queue is full.
+void desk_moves(int x0, int y0, int x1, int y1) {
+    for(int at=1; at <= abs(x1 - x0); at++) {
+        int x = x0 + (x1 > x0 ? at : -at), y = y0 + (y1 > y0 ? at : -at);
+        event_now(POSITION, x * 0x8000 / W + 1, y * 0x8000 / H + 1);
+    }
+    taken();
 }
 
 void desk_button(bool down) {

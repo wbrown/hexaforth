@@ -557,7 +557,7 @@ int main(int argc, char *argv[]) {
         }
         // The table is larger than the nucleus's data area, so it is
         // allocated in the memory above the image (halloc, machine.fs).
-        printf("decimal %d >c halloc constant tb  variable tp  tb tp !\n", met);
+        printf("decimal %d halloc constant tb  variable tp  tb tp !\n", met);
         printf(": t, tp @ !  1 tp +! ;\nhex\n");
         for(int at=0; at < met; at++) printf("%x t,%s", MET[at], at % 8 == 7 || at == met - 1 ? "\n" : " ");
         printf(": j2 %lx execute ;\n: j3 %lx execute ;\n: nv %lx execute ;\ndecimal\n", jtwo, jthree, never);

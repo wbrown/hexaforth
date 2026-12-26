@@ -1,77 +1,122 @@
-\ desk.fs - the desktop: bring up the devices, open the
-\ windows, run
+\ desk.fs - the desktop: the applications opened, from their
+\ source if they are not compiled, and the devices
 
-create t-repl ," Forth"
-create t-edit ," Editor"
-create t-view ," Mandrill"
-create t-calc ," Calculator"
-create t-paint ," HexaPaint"
+require tasks.fs
+
 create t-up   ," desktop"
 
-\ left, top, width and height: of the picture, the editor, the
-\ Words window, the calculator, the Forth window and HexaPaint
+\ ---- the applications: a record each (wm.fs, apps)
 
-create big-desk     \ for a screen of 576 rows or more
-    #250 , #40 , #514 , #532 ,
-    #250 , #150 , #518 , #300 ,
-    #140 , #184 , #482 , #388 ,
-    #626 , #300 , #138 , #238 ,
-    #12 , #32 , #406 , #280 ,
-    #180 , #140 , #431 , #297 ,
-
-create small-desk
-    #246 , #22 , #258 , #276 ,
-    -3 , #40 , #518 , #300 ,
-    #4 , #34 , #482 , #308 ,
-    #366 , #96 , #138 , #238 ,
-    #6 , #26 , #406 , #280 ,
-    #110 , #30 , #287 , #193 ,
-
-: place ( i -- x y w h ) \ where window i goes, on this screen
-    d# 2 lshift
-    fb-h @ d# 576 < if small-desk else big-desk then  +
-    dup @ swap  dup 1+ @ swap  dup CELL2 + @ swap  c# 3 + @
+: app-named ( c-addr u -- rec|0 ) \ the one of that title
+    >r >r  apps @
+    begin dup while
+        r> r@ over >r  3rd app-title >c label?
+        if rdrop rdrop exit then
+        @
+    repeat
+    rdrop rdrop
 ;
 
-: back-window ( -- ) \ HexaPaint
-    d# 5 place t-paint
-    ['] paint-draw ['] ignore-key ['] paint-click window drop
+: app-new ( c-addr u xt -- ) \ a record, the newest
+    align here  apps @ t,  apps !  t,
+    d# 0 t,  d# 0 t,  d# 0 t,  s,  align ;
+
+\ ends an application's source: word ( title -- ) opens its
+\ window
+header app
+: cw-app ( "title" "word" -- )
+    parse-name 2dup app-named ?dup if
+        nip nip  tick swap 1+ !  exit
+    then
+    tick app-new
 ;
 
-\ the picture's window, and the editor's, if there is a disk
-: disk-windows ( -- win|0 )
-    'blk-read @ 0= if d# 0 exit then
-    d# 0 place t-view
-    ['] view-draw ['] ignore-key d# 0 window  dup view-menu
-    d# 1 place t-edit
-    ['] edit-draw ['] edit-key d# 0 window drop
+: app-noted ( n -- ) \ entry n, if it is an application's
+    dup indexed? 0= if drop exit then
+    entry@  dup ENTRY-TYPE + uw@ TYPE-APP <> if drop exit then
+    count  2dup app-named if 2drop exit then
+    d# 0 app-new
 ;
 
-: tool-windows ( -- ) \ the Words window, the calculator, Forth
-    d# 2 place t-words
-    ['] words-draw ['] words-key ['] words-click window drop
-    d# 3 place t-calc
-    ['] calc-draw ['] calc-key ['] calc-click window drop
-    tclear term-ok
-    repl-start
-    d# 4 place t-repl
-    ['] term-draw ['] repl-key d# 0 window drop
+\ a record for each application of the disks that has none, with
+\ 0 for its word
+: apps-noted ( -- )
+    d# 0 begin
+        dup ENTRIES DRIVES * xor
+    while
+        dup app-noted 1+
+    repeat
+    drop
 ;
 
-: picture-start ( win|0 -- ) \ the picture, in its window
-    ?dup 0= if exit then
-    >r  picture-blk  d# 0 place 2swap 2drop
-    swap d# 2 - swap d# 20 -
-    ['] view-load catch if 2drop drop d# 0 then
-    r> win-data !
+\ ---- an application's source, compiled
+
+: app-source ( rec -- )
+    app-title >c count include-named flush ;
+
+header apps-compiled
+: apps-compiled ( -- ) \ every application the disks have
+    find-disks apps-noted  apps @
+    begin dup while
+        dup 1+ @ 0= if dup >r app-source r> then  @
+    repeat
+    drop
+;
+
+: progress ( label i n -- ) \ calc.fs 3/11
+    rot >c count type space  swap (.) [char] / emit (.) ;
+
+\ block i of a file's n starts: on the serial line, and in the
+\ status
+: progress-said ( label i n -- )
+    3dup dotted
+    over 0= if 2drop drop exit then
+    cursor-off  true status-box fill-rect  p-black pattern !
+    ['] progress status-draw
+    cursor-show  key? drop
+;
+
+\ xt ( rec -- ) is run; app-failed has the record if it throws
+: app-tried ( rec xt -- )
+    over >r attempt if drop r@ app-failed ! then  rdrop ;
+
+: app-compiled ( rec -- )
+    'block-said @ >r  ['] progress-said 'block-said !
+    ['] app-source app-tried  r> 'block-said !
+;
+
+: app-run ( rec -- ) dup app-title swap 1+ @ execute ;
+
+\ the job: its window is opened, and first it is compiled if it
+\ is not
+: app-launched ( rec -- )
+    ['] uart-emit 'emit !
+    launching
+    dup 1+ @ 0= if dup app-compiled then
+    dup 1+ @ if ['] app-run app-tried else drop then
+    launched
+;
+
+: launch ( rec -- ) \ by the task that compiles
+    ['] app-launched over app-job to-compiler ;
+
+\ ---- the desktop
+
+: apps-open ( -- ) \ each that is compiled, the newest first
+    apps @
+    begin dup while
+        dup 1+ @ if dup >r app-run r> then  @
+    repeat
+    drop
 ;
 
 header windows
-: windows ( -- ) \ open them; ^Q with none open ends it
+: windows ( -- ) \ ^Q with no window open ends it
     no-windows
-    find-disks
-    back-window  disk-windows  tool-windows
-    wm-regions  picture-start
+    find-disks  apps-noted
+    ['] launch 'launch !
+    compiler-start
+    apps-open
     t-up >c count type cr
     event-loop
 ;

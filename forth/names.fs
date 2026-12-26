@@ -9,6 +9,10 @@ header tcalign : cw-tcalign ( -- ) align ;
 header tcell, : cw-tcell, ( x -- ) t, ;
 header tc, : cw-tc, ( c -- ) tc, ;
 
+\ , and ' as a definition says them
+header t, : cw-t, ( x -- ) t, ;
+header tick : cw-tick ( "name" -- xt ) tick ;
+
 header 2variable : cw-2variable ( "name" -- )
     tcreate  d# 0 t,  d# 0 t,
 ;

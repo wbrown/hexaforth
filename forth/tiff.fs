@@ -7,7 +7,7 @@
 
 create img 0 ,          \ the image in hand: its record
 
-$18 constant IMG-CELLS  \ even, as hreuse gives
+$18 constant IMG-CELLS
 
 header tw : tw ( -- a ) img @ ;       \ width
 header th : th ( -- a ) img @ 1+ ;    \ height
@@ -60,7 +60,7 @@ target
 header HALFMASK : half-mask HALFMASK ;
 
 : new-image ( -- )
-    IMG-CELLS >c halloc  dup img !
+    IMG-CELLS hwork  dup img !
     d# 0 swap IMG-CELLS cells-fill
 ;
 
@@ -144,15 +144,12 @@ header HALFMASK : half-mask HALFMASK ;
     tstrips @ 0= d# 38 -throw
     trps @ 1- th @ u< 0= if th @ trps ! then
     tw @ tspp @ *  BLOCK-CHARS +  CELLB +
-    CELLB 1- + c> 1+ d# -2 and  dup traw !
-    >c hreuse raw !
+    CELLB 1- + c>  dup traw !  hwork raw !
 ;
 
 header tiff-open
 : tiff-open ( blk# -- img ) \ the TIFF that starts at a block
-    IMG-CELLS >c hreuse  dup img !
-    d# 0 swap IMG-CELLS cells-fill
-    tiff-base !
+    new-image  tiff-base !
     d# 1 tspp !  d# 1 tcomp !  d# 1 tphoto !
     tiff-header tiff-tags tiff-window
     img @
@@ -219,7 +216,7 @@ header tiff-close
 : row-there ( -- ) \ the next row is all in the window
     tw @ tspp @ * d# 3 lshift  tbn @ -
     CELLBITS 1- + BITSHIFT rshift       ( n ) \ cells to fetch
-    dup tbp @ + wend @ u> if
+    dup  wend @ tbp @ -  u> if          \ more than are left
         tbp @ raw @  wend @ tbp @ -  dup >r cells-move
         raw @ dup tbp !  r> + wend !
         dup raw @ +                     ( n need )

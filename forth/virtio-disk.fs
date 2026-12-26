@@ -14,9 +14,7 @@
 \   16, 18, 20  where the descriptors, what is offered and
 \        what is done are
 
-lacks? dev! [if]
-include reg.fs
-[then]
+require reg.fs
 
 \ The memory shared with the device: the last cells of memory
 \ (top-kept).  Offsets are in bytes and fields are

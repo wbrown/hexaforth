@@ -28,11 +28,11 @@ header nidev create nidev  0 ,     \ how many devices there are
 : idev-init ( -- ) \ vdev is at an input device
     vhello
     d# 64 vqueue                            ( desc avail used )
-    d# 48 halloc >r
+    d# 6 halloc >r
     r@ c# 3 + !  r@ CELL2 + !  r@ CELL + !
     vdev @ r@ !
     d# 0 r@ c# 4 + !
-    d# 512 halloc r@ c# 5 + !
+    d# 64 halloc r@ c# 5 + !
     d# 0 begin dup d# 64 < while r@ idev-buffer 1+ repeat drop
     d# 64 d# 1 r@ CELL2 + @ ring i!
     vgo
@@ -74,15 +74,15 @@ header input-init
     d# 0 d# 10 vcell!
 ;
 
-: idev-poll ( dev -- )
-    >r
+: idev-poll ( dev -- ) \ the events it has now, and none after
+    dup >r  c# 3 + @ d# 1 swap ring i@      ( end ) ( R: dev )
     begin
-        d# 1 r@ c# 3 + @ ring i@  r@ c# 4 + @ <>
+        dup r@ c# 4 + @ <>
     while
         r@ idev-take 'event @ execute
         r@ idev-give
     repeat
-    rdrop
+    drop rdrop
 ;
 
 header input-poll

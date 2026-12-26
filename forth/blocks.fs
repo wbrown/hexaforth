@@ -25,7 +25,7 @@ header blk-write
 \ One block buffer, where a byte has an address.
 
 W32+? [if]
-: blk-room ( -- a ) d# 1024 halloc ;
+: blk-room ( -- a ) BLKCELLS halloc ;
 [else]
 bulk
 create blk-cells #1024 allot

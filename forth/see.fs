@@ -1,6 +1,8 @@
 \ see.fs - a decompiler, and a window that browses the
 \ dictionary with it
 
+require text.fs  require winplace.fs
+
 \ A definition is read twice: for where it ends and its loops
 \ begin, and then for its tokens.
 
@@ -68,46 +70,51 @@ create k-store  ," !"
 
 \ ---- the names on the disk, from NAMES-BLK (cross.fs,
 \ name-tables), a block at a time
-create nm-buf 0 ,   \ the buffer, or 0 while it is not taken
-create nm-blk 0 ,   \ the block of the file it holds
+\ Two buffers: where each is, or 0 while it is not taken, and
+\ the block it holds.
+create nm-file 0 , 0 ,  \ for the image's names,
+create nm-own 0 , 0 ,   \ and for those of what a boot compiled
 create nm-ix 0 ,    \ the first block's counts and keys, kept
-create nm-mark 0 ,  \ where memory was before the buffer was
-create nm-end 0 ,   \ taken, and after
 
-: nm-block ( blk -- a ) \ a block of the file, in the buffer
-    dup nm-blk @ = if drop nm-buf @ exit then
-    d# -1 nm-blk !
-    dup NAMES-BLK +  nm-buf @ swap blk-read
-    nm-blk !  nm-buf @
+: nm-empty ( -- ) d# -1 dup nm-file 1+ !  nm-own 1+ ! ;
+
+: nm-block ( blk buf -- a ) \ a block, in the buffer
+    2dup 1+ @ = if nip @ exit then
+    d# -1 over 1+ !  >r
+    r@ @ over NAMES-BLK + blk-read
+    r@ 1+ !  r> @
 ;
 
 header names? : names? ( -- f ) \ are they in?
-    nm-buf @ 0<> ;
+    nm-file @ 0<> ;
 
-: names-gone ( -- ) nm-mark @ himem !  d# 0 nm-buf ! ;
+: ix-cells ( a -- n ) \ the cells of the counts and keys at a
+    dup @ swap 1+ @ + CELL2 + ;
 
-: (names-load) ( -- ) \ if the file is this image's
+: (names-load) ( -- ) \ throws if the file is another image's
     flush
-    BLKCELLS >c halloc nm-buf !  d# -1 nm-blk !
-    d# 0 nm-block
-    dup @ tstamp @ <> if drop names-gone exit then
-    1+  dup @ over 1+ @ + CELL2 +       ( from cells )
-    dup >c halloc  dup nm-ix !  swap cells-move
-    himem @ nm-end !
+    BLKCELLS 2* halloc  dup nm-file !  BLKCELLS + nm-own !
+    nm-empty
+    d# 0 nm-file nm-block  dup @ tstamp @ <> d# 8 -throw
+    1+  dup ix-cells                    ( from cells )
+    dup halloc  dup nm-ix !  swap cells-move
 ;
 
 header names-load
 : names-load ( -- )
     names?  'blk-read @ 0=  or if exit then
-    himem @ nm-mark !
-    ['] (names-load) catch if names-gone then
+    himem @ >r
+    ['] (names-load) catch if r@ himem !  d# 0 nm-file ! then
+    rdrop
 ;
 
+\ they stay in if memory was given out after them
 header names-unload
 : names-unload ( -- )
     names? 0= if exit then
-    himem @ nm-end @ <> if exit then  \ memory taken since
-    names-gone
+    nm-empty
+    nm-ix @ dup ix-cells  2dup hlast? 0= if 2drop exit then
+    hgive  nm-file @ BLKCELLS 2* hgive  d# 0 nm-file !
 ;
 
 \ a table is the blocks from b0 up to b1: by xt, and by number
@@ -143,16 +150,16 @@ header names-unload
 
 : nm-find ( key b1 b0 -- rec|0 ) \ in a table
     rot dup >r -rot nm-blk-of  r> swap
-    ?dup if nm-block rec-find exit then
+    ?dup if nm-file nm-block rec-find exit then
     drop d# 0
 ;
 
 \ the names of the words a boot compiled (files.fs, own-kept)
-: own-block ( b -- a ) own-kept @ + NAMES-BLK - nm-block ;
+: own-block ( b -- a )
+    own-kept @ + NAMES-BLK - nm-own nm-block ;
 
-: own-has? ( xt b -- f ) \ may block b have the word at xt?
-    2* own-ix +  2dup @ < if 2drop false exit then
-    1+ @ > 0= ;
+: own-has? ( x a -- f ) \ is x from the least at a to the most?
+    2dup @ < if 2drop false exit then  1+ @ > 0= ;
 
 \ the record of the word at xt: not one whose key is a number
 : own-in ( xt a -- rec|0 ) \ of the records of a block
@@ -170,7 +177,7 @@ header names-unload
     names? 0= if drop d# 0 exit then
     >r  own-kept 1+ @ negate                ( -n ) ( R: xt )
     begin dup while
-        r@ over own-kept 1+ @ + own-has? if
+        r@ over own-kept 1+ @ + own-ix-of own-has? if
             r@ over own-kept 1+ @ + own-block own-in
             ?dup if nip rdrop exit then
         then
@@ -287,8 +294,12 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
     names? 0= if drop d# 0 exit then
     own-kept 1+ @ negate                    ( n -b )
     begin dup while
-        2dup own-kept 1+ @ + own-block data-in
-        ?dup if nip nip exit then
+        2dup own-kept 1+ @ +  dup own-ix-of CELL2 +
+        3rd swap own-has? if
+            own-block data-in  ?dup if nip nip exit then
+        else
+            2drop
+        then
         1+
     repeat
     nip
@@ -328,13 +339,8 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 : xt? ( n -- f ) \ may the number be an execution token?
     dup CODE-BASE - CODE-SIZE u< swap h# 1001 - h# fff u< or ;
 
-meta
-:: DATA-CELLS \ cells of data and of headers, from VARS
-    code-base 2* data-base - byte-shift rshift literal ;
-target
-
 : snum ( n -- )
-    dup VARS - DATA-CELLS u< if                 \ in data space
+    dup data? if
         dup lit>hdr ?dup if nip sname exit then
         dup data>lbl ?dup 0= if dup own-data then
         ?dup if
@@ -641,7 +647,8 @@ target
     begin
         2dup xor
     while
-        swap >r dup >r nm-block newest-in  r> 1+ r> swap
+        swap >r dup >r nm-file nm-block newest-in
+        r> 1+ r> swap
     repeat
     2drop
 ;
@@ -740,29 +747,17 @@ create hovp 0 ,  \ where it is noted in mt,
 create hovx 0 ,  \ and its box: left, top and width
 create hovy 0 ,
 create hovw 0 ,
-header t-words create t-words ," Words"
 
-create wfrom 0 ,  \ where memory was before the text's,
-create wto 0 ,    \ and after
+\ the text and the notes, in one piece
+: words-cells ( -- n ) WCELLS  WLINKS WINSTRS + d# 3 *  + ;
 
-: (words-in) ( -- )
-    WCELLS dup >c halloc swap false wtext text-new
-    WLINKS d# 3 * >c halloc lk !  WINSTRS d# 3 * >c halloc mt !
+: words-at ( a -- ) \ they are in the cells from a, and empty
+    dup WCELLS false wtext text-new
+    WCELLS +  dup lk !  WLINKS d# 3 * +  mt !
+    d# 0 nlk !  d# 0 nmt !  d# 0 wdone !
 ;
 
-: words-in ( -- )
-    names-load  wtext @ if exit then
-    himem @ wfrom !  d# 0 wdone !
-    ['] (words-in) catch if wfrom @ himem !  d# 0 wtext ! then
-    himem @ wto !
-;
-
-: words-out ( -- )
-    wtext @ if
-        himem @ wto @ = if wfrom @ himem !  d# 0 wtext ! then
-    then
-    names-unload
-;
+: words-back ( win -- ) drop names-unload ;
 
 \ Each goes along a chain for each-chain.
 
@@ -1007,14 +1002,11 @@ create wmade 0 ,  \ the header laid last when the list went
     dup wmade !  hdr>i d# 0 max wtop !
 ;
 
-: words-front ( win -- ) drop words-in wnewest ;
-
 \ the first time it is drawn: the word made last is shown
 : wfirst ( -- )
     true winit !  wnewest  wtop @ wpick
     wwin @ CELL2 + @ PXSHIFT rshift d# 2 +  dup hovk 1+ !
-    d# 18 * >c halloc hovk !
-    ['] words-front wwin @ win-front !
+    d# 18 * halloc hovk !
     ['] words-moved 'moved !  ['] hov-overlay 'overlay !
 ;
 
@@ -1048,7 +1040,7 @@ create wmade 0 ,  \ the header laid last when the list went
     wtext tb.lines @ ;
 
 : wdecomp ( -- ) \ the definition shown, into the text
-    wxt @ wdone !  wtext text-clear
+    names-load  wxt @ wdone !  wtext text-clear
     d# 0 scol !  d# 0 srow !  d# 0 nlk !  d# 0 nmt !
     d# 0 sface !
     ['] gtok 'tok !  ['] gnl 'nl !
@@ -1066,15 +1058,21 @@ create wmade 0 ,  \ the header laid last when the list went
 
 : wdef ( -- ) \ the definition, on the right
     false d# 108 d# 0 d# 1 wlines d# 4 lshift fill-rect
-    wtext @ 0= if exit then
     wxt @ wdone @ <> if wdecomp then
     wsrc @ wtext text-line  wrows wsrc @ - wlines min
     d# 112 d# 0 draw-lines  wmarks
 ;
 
+: words-front ( win -- ) drop wnewest ;
+
+: words-hooks ( -- )
+    ['] words-front wwin @ win-front !
+    ['] words-back wwin @ win-back !
+;
+
 header words-draw : words-draw ( win -- )
-    wwin !  winit @ 0= if wfirst then
-    words-in  wlist wdef  top wwin @ <> if words-out then
+    wwin !  winit @ 0= if wfirst words-hooks then
+    wlist wdef  top wwin @ <> if names-unload then
 ;
 
 create wsel0 0 ,  \ the choice and the top of the list before
@@ -1143,3 +1141,13 @@ header words-click : words-click ( x y win -- )
     repeat
     drop
 ;
+
+create words-place #1 , #32 , #482 , #388 ,
+
+: words-open ( title -- ) \ makes its window
+    words-cells halloc words-at
+    >r words-place placed r>
+    ['] words-draw ['] words-key ['] words-click window drop
+;
+
+app Words words-open

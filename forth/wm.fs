@@ -31,10 +31,24 @@ header win-menu  : win-menu  ( win -- a ) c# 11 + ;  \ or 0
 header win-front : win-front ( win -- a ) c# 12 + ;
 header win-back  : win-back  ( win -- a ) c# 13 + ;
 
+\ An application's record: the record before it, or 0; the word
+\ ( title -- ) that opens its window, or 0 until its source is
+\ compiled; three cells for its job (tasks.fs); and its title.
+header apps create apps 0 ,     \ the newest
+header app-job   : app-job   ( rec -- job ) CELL2 + ;
+header app-title : app-title ( rec -- title ) c# 5 + ;
+\ ( rec -- ): what picking one that has no window does
+header 'launch create 'launch 0 ,
+
+: told ( win a -- ) \ a window's hook, if it has one
+    @ ?dup if execute else drop then ;
+
+\ The front window is told first, and gives its memory back.
 header window
 : window ( x y w h title draw key click -- win )
     nawin @ MAX-WINS = d# 8 -throw
-    d# 14 >c halloc >r
+    top ?dup if dup win-back told then
+    d# 14 halloc >r
     new-port r@ c# 8 + !
     new-rgn r@ c# 9 + !
     d# 0 r@ win-data !  d# 0 r@ win-menu !  d# 0 r@ win-front !
@@ -45,6 +59,8 @@ header window
     r@ nawin @ cells awins + !  d# 1 nawin +!
     r>
 ;
+
+header ignore-key : ignore-key ( c win -- ) 2drop ;
 
 nearby
 header content : content ( win -- x y ) \ inside the frame
@@ -351,15 +367,67 @@ target
     2drop
 ;
 
-: draw-desk ( -- ) \ menu bar, then grey
-    true d# 0 d# 0 fb-w @ d# 19 fill-rect
-    false d# 0 d# 19 fb-w @ hline
+\ ---- the status, left of the lights: the bytes free for code,
+\ or the application whose source did not compile
+
+create status-size #136 , #18 ,
+create cp-seen 0 ,      \ cp when the loop last looked
+header app-failed create app-failed 0 ,     \ its record, or 0
+
+header status-box
+: status-box ( -- x y w h )
+    lights 1- disk-x status-size @ -  d# 0
+    status-size @  status-size 1+ @ ;
+
+: status-text ( -- )
+    app-failed @ ?dup if
+        app-title >c count type  say"  failed"  exit
+    then
+    code-free (.)  say"  code free"
+;
+
+\ what xt prints, in sans and with its end at the box's
+header status-draw
+: status-draw ( i*x xt -- )
+    base @ >r decimal  sb-begin execute sb-end  r> base !
+    sans font !
+    status-box 2drop drop  status-size @ +
+    sbuf d# 0 sbn @ chars-width -  d# 2 sb-draw
+    plain-font font !
+;
+: draw-status ( -- ) ['] status-text status-draw ;
+
+: status-follow ( -- ) \ once each pass of the event loop
+    cp @  dup cp-seen @ = if drop exit then
+    cp-seen !  status-box inval-rect
+;
+
+: status-seen ( -- ) \ a press or a key: the bytes free again
+    app-failed @ if d# 0 app-failed !  status-box inval-rect then
+;
+
+: draw-titles ( -- ) \ the menus' titles
     sans font !
     sysmenu d# 0 bar-title menu-tw !
     top-menu ?dup if menu-tw @ bar-title else d# 0 then
     menu-tw2 !
+;
+
+: stale? ( x y w h -- f ) \ is any of it being painted?
+    rwin @ rect-rgn  ru @ rwin @ rtmp @ rgn-and
+    rtmp @ rgn-empty? 0= ;
+
+: draw-bar ( -- ) \ the menu bar, or only its lights
+    true d# 0 d# 0 fb-w @ d# 19 fill-rect
+    false d# 0 d# 19 fb-w @ hline
+    d# 0 d# 0 lights 1- disk-x d# 19 stale?
+    if draw-titles draw-status then
     draw-disk
     plain-font font !
+;
+
+: draw-desk ( -- ) \ the bar if it is out of date, then grey
+    urect CELL + @ d# 20 < if draw-bar then
     p-gray pattern !
     d# 0 d# 20 fb-w @ fb-h @ d# 20 - pat-rect
 ;
@@ -585,9 +653,6 @@ create closing 0 ,  \ the window whose x was pressed, or 0
     d# 0 held !  track  d# 0 'track !
 ;
 
-: told ( win a -- ) \ a window's hook, if it has one
-    @ ?dup if execute else drop then ;
-
 \ the new front window and the bar are out of date, and the
 \ old front window and the new are told
 : front-changed ( old -- )
@@ -668,12 +733,42 @@ create closing 0 ,  \ the window whose x was pressed, or 0
     menu-open @ >r  menu-up  r> c# 3 + @ execute
 ;
 
+: windowed? ( rec -- f ) \ has the application a window?
+    app-title >r  awins nawin @ bounds
+    begin
+        2dup xor
+    while
+        dup @ c# 4 + @ r@ = if 2drop rdrop true exit then
+        1+
+    repeat
+    2drop rdrop false
+;
+
+\ the record that i of those with no window come before, or 0,
+\ and -i with 1 added for each that did
+: unwindowed ( -i rec -- -i' rec'|0 )
+    begin
+        dup
+    while
+        dup windowed? 0= if
+            over 0= if exit then  swap 1+ swap
+        then
+        @
+    repeat
+;
+
 \ the windows' menu: a line a window, the last made first, bold
-\ if it is open.  Picking one brings it to the front, and opens
-\ it if it was closed.
+\ if it is open, and then a line an application that has none.
+\ Picking a window brings it to the front, and opens it if it
+\ was closed.
 : menu-win ( i -- win ) nawin @ 1- swap - cells awins + @ ;
-: wins-n ( -- n ) nawin @ ;
+: menu-app ( i -- rec )
+    nawin @ swap - apps @ unwindowed nip ;
+: wins-n ( -- n )
+    d# -1 TOPBIT lshift  dup apps @ unwindowed drop
+    swap -  nawin @ + ;
 : wins-line ( i -- title bold? )
+    dup nawin @ < 0= if menu-app app-title false exit then
     menu-win dup c# 4 + @  swap win-i 0< 0= ;
 : reopen ( win -- ) \ a closed window, at the front
     end-press
@@ -682,7 +777,19 @@ create closing 0 ,  \ the window whose x was pressed, or 0
     r> front-changed
 ;
 
+\ before an application's window is opened, and after: the front
+\ window is told, and then the one that is the front one now
+header launching
+: launching ( -- )
+    menu-open @ if menu-up then
+    end-press redraw-top  top ?dup if dup win-back told then ;
+header launched
+: launched ( -- ) d# 0 front-changed ;
+
 : wins-pick ( i -- )
+    dup nawin @ < 0= if
+        menu-app 'launch @ ?dup if execute else drop then  exit
+    then
     menu-win dup win-i
     dup 0< if drop reopen exit then
     nip
@@ -723,6 +830,7 @@ create closing 0 ,  \ the window whose x was pressed, or 0
 ;
 
 : press ( -- )
+    status-seen
     menu-open @ if
         menu-line dup 0< if drop menu-up else menu-pick then
         exit
@@ -779,6 +887,7 @@ create quitting 0 ,
 \ ^Q closes the front window, or with none open leaves the
 \ desktop; ^W is the next window
 : on-key ( c -- )
+    status-seen
     menu-open @ if menu-up then
     dup d# 17 = if
         drop
@@ -853,7 +962,7 @@ header event-loop : event-loop ( -- )
     begin
         'poll @ execute
         drag-follow
-        disk-light
+        disk-light  status-follow
         refresh
         pause
         quitting @

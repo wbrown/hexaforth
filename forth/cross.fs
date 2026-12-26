@@ -24,10 +24,11 @@ variable reading    false reading !     \ true while gforth compiles a file of t
 : tcells    tcell * ;
 : tcell+    tcell + ;
 
-131072 allocate throw constant tflash       \ bytes, target flash
-131072 cells allocate throw constant _tbranches   \ branch targets, one cell per byte address
-tflash      131072 erase
-_tbranches  131072 cells erase
+131072 constant image-bytes
+image-bytes allocate throw constant tflash  \ bytes, target flash
+image-bytes cells allocate throw constant _tbranches   \ branch targets, one cell per byte address
+tflash      image-bytes erase
+_tbranches  image-bytes cells erase
 : tbranches cells _tbranches + ;
 
 variable tdp                    \ Data pointer
@@ -37,7 +38,7 @@ variable dsave
 : hdr> ( -- ) tdp @ thp !  dsave @ tdp ! ;      \ and go back to the data
 variable tcp    0 tcp !         \ Code pointer
 : there     tdp @ ;
-: islegal   ;
+: islegal   dup image-bytes u< 0= abort" past the end of the image" ;
 : tc!       islegal tflash + c! ;
 : tc@       islegal tflash + c@ ;
 : tw!       islegal tflash + w! ;
@@ -362,20 +363,24 @@ variable lower                                  \ where code was being compiled 
 
 \ n code-page continues code on page n, from where that page's
 \ code stopped.  The plain build ignores this, and starts a new
-\ page before any definition that begins in the last quarter of
-\ a page (?own-page).
+\ page as the nucleus does for typed source: before a definition
+\ that would begin past page-starts (?own-page).
+$e00 constant page-starts   \ how many instructions into a page a definition may begin (cpr, nuc.fs)
 variable page-min   \ the byte where the first page after page 1 starts (code-base, as bytes)
 16 constant code-pages
 create page-at code-pages cells allot   page-at code-pages cells erase   \ for each page, the byte its code has reached
 : page-kept ( -- ) tcp @  tcp @ $2000 / cells page-at +  ! ;
 : code-top ( -- byte ) page-kept  0  code-pages 0 do page-at i cells + @ max loop ;    \ the end of the last page's code
-: next-page ( -- ) code-top $1fff + $2000 negate and  page-min @ max  org ;
+: page-up ( byte -- byte' ) $1fff + $2000 negate and ;
+: page-full? ( byte -- f ) $1fff and page-starts 2* u> ;    \ may no definition begin there?
+: next-page ( -- ) code-top page-up  page-min @ max  org ;
+: code-next ( -- byte ) code-top dup page-full? if page-up then ;   \ where the machine's own code goes on (cpn, nuc.fs)
 : code-page ( n -- )
     plain @ if drop exit then
     page-kept  dup cells page-at + @ ?dup if nip else $2000 * then  org
 ;
 : ?own-page ( -- ) \ before a definition, in the plain build
-    plain @  tcp @ $2000 u< 0= and  tcp @ $1fff and $1800 u> and
+    plain @  tcp @ $2000 u< 0= and  tcp @ page-full? and
     if next-page then
 ;
 
@@ -427,7 +432,13 @@ variable said-order  0 said-order !         \ the headers' numbers in the order 
 \ file is read again as text, and a name is what has no space in
 \ it.  \ and ( are names; what is after \ on its line, or between
 \ ( and ), is not counted.  `says` counts a file that cross.fs
-\ does not compile, and every file it includes.
+\ does not compile, and every file it includes or requires, a
+\ required one once.
+wordlist constant said-files                \ a word for each file `says` has counted because it was required
+: said-file? ( c-addr u -- f ) \ has it been?  It has from now on
+    2dup said-files search-wordlist if drop 2drop true exit then
+    get-current >r  said-files set-current  nextname create  r> set-current  false
+;
 wordlist constant said-counts               \ a word a name, with how often it is said
 : said-count ( c-addr u -- a | 0 ) said-counts search-wordlist if >body else 0 then ;
 : count-said ( c-addr u -- ) \ what is longer than a name can be is none
@@ -459,9 +470,11 @@ wordlist constant said-counts               \ a word a name, with how often it i
             count-said  [char] ) past-char
         else 2dup s" include" compare 0=  follows? and if
             2drop  token  dup if save-mem true recurse else 2drop then
+        else 2dup s" require" compare 0=  follows? and if
+            2drop  token  save-mem  2dup said-file? if 2drop else true recurse then
         else
             count-said
-        then then then
+        then then then then
     repeat
     2drop 2drop
     r> free throw
@@ -831,8 +844,12 @@ variable included#  0 included# !
 : one-run ( from -- bytes ) \ the code from there, if it is one run of one page
     tcp @ over $2000 / over $2000 / =  2 pick 2 pick u> 0=  and if swap - else 2drop 0 then ;
 
+variable marking  false marking !           \ true if the next file is included by require
+: loaded-word ( a u -- ) \ define the word of a required file's name (require)
+    2>r  s" header " 2r@ s+  s"  : " s+  2r> s+  s"  ;" s+  evaluate
+;
 : include-measured ( a u -- ) \ include a file, and write its line of the .sizes
-    { a u }
+    marking @  false marking !  { a u marked }
     a u basename { na nu }
     tcp @ tdp @ thp @ + tbp @ + hdr-bytes @ lbl-bytes @ { c d h l }
     file-now @ { was }
@@ -840,11 +857,22 @@ variable included#  0 included# !
     1 included-deep +!  1 included# +!
     a u false said-in
     a u included-whole
+    marked if a u loaded-word then
     -1 file-now @ cells file-open + +!  was file-now !
     na nu  c one-run  tdp @ thp @ + tbp @ + d -  hdr-bytes @ h -  lbl-bytes @ l -  c 2/  included-deep @  size-line
     -1 included-deep +!
 ;
 :: include  parse-name save-mem include-measured ;
+\ require FILE: included, unless the program has a word of the
+\ file's name, which is defined when a file so included is done.
+\ The word does nothing.  The nucleus's require looks for the
+\ same word (files.fs).
+:: require ( "name" -- )
+    parse-name save-mem
+    2dup target-wordlist search-wordlist if drop 2drop exit then
+    2dup basename file-id cells file-open + @ abort" a file requires itself, or one that requires it"
+    true marking !  include-measured
+;
 \ says FILE: the names in the file and in what it includes are
 \ counted (said-in).  It is not compiled here.
 :: says  parse-name save-mem true said-in ;
@@ -874,9 +902,9 @@ variable near-files                             \ how many files had been includ
 :: include-rom  s" ROM" getenv dup 0= if 2drop s" port-disk.fs" then save-mem include-measured ;
 :: include-fused  s" FUSED" getenv dup 0= if 2drop s" fused.fs" then save-mem include-measured ;
 
-:: lacks? ( "name" -- f ) parse-name target-wordlist search-wordlist if drop false else true then ;
-
 variable top-kept  0 top-kept !     \ the cells at the top of memory that the ROM's driver keeps
+: heap-end ( -- cell ) \ the cell after the last that is anyone's to take
+    1 addr-bits lshift top-kept @ - cell-mask and ;
 
 :: bulk ( -- )
     in-bulk @ abort" bulk within bulk"  true in-bulk !
@@ -1328,11 +1356,14 @@ variable ordered  false ordered !           \ true once the headers are linked i
 \ The labels, kept in lflash for name-tables.  A label is: the
 \ cell of lflash the label before starts at, or 0; its value;
 \ and its name, packed as a header's.  Cell 0 is not used.
-65536 allocate throw constant lflash
-lflash 65536 erase
+65536 constant labels-room                  \ bytes
+labels-room allocate throw constant lflash
+lflash labels-room erase
 variable lp  cell-bytes lp !                \ where the next goes, in bytes
 
-: lc,    ( c -- ) lflash lp @ + c!  1 lp +! ;
+: lc,    ( c -- )
+    lp @ labels-room = abort" there are more labels than cross.fs has room for"
+    lflash lp @ + c!  1 lp +! ;
 : lcell, ( x -- ) cell-bytes 0 do dup $ff and lc, 8 rshift loop drop ;
 : lname, ( c-addr u -- ) name-pack  nk# @ 0 ?do nk i cells + @ lcell, loop ;
 
@@ -1944,8 +1975,12 @@ s" ;" target-wordlist search-wordlist 0= throw constant the-semicolon
     ' >body dup name-used @ >target ubranch
 ;
 
-:: constant
-    create  false said-header !  note-def  ,
+\ With a header before it, code is laid that pushes the number.
+:: constant ( n "name" -- )
+    named? dup said-header ! if
+        dup literal  s" exit" evaluate  label
+    then
+    create  note-def  ,
     does>   dup name-used @ literal
 ;
 
@@ -2052,6 +2087,24 @@ warnings on
 
 :: ['] ' >body dup name-used @ literal ;
 
+\ app TITLE WORD ends the source of an application.  Its record
+\ is the record before it, or 0; the word ( title -- ) that
+\ opens its window; three cells for its job; and its title, a
+\ counted string.  The cell apps (wm.fs) holds the newest.  The
+\ nucleus's is in desk.fs.
+variable app-last  0 app-last !
+: target-named ( c-addr u -- n ) \ where the program's word of that name is
+    target-wordlist search-wordlist 0= abort" app: the program has no such word"
+    >body dup name-used @ ;
+: app-laid { ta tu xt -- }
+    tcalign  there taddr
+    app-last @ tcell,  xt tcell,  0 tcell,  0 tcell,  0 tcell,
+    tu tc,  ta tu bounds ?do i c@ tc, loop  tcalign
+    dup app-last !  s" apps" target-named tvar!
+;
+:: app ( "title" "word" -- )
+    parse-name save-mem  parse-name save-mem target-named  app-laid ;
+
 \ n at: data name  is the address n cells past data, in line
 :: at: ( n "data" "name" -- )
     ' >body dup name-used @ +                           ( address )
@@ -2107,10 +2160,10 @@ both:: CHAINS     dict-chains literal ;             \ how many chains the dictio
 both:: HDR-BASE   hdr-base literal ;
 both:: HDR-LIMIT  code-base 2* literal ;            \ where headers made at run time stop: a byte
 both:: DATA-LIMIT data-limit literal ;
-\ the cell after the last that is anyone's to take
-both:: MEM-END    1 addr-bits lshift top-kept @ - cell-mask and literal ;
+both:: MEM-END    heap-end literal ;
 both:: CODE-BASE  code-base literal ;
 both:: CODE-SIZE  code-size literal ;
+:: DATA-CELLS     code-base 2* data-base - byte-shift rshift literal ;  \ of data and of headers, from VARS
 :: CODE-PAGES     code-pages literal ;              \ the pages the table `pages` has a cell for (nuc.fs)
 
 ( The disk )
@@ -2136,7 +2189,7 @@ both:: GRAY-BLKS   disk-gray-blocks literal ;
 :: OWN-BLKS        disk-own-blocks literal ;        \ for the names of words a boot compiles
 both:: SOURCE-BLK  disk-source-block literal ;      \ what a machine started from its ROM loads
 :: DISK-SHIFT      disk-block-bits literal ;        \ a block's number, rshift: its disk
-:: DRIVES          disk-drives literal ;
+both:: DRIVES      disk-drives literal ;
 \ the index, block 0 (doc/disk.md): a number of an entry is two bytes
 both:: ENTRY-BYTES  disk-entry literal ;
 both:: ENTRIES      disk-block disk-entry / literal ;
@@ -2147,6 +2200,7 @@ both:: ENTRY-WHERE  disk-entry-where literal ;
 both:: TYPE-BINARY  disk-binary literal ;
 both:: TYPE-SOURCE  disk-source literal ;
 both:: TYPE-INDEX   disk-index literal ;
+both:: TYPE-APP     disk-app literal ;              \ source, whose label is an application's title
 \ a row of a mask on the disk: its planes, the lowest first
 both:: MASK-WIDTH  disk-mask-width literal ;        \ pixels across,
 both:: MASK-CELLS  disk-mask-width cell-bits / literal ;    \ which is the cells of a plane's row;
@@ -2503,7 +2557,7 @@ get-current  reading-wordlist set-current
 : c# ( "n" -- ) 10 host-number host-literal ; immediate
 : u2/ ( u -- u' ) 1 rshift ;
 : or! ( x a -- ) tuck @ or swap ! ;
-: >c ( n -- n ) ;                           \ a count of cells is not made a count of bytes
+: >c ( n -- n ) ;                           \ host-dpl is no limit, in whatever unit
 : halloc ( n -- a ) cells allocate throw  true in-picture ! ;
 : hgive ( a n -- ) drop free throw  false in-picture ! ;
 : cells-fill ( x a n -- ) cells bounds ?do dup i ! cell +loop drop ;
@@ -2595,7 +2649,7 @@ in-bulk @ [if] cr .( bulk with no unbulk) abort [then]
 near-deep @ [if] cr .( nearby with no nearby-end) abort [then]
 tdp @ data-limit > [if] cr .( the data has run into what is after it) abort [then]
 tbp @ hdr-base >  bulky and [if] cr .( the bulk has run into the dictionary headers) abort [then]
-thi @ 131072 >  lofty and [if] cr .( what is laid down above the display has run off the end of memory) abort [then]
+thi @ image-bytes >  lofty and [if] cr .( what is laid down above the display has run off the end of memory) abort [then]
 thp @ code-base 2* > [if] cr .( the dictionary headers have run into the code) abort [then]
 code-top code-base code-size + 2* > [if] cr .( the code has run past where code can be) abort [then]
 sizes @ close-file throw

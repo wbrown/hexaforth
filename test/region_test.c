@@ -26,9 +26,15 @@
 // After the listed checks come random steps, the same every time for a
 // given seed.  Each step is typed at the machine in the state the previous
 // step left, so regions are built from regions that were built from
-// regions, the way the windows build them.  A region that would not fit in
-// the space the machine gives a region is emptied instead, because nothing
-// in the machine checks that a region fits.
+// regions, the way the windows build them.
+//
+// A result that has more cells than the machine gives a region is made a
+// simpler one that contains it: the rectangle around both regions for a
+// union, the second region for an intersection and the first for a
+// difference (simpler()).  The machine decides before it writes each band,
+// from the crossings of the two bands it reads, so a result that only just
+// fits may be either.  A step that comes to such a result empties the
+// region instead (`near`).
 //
 // It prints how many checks and steps it made, and how many regions and
 // cells it compared.  It fails if it compared none, because then it tested
@@ -73,6 +79,17 @@ typedef struct {
                 "20 0 5 30 r0 rect-rgn  r2 r0 r3 rgn-or  30 0 5 30 r0 rect-rgn  r3 r0 r2 rgn-or\n"
 #define STAIRS  "0 0 10 10 r0 rect-rgn  5 5 10 10 r1 rect-rgn  r0 r1 r2 rgn-or\n" \
                 "10 10 10 10 r0 rect-rgn  r2 r0 r3 rgn-or  15 15 10 10 r0 rect-rgn  r3 r0 r2 rgn-or\n"
+
+// Regions that nearly fill the cells of one: 32 squares down a diagonal, in
+// r1; 16 bars across, in r3; and 8 bars down, in r6.  Each is a rectangle
+// that TWICE joins with a copy of itself, moved, time after time.
+#define TWICE(a, to, by)    a " r7 rgn-copy  " by " r7 rgn-offset  " a " r7 " to " rgn-or\n"
+#define SQUARES "0 0 9 9 r0 rect-rgn\n" TWICE("r0", "r1", "20 20") TWICE("r1", "r2", "40 40") \
+                TWICE("r2", "r1", "80 80") TWICE("r1", "r2", "160 160") TWICE("r2", "r1", "320 320")
+#define BARS    "0 0 640 9 r4 rect-rgn\n" TWICE("r4", "r3", "0 40") TWICE("r3", "r4", "0 80") \
+                TWICE("r4", "r3", "0 160") TWICE("r3", "r4", "0 320") "r4 r3 rgn-copy\n" \
+                "0 0 9 640 r5 rect-rgn\n" TWICE("r5", "r6", "80 0") TWICE("r6", "r5", "160 0") \
+                TWICE("r5", "r6", "320 0")
 
 static check SAID[] = {
     // A rectangle, and an empty region.
@@ -191,6 +208,12 @@ static check SAID[] = {
      STAIRS "r2 r6 rgn-copy\n" TEETH "r6 r2 r4 rgn-or"},
     {"stairs less four side by side",
      STAIRS "r2 r6 rgn-copy\n" TEETH "r6 r2 r4 rgn-diff"},
+
+    // Results that have more cells than a region is given.
+    {"64 squares down a diagonal, joined, are the rectangle around them",
+     SQUARES "r1 r3 rgn-copy  10 10 r3 rgn-offset  r1 r3 r4 rgn-or"},
+    {"a rectangle less 32 squares is the rectangle", SQUARES "0 0 640 640 r0 rect-rgn  r0 r1 r4 rgn-diff"},
+    {"what 16 bars across and 8 down share is the 8", BARS "r3 r6 r4 rgn-and"},
     {""}};
 
 // ---- the pixels
@@ -332,6 +355,35 @@ static void form_of(int r) {
 // ---- applying the typed text to the pixels
 
 static int made;                // the region the last operation wrote
+static bool near;               // true if a result was so close to not fitting that the machine may simplify it
+static int simplified;          // how many results did not fit
+
+// Changes the pixels of `to`, which regions a and b were combined into, to
+// what the machine makes of a result that does not fit.  Sets `near` if the
+// result only just fits: the machine wants room, after the bands it has
+// written, for every crossing of the next band of each region.
+static void simpler(int a, int b, int to, const char* how) {
+    for(int r=0; r < REGIONS; r++) {
+        if (stale[r] && r != to) form_of(r);
+    }
+    form_of(to);
+    const form *fa = &forms[a], *fb = &forms[b];
+    if ((uint64_t)forms[to].count <= room) {
+        near = near || (uint64_t)(forms[to].count + fa->widest + fb->widest + 2) > room;
+        return;
+    }
+    simplified++;
+    if (!strcmp(how, "rgn-and")) {
+        memcpy(plane[to], plane[b], PLANE);
+    } else if (!strcmp(how, "rgn-diff")) {
+        memcpy(plane[to], plane[a], PLANE);
+    } else {
+        int x = fa->x < fb->x ? fa->x : fb->x, y = fa->y < fb->y ? fa->y : fb->y;
+        int right = fa->x + fa->w > fb->x + fb->w ? fa->x + fa->w : fb->x + fb->w;
+        int bottom = fa->y + fa->h > fb->y + fb->h ? fa->y + fa->h : fb->y + fb->h;
+        rectangle(x, y, right - x, bottom - y, to);
+    }
+}
 
 // Applies typed text to the pixels, one word at a time.  A word is a
 // number, a region (r0 to r7), or one of region.fs's words, which takes
@@ -374,8 +426,10 @@ static void pixels_do(const char* typed) {
         }
         if (takes == 5) rectangle((int)s[0], (int)s[1], (int)s[2], (int)s[3], made);
         else if (!strcmp(word, "rgn-offset")) move((int)s[0], (int)s[1], made);
-        else if (takes == 3) combined((int)s[0], (int)s[1], made, word);
-        else if (takes == 2) memcpy(plane[made], plane[s[0]], PLANE);
+        else if (takes == 3) {
+            combined((int)s[0], (int)s[1], made, word);
+            simpler((int)s[0], (int)s[1], made, word);
+        } else if (takes == 2) memcpy(plane[made], plane[s[0]], PLANE);
         else memset(plane[made], 0, PLANE);
         stale[made] = true;
     }
@@ -479,14 +533,6 @@ static int below(int n) {       // returns a random number from 0 to n - 1
 static int between(int low, int high) { return(low + below(high - low)); }
 static int grid(int x) { return((x < 0 ? x - 49 : x) / 50 * 50); }      // rounds x down to a multiple of fifty
 
-// Returns true if a region would fit in the space the machine gives one.
-// The machine writes a band before it knows whether the band repeats the
-// one above it.  So while a region is being built it can be one band
-// longer than its final form.
-static bool fits(const form* f) {
-    return((uint64_t)(f->count + f->widest + 2) <= room);
-}
-
 // Performs one random step: it makes a rectangle, combines two regions,
 // moves a region or copies one.  Unions are chosen more often than any
 // other operation, so that the regions contain enough for intersections
@@ -519,8 +565,9 @@ static const char* step(int n, int* wrong) {
     } else {
         snprintf(typed, sizeof(typed), "r%d r%d r%d %s", a, b, to, does);
     }
+    near = false;
     pixels_do(typed);
-    if (!fits(&forms[made])) {
+    if (near) {
         snprintf(typed, sizeof(typed), "r%d rgn-none", to);
         pixels_do(typed);
     }
@@ -549,9 +596,10 @@ int main(int argc, char *argv[]) {
     // the number of cells it gives a region.  A rectangle of one pixel at
     // row 0 has these cells after its count: 0 and its top, which at row 0
     // is AS-END alone; 2 and its two sides; its bottom; and 0 and NEVER.
-    // A second region starts where the first region's cells end.
+    // A region starts on an even cell, so of the cells from one region to
+    // the next but one, one for each of the two is not a region's.
     start();
-    line("new-rgn constant r0  0 0 1 1 r0 rect-rgn  r0 new-rgn");
+    line("new-rgn constant r0  0 0 1 1 r0 rect-rgn  new-rgn drop  r0 new-rgn");
     type();
     uint64_t r0 = machine.SP == 2 ? left(1) : 0;
     if (machine.SP != 2 || !in_memory(r0, 9) || fetch(r0) != 8 || fetch(r0 + 6) != fetch(r0 + 2) + 1) {
@@ -560,7 +608,7 @@ int main(int argc, char *argv[]) {
     }
     AS_END = (int64_t)fetch(r0 + 2);
     NEVER = (int64_t)fetch(r0 + 8);
-    room = left(0) - r0;
+    room = (left(0) - r0) / 2 - 1;
 
     for(check* test = SAID; strlen(test->label); test++) {
         regions_start();
@@ -584,11 +632,12 @@ int main(int argc, char *argv[]) {
     failed += wrong;
     printf("%s %d steps by chance, each from where the last left the regions: %d not as they should be; "
            "%d made a region that is more than a rectangle, the most cells one was is %d of the %d the "
-           "machine gives one, and %d would not have fitted\n",
+           "machine gives one, and %d emptied one that only just fitted\n",
            wrong || !more ? "FAIL" : "ok  ", STEPS, wrong, more, most, (int)room, started);
+    if (!simplified) printf("FAIL no result had more cells than the machine gives a region\n");
 
     printf("regions, cells of %d bits, seed %d: %d checks and %d steps, %d failed; %d regions and %d cells "
            "compared with the form of their pixels, and %d asked for the rectangle around them\n",
            CELL_BITS, given, checks, steps, failed, regions, compared, boxes);
-    return(failed || !compared || !boxes || !more);
+    return(failed || !compared || !boxes || !more || !simplified);
 }

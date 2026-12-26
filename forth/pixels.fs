@@ -33,7 +33,7 @@ create pc-row  0 ,     \ the row of this piece that is next
 
 header picture[ : cw-picture[ ( -- )
     pc-buf @ 0<> ?pc
-    pc-cells >c halloc pc-buf !
+    pc-cells halloc pc-buf !
     d# 0 pc-buf @ pc-cells cells-fill
     d# -1 pc-rows !  d# 0 pc-row !
 ;

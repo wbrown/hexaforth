@@ -130,6 +130,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `allot` | `( n -- )` |  |
 | `w,` | `( w -- )` |  |
 | `c,` | `( c -- )` |  |
+| `(.)` | `( u -- )` | prints u, with no space after it |
 | `.` | `( n -- )` |  |
 | `[` | `( -- )` | immediate |
 | `decimal` | `( -- )` |  |
@@ -227,11 +228,12 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | Word | Stack | Description |
 |---|---|---|
 | `himem` | `( -- a )` |  |
-| `halloc` | `( u -- a )` |  |
-| `hfree` | `( a cells -- )` | from a, an even cell, they are nobody's |
-| `hgive` | `( a cells -- )` | done with: himem comes back, or hfree |
-| `hreuse` | `( u -- a )` | of what was given back, or new |
-| `with-room` | `( x u xt -- ok? )` |  |
+| `hitop` | `( -- a )` |  |
+| `halloc` | `( n -- a )` | n cells, to keep |
+| `hwork` | `( n -- a )` | n cells of working memory |
+| `hlast?` | `( a n -- f )` | are they the last that halloc gave? |
+| `hgive` | `( a n -- )` |  |
+| `with-room` | `( x n xt -- ok? )` |  |
 | `l@` | `( a -- x )` |  |
 | `l!` | `( x a -- )` |  |
 | `be16@` | `( a -- x )` |  |
@@ -247,6 +249,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `dev!` | `( x n -- )` |  |
 | `dev-addr!` | `( a n -- )` |  |
 | `cell-addr!` | `( a d -- )` |  |
+| `reg.fs` |  |  |
 
 ## placement.fs
 
@@ -267,6 +270,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `pages-kept` | `( -- )` |  |
 | `code-room` | `( -- )` |  |
 | `code-off` | `( ia -- )` |  |
+| `code-free` | `( -- n )` | bytes with no code, of the pages past page 1 |
 | `code-page` | `( n -- )` | on from where page n's code had got to |
 | `sys-page` | `( n -- )` |  |
 | `big-page` | `( n -- )` |  |
@@ -352,6 +356,8 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `tcalign` | `( -- )` |  |
 | `tcell,` | `( x -- )` |  |
 | `tc,` | `( c -- )` |  |
+| `t,` | `( x -- )` |  |
+| `tick` | `( "name" -- xt )` |  |
 | `2variable` | `( "name" -- )` |  |
 | `cell-bytes` |  |  |
 | `byte-shift` |  |  |
@@ -408,6 +414,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `disk-binary` |  |  |
 | `disk-source` |  |  |
 | `disk-index` |  |  |
+| `disk-app` |  |  |
 | `f-in` |  |  |
 | `f-op` |  |  |
 | `f-out` |  |  |
@@ -457,6 +464,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `GRAY-BLK` |  |  |
 | `GRAY-BLKS` |  |  |
 | `SOURCE-BLK` |  |  |
+| `DRIVES` |  |  |
 | `ENTRY-BYTES` |  |  |
 | `ENTRIES` |  |  |
 | `ENTRY-TYPE` |  |  |
@@ -466,6 +474,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `TYPE-BINARY` |  |  |
 | `TYPE-SOURCE` |  |  |
 | `TYPE-INDEX` |  |  |
+| `TYPE-APP` |  |  |
 | `MASK-WIDTH` |  |  |
 | `MASK-CELLS` |  |  |
 | `MASK-ROW` |  |  |
@@ -592,11 +601,11 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `rgn-empty?` | `( rgn -- f )` |  |
 | `rgn-copy` | `( from to -- )` |  |
 | `rect-rgn` | `( x y w h rgn -- )` |  |
+| `rgn-box` | `( rgn -- x y w h )` |  |
 | `rgn-and` | `( a b to -- )` | what is in both |
 | `rgn-or` | `( a b to -- )` | what is in either |
 | `rgn-diff` | `( a b to -- )` | in a and not in b |
 | `rgn-offset` | `( dx dy rgn -- )` | move it |
-| `rgn-box` | `( rgn -- x y w h )` |  |
 | `scroll-update` | `( -- a )` |  |
 | `scroll-rect` | `( x y w h dx dy -- )` |  |
 
@@ -632,7 +641,12 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `win-menu` | `( win -- a )` |  |
 | `win-front` | `( win -- a )` |  |
 | `win-back` | `( win -- a )` |  |
+| `apps` | `( -- a )` | the newest |
+| `app-job` | `( rec -- job )` |  |
+| `app-title` | `( rec -- title )` |  |
+| `'launch` | `( -- a )` |  |
 | `window` | `( x y w h title draw key click -- win )` |  |
+| `ignore-key` | `( c win -- )` |  |
 | `content` | `( win -- x y )` | inside the frame |
 | `cursor-off` | `( -- )` |  |
 | `cursor-show` | `( -- )` |  |
@@ -642,6 +656,9 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `inval-rect` | `( x y w h -- )` | on the screen |
 | `inval-rgn` | `( rgn -- )` | on the screen |
 | `inval-window` | `( win -- )` | frame and all |
+| `app-failed` | `( -- a )` | its record, or 0 |
+| `status-box` | `( -- x y w h )` |  |
+| `status-draw` | `( i*x xt -- )` |  |
 | `'overlay` | `( -- a )` |  |
 | `overlays-off` | `( -- )` |  |
 | `overlays-on` | `( -- )` |  |
@@ -650,6 +667,8 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `refresh` | `( -- )` | paint what is out of date |
 | `held` | `( -- a )` | true while the button is down |
 | `'track` | `( -- a )` |  |
+| `launching` | `( -- )` |  |
+| `launched` | `( -- )` |  |
 | `on-event` | `( type code value -- )` |  |
 | `'poll` | `( -- a )` |  |
 | `uart-poll` | `( -- )` |  |
@@ -660,15 +679,23 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | Word | Stack | Description |
 |---|---|---|
 | `find-disks` | `( -- )` |  |
+| `entry@` | `( n -- e )` | as a byte's address |
+| `indexed?` | `( n -- f )` | has the disk entry n is of an index? |
+| `label?` | `( c-addr u e -- f )` | has the entry at e that label? |
 | `labelled` | `( c-addr u -- first blocks )` |  |
 | `own-kept` | `( -- a )` |  |
-| `own-ix` | `( -- a )` |  |
+| `own-ix-of` | `( b -- a )` |  |
+| `data?` | `( x -- f )` | is it where data is? |
 | `pushes` | `( xt -- n true \| false )` |  |
 | `header` | `( "name" -- )` |  |
 | `constant` | `( x "name" -- )` | immediate |
 | `create` | `( "name" -- )` | immediate |
 | `variable` | `( "name" -- )` | immediate |
+| `dotted` | `( label i n -- )` |  |
+| `'block-said` | `( -- a )` |  |
+| `include-named` | `( c-addr u -- )` | the source of that label |
 | `include` | `( "label" -- )` |  |
+| `require` | `( "label" -- )` | included, if it has no such word |
 
 ## console.fs
 
@@ -677,39 +704,6 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `con-emit` | `( c -- )` | to the serial line, and on the screen |
 | `console` | `( -- )` | the screen, white, is the console too |
 | `boot` | `( -- )` |  |
-
-## tiff.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `tw` | `( -- a )` |  |
-| `th` | `( -- a )` |  |
-| `'pixel` | `( -- a )` |  |
-| `'grays` | `( -- a )` |  |
-| `'pairs` | `( -- a )` |  |
-| `HALFMASK` |  |  |
-| `tiff-open` | `( blk# -- img )` | the TIFF that starts at a block |
-| `tiff-close` | `( img -- )` | its window, then its record |
-| `tiff-row` | `( img -- )` | in hand, its next row there to be taken |
-| `image-is` | `( cell w h samples -- img )` |  |
-| `gray-mask` | `( -- a )` |  |
-| `pair-mask` | `( -- a )` |  |
-| `fold-pairs` | `( y -- z )` |  |
-| `image!` | `( img -- )` |  |
-| `pixels` | `( -- )` | the image in hand, from its first pixel |
-
-## atkinson.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `dither-part` | `( bitmap img x y w h -- dither )` |  |
-| `dither-half` | `( bitmap img x y w h -- dither )` |  |
-| `dither-twice` | `( bitmap img x y w h -- dither )` |  |
-| `dither-start` | `( bitmap img -- dither )` |  |
-| `dither-row` | `( dither -- )` | the next row |
-| `atkinson` | `( bitmap img -- )` | the whole image |
-| `dither-levels` | `( planes img shift -- dither )` |  |
-| `level-row` | `( dither -- )` | the next row of samples |
 
 ## text.fs
 
@@ -734,23 +728,38 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `mark-up` | `( x y -- )` |  |
 | `mark-down` | `( x y -- )` |  |
 | `draw-lines` | `( a n x y -- )` | n lines from the one at a |
+| `text.fs` |  |  |
+
+## tasks.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `VIEW1-PART` | `( -- x )` | a viewer's, |
+| `VIEW2-PART` | `( -- x )` | another's, |
+| `COMPILER-PART` | `( -- x )` |  |
+| `to-compiler` | `( x xt job -- )` | after those that wait |
+| `attempt` | `( i*x xt -- j*x 0 \| i*x n )` |  |
+| `compiler-start` | `( -- )` | once |
+| `tasks.fs` |  |  |
+
+## winplace.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `placed` | `( a -- x y w h )` | where that is, on this screen |
+| `winplace.fs` |  |  |
 
 ## term.fs
 
 | Word | Stack | Description |
 |---|---|---|
-| `tclear` | `( -- )` |  |
-| `term-draw` | `( win -- )` |  |
-| `term-ok` | `( -- )` |  |
-| `repl-start` | `( -- )` | once |
-| `repl-key` | `( c win -- )` |  |
+| `term.fs` |  |  |
 
-## edit.fs
+## calc.fs
 
 | Word | Stack | Description |
 |---|---|---|
-| `edit-draw` | `( win -- )` |  |
-| `edit-key` | `( c win -- )` |  |
+| `calc.fs` |  |  |
 
 ## see.fs
 
@@ -760,10 +769,51 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `names-load` | `( -- )` |  |
 | `names-unload` | `( -- )` |  |
 | `see` | `( "name" -- )` | a word, a label, or a label's data |
-| `t-words` | `( -- a )` |  |
 | `words-draw` | `( win -- )` |  |
 | `words-key` | `( c win -- )` |  |
 | `words-click` | `( x y win -- )` |  |
+| `see.fs` |  |  |
+
+## edit.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `edit.fs` |  |  |
+
+## tiff.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `tw` | `( -- a )` |  |
+| `th` | `( -- a )` |  |
+| `'pixel` | `( -- a )` |  |
+| `'grays` | `( -- a )` |  |
+| `'pairs` | `( -- a )` |  |
+| `HALFMASK` |  |  |
+| `tiff-open` | `( blk# -- img )` | the TIFF that starts at a block |
+| `tiff-close` | `( img -- )` | its window, then its record |
+| `tiff-row` | `( img -- )` | in hand, its next row there to be taken |
+| `image-is` | `( cell w h samples -- img )` |  |
+| `gray-mask` | `( -- a )` |  |
+| `pair-mask` | `( -- a )` |  |
+| `fold-pairs` | `( y -- z )` |  |
+| `image!` | `( img -- )` |  |
+| `pixels` | `( -- )` | the image in hand, from its first pixel |
+| `tiff.fs` |  |  |
+
+## atkinson.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `dither-part` | `( bitmap img x y w h -- dither )` |  |
+| `dither-half` | `( bitmap img x y w h -- dither )` |  |
+| `dither-twice` | `( bitmap img x y w h -- dither )` |  |
+| `dither-start` | `( bitmap img -- dither )` |  |
+| `dither-row` | `( dither -- )` | the next row |
+| `atkinson` | `( bitmap img -- )` | the whole image |
+| `dither-levels` | `( planes img shift -- dither )` |  |
+| `level-row` | `( dither -- )` | the next row of samples |
+| `atkinson.fs` |  |  |
 
 ## gray.fs
 
@@ -771,7 +821,6 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 |---|---|---|
 | `gray-cols` | `( gray -- n )` |  |
 | `gray-rows` | `( gray -- n )` |  |
-| `gray-dither` | `( gray -- dither )` |  |
 | `gray-record` | `( w h shift -- gray )` |  |
 | `gray-planes` | `( gray -- )` | memory for all of its planes |
 | `gray-new` | `( w h shift -- gray )` |  |
@@ -788,37 +837,43 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `gray-draw-done` | `( d -- )` |  |
 | `gray-bitmap` | `( bitmap gray dshift -- )` |  |
 | `gray-draw` | `( bitmap mask gray dshift -- )` |  |
+| `gray.fs` |  |  |
 
 ## view.fs
 
 | Word | Stack | Description |
 |---|---|---|
 | `view-load` | `( blk# w h -- viewer )` | the TIFF at a block |
-| `view-draw` | `( win -- )` |  |
-| `ignore-key` | `( c win -- )` |  |
-| `view-menu` | `( win -- )` |  |
 | `picture-blk` | `( -- blk\|0 )` |  |
-
-## calc.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `calc-key` | `( c win -- )` |  |
-| `calc-draw` | `( win -- )` |  |
-| `calc-click` | `( x y win -- )` |  |
+| `view.fs` |  |  |
 
 ## paint.fs
 
 | Word | Stack | Description |
 |---|---|---|
-| `paint-click` | `( x y win -- )` |  |
-| `paint-draw` | `( win -- )` |  |
+| `paint.fs` |  |  |
 
 ## icons.fs
 
 | Word | Stack | Description |
 |---|---|---|
 | `icon-bits` | `( -- a )` |  |
+| `icons.fs` |  |  |
+
+## mandrill.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `devices` | `( -- )` |  |
+| `show` | `( blk# -- )` | the TIFF at a block, dithered and centred |
+| `mandrill` | `( -- )` |  |
+| `mandrill.fs` |  |  |
+
+## start.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `start.fs` |  |  |
 
 ## virtio.fs
 
@@ -831,6 +886,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `vhello` | `( -- )` | reset; VERSION_1 and no more |
 | `vqueue` | `( n -- desc avail used )` |  |
 | `vgo` | `( -- )` |  |
+| `virtio.fs` |  |  |
 
 ## virtio-input.fs
 
@@ -840,22 +896,18 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `nidev` | `( -- a )` | how many devices there are |
 | `input-init` | `( -- )` | every input device there is, up to four |
 | `input-poll` | `( -- )` |  |
-
-## mandrill.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `devices` | `( -- )` |  |
-| `show` | `( blk# -- )` | the TIFF at a block, dithered and centred |
-| `mandrill` | `( -- )` |  |
+| `virtio-input.fs` |  |  |
 
 ## desk.fs
 
 | Word | Stack | Description |
 |---|---|---|
-| `windows` | `( -- )` | open them; ^Q with none open ends it |
+| `app` | `( "title" "word" -- )` |  |
+| `apps-compiled` | `( -- )` | every application the disks have |
+| `windows` | `( -- )` | ^Q with no window open ends it |
 | `desktop` | `( -- )` | runs until ^Q with no window open |
 | `cold` | `( -- )` |  |
+| `desk.fs` |  |  |
 
 ## Forth-2012 core words that this system lacks
 

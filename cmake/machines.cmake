@@ -144,13 +144,14 @@ function(system NAME OF)
           FROM ${SOURCES}
           AFTER machine-${NAME} ${NUCLEUS}
           IS "The image the machine ${NAME} boots from a disk with")
-    # Its disk: block 1 is forth/apps.fs, and after it each file it
-    # includes, which the boot compiles from its source (mkdisk follows
-    # the includes, so apps.fs is the one list).
+    # Its disk: block 1 is forth/start.fs, which the boot compiles with the
+    # files it requires, and after those are the applications that
+    # forth/apps.fs lists, each compiled when it is picked from the
+    # desktop's menu (BOOT_SOURCES; mkdisk follows the includes).
     add_custom_command(
             OUTPUT            ${AT}/boot/apps.img ${AT}/boot/apps.ipl
             COMMAND           mkdisk --boot ${AT}/boot/nuc.hex ${AT}/boot/apps.img ${AT}/boot/apps.ipl
-                                ${CMAKE_SOURCE_DIR}/forth/apps.fs > ${AT}/boot/apps-disk.log 2>&1
+                                ${BOOT_SOURCES} > ${AT}/boot/apps-disk.log 2>&1
             DEPENDS           mkdisk ${AT}/boot/nuc.hex ${FORTH_SOURCES})
     # And the disk it starts its desktop from: the same, with the
     # desktop's own things at their blocks (mkdisk --boot-desk), and the
@@ -159,7 +160,7 @@ function(system NAME OF)
             OUTPUT            ${AT}/boot/desk.img ${AT}/boot/desk.ipl
             COMMAND           mkdisk --boot-desk ${AT}/boot/nuc.hex ${AT}/boot/desk.img ${AT}/boot/desk.ipl
                                 ${AT}/boot/nuc.tables
-                                ${CMAKE_SOURCE_DIR}/forth/apps.fs > ${AT}/boot/desk-disk.log 2>&1
+                                ${BOOT_SOURCES} > ${AT}/boot/desk-disk.log 2>&1
             DEPENDS           mkdisk ${AT}/boot/nuc.hex ${FORTH_SOURCES})
     add_custom_target(boot-system-${NAME} DEPENDS ${AT}/boot/nuc.hex ${AT}/boot/apps.img ${AT}/boot/desk.img)
     image_owned(boot-system-${NAME} ${AT}/boot)
@@ -377,8 +378,9 @@ function(machine_tests NAME)
             COMMAND           ${MKDIR} ${AT}
             COMMAND           mkdisk --disk ${AT}/second.img
                                 ${CMAKE_SOURCE_DIR}/test/second/second.fs ${CMAKE_SOURCE_DIR}/test/second/boot-more.fs
+                                ${CMAKE_SOURCE_DIR}/test/second/five-more.fs
                                 > ${AT}/second-disk.log 2>&1
-            DEPENDS           mkdisk test/second/second.fs test/second/boot-more.fs)
+            DEPENDS           mkdisk test/second/second.fs test/second/boot-more.fs test/second/five-more.fs)
     made(${NAME} ${AT}/second.img)
     # And the disk of the image the machine boots from (boot-system-NAME).
     machine_test(boot-${NAME} ${NAME} boot_test ${NUC} ${AT}/boot.img ${AT}/boot.ipl ${AT}/boot-error.img forth
@@ -545,7 +547,7 @@ function(mapped NAME)
             COMMAND           ${COPY} ${AT}/boot/apps.img ${MP}/apps.img
             COMMAND           ${WITH} HEAP=${MP}/boot.heap HEAP_NAMES=${AT}/boot/nuc.tables
                                 $<TARGET_FILE:heap> ${AT}/boot/nuc.hex ${MP}/apps.img ${MP}/boot.mem
-                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${MP}/boot.out 2>&1
+                                < ${APPS_COMPILED} > ${MP}/boot.out 2>&1
             COMMAND           map ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables ${MP}/boot.mem > ${MP}/boot.txt
             COMMAND           ${WITH} MEMORY=${MP}/desktop.mem HEAP=${MP}/desktop.heap
                                 HEAP_NAMES=${AT}/nuc.tables
@@ -570,7 +572,7 @@ function(mapped NAME)
             COMMAND           ${COPY} ${AT}/boot/apps.img ${MP}/table.img
             COMMAND           ${WITH} STOP_BUDGET=2000000000
                                 $<TARGET_FILE:hexaforth> ${AT}/boot/nuc.hex ${MP}/table.img ${MP}/table.mem
-                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${MP}/table.out 2>&1
+                                < ${APPS_COMPILED} > ${MP}/table.out 2>&1
             COMMAND           map --table ${AT}/nuc.hex ${AT}/nuc.tables ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables
                                 ${MP}/table.mem > ${MP}/table.txt
             VERBATIM)
@@ -594,6 +596,7 @@ endfunction()
 # (bench/asked.c), for asked-NAME.
 machine_tool(finds bench/finds.c)
 machine_tool(asked bench/asked.c)
+machine_tool(loaded bench/loaded.c)
 set(PEEPHOLE_FILES join.fs,compose.fs)                  # the source of the nucleus's peephole, as an image's .sizes names it
 function(compiled NAME)
     set(AT ${BUILD}/${NAME})
@@ -603,7 +606,7 @@ function(compiled NAME)
             COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/desk.img
             COMMAND           ${WITH} RUN_WORK=${CP}/work
                                 $<TARGET_FILE:counting> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
-                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/boot.out 2>&1
+                                < ${APPS_COMPILED} > ${CP}/boot.out 2>&1
             COMMAND           costs ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables ${AT}/boot/nuc.sizes ${CP}/work ${CP}
                                 > ${CP}/costs.txt 2> ${CP}/costs.log
             COMMAND           ${CAT} ${CP}/boot.out ${CP}/costs.txt
@@ -639,9 +642,24 @@ function(compiled NAME)
             COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/desk.img
             COMMAND           ${WITH} FINDS=${CP}/finds.txt FINDS_NAMES=${AT}/boot/nuc.tables
                                 $<TARGET_FILE:finds> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
-                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/finds.out 2>&1
+                                < ${APPS_COMPILED} > ${CP}/finds.out 2>&1
             COMMAND           ${CAT} ${CP}/finds.txt
             COMMAND           ${KEEP} finding ${AT}/boot/nuc.hex ${CP}/finds.txt
+            VERBATIM)
+
+    # `loading-64` and the like: what each source file costs that boot to
+    # read from the disk and compile.  The same machine is run on the
+    # reference VM that watches include (bench/loaded.c), which gives each
+    # file's blocks, instructions and cycles.  It is in
+    # build/NAME/compiling/loaded.txt.
+    report(loading-${NAME}
+            COMMAND           ${MKDIR} ${CP}
+            COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/desk.img
+            COMMAND           ${WITH} LOADED=${CP}/loaded.txt LOADED_NAMES=${AT}/boot/nuc.tables
+                                $<TARGET_FILE:loaded> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
+                                < ${APPS_COMPILED} > ${CP}/loaded.out 2>&1
+            COMMAND           ${CAT} ${CP}/loaded.txt
+            COMMAND           ${KEEP} loading ${AT}/boot/nuc.hex ${CP}/loaded.txt
             VERBATIM)
 
     # `asked-64` and the like: what that boot asks the peephole's model.
@@ -656,7 +674,7 @@ function(compiled NAME)
             COMMAND           ${WITH} ASKED=${CP}/asked.txt ASKED_QUESTIONS=${CP}/questions.txt
                                 ASKED_NAMES=${AT}/boot/nuc.tables
                                 $<TARGET_FILE:asked> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
-                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/asked.out 2>&1
+                                < ${APPS_COMPILED} > ${CP}/asked.out 2>&1
             COMMAND           ${CAT} ${CP}/asked.txt
             COMMAND           ${KEEP} asked ${AT}/boot/nuc.hex ${CP}/asked.txt ${CP}/questions.txt
             VERBATIM)
