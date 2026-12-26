@@ -1,6 +1,6 @@
 # The machine as hardware
 
-What the machine would be made of, as chips: how deep its stacks are compared with other Forths', where a stack can be kept and what each place costs, how many pins it needs, how the CPU divides among several chips, and what the parts cost. These are notes of what was looked up and worked out. All of it is study on paper, and the machine stays as `MODEL.md` defines it.
+What the machine would be made of, as chips: how deep its stacks are compared with other Forths', where a stack can be kept and what each place costs, how many pins it needs, how the CPU divides among several chips, what the parts cost, how a device such as a disk drive or a keyboard reaches it, and a controller for each device that is this CPU again. These are notes of what was looked up and worked out. All of it is study on paper, and the machine stays as `MODEL.md` defines it.
 
 Figures measured from the tree are printed by the targets this file names. A figure here either describes another machine or a part, with its source at the end, or follows from the machine's definition.
 
@@ -154,11 +154,130 @@ TTL is free before the first machine and costs a good deal for each machine. A c
 
 Still to find: American prices of 1980 for TTL and for the Am2901, the price of an array in small quantities, and the cost of a chip designed from scratch before the first one is made.
 
+## Devices
+
+The system asks little of a device (`MODEL.md`, Other devices). Of a disk it asks a word that reads a block of 1,024 bytes and a word that writes one, and a block's number carries the disk in its top four bits. Of a keyboard and a pointer it asks a word that passes their events to `on-event`. This section is about what could be on the far side of those words.
+
+### What the devices speak
+
+- **An 8-inch drive with Shugart's interface.** Its connector has 50 pins, and every odd one is a ground. Of the other 25, 19 are signals: four selects, step, direction, head load, side select, write gate, write data, read data, index, track 00, write protect, ready, disk changed, two-sided, door lock and reduced write current. The two data lines carry the bits as they are on the disk, and every other line is a level or a pulse. Something outside the drive finds the sectors, times the steps, and encodes and decodes the data. Many of these drives have an AC motor for the spindle, and take AC as well as DC.
+- **A sector of that disk can be a block.** A common double-density format has 77 tracks of eight sectors, each 1,024 bytes, which is 616 blocks a side.
+- **A keyboard and a mouse.** They are a few wires and a short protocol (PS/2, Apple's ADB), or they are USB, which needs a host: enumeration, descriptors, hubs and the classes of device.
+
+### Three ways to reach one
+
+| | What the machine's ROM knows | What is outside the machine |
+|---|---|---|
+| A controller on the machine's own bus: a floppy controller chip, or one in Verilog | tracks, sectors and the timing of a transfer | drivers and terminators |
+| A USB host chip, reached over SPI | a USB host | the chip |
+| A serial bus with a controller in each peripheral, as Atari's SIO is | one protocol: a command, then a block or an event | a controller with each device |
+
+SIO, which Joe Decuir designed in 1978, joins an Atari computer to its peripherals with one serial cable that goes from device to device. The computer sends a command of five bytes (the device, the command, two bytes for the command, and a checksum) while it holds a line of its own, COMMAND, low. The device answers, and then sends or takes the data. Atari's 810 drive has a 6507 and an FD1771 floppy controller inside it.
+
+What that arrangement gives this machine:
+
+- The system's two words for a disk are what a controller that deals in blocks answers, and the block's number already says which disk.
+- The ROM's driver stays small. `examine` prints each driver's size: `port-disk.fs`, whose controller deals in blocks, is a fraction of `virtio-disk.fs`, which knows its device's insides. The memory tables that `check` prints give how much of each ROM is free.
+- The tree has the start of it. The Verilog test bench's disk is a command over the console's line, a character and eight bytes (`bench/tb-disk.fs`, `rtl/tb.cpp`), and a machine that has no disk reads its image from that line (`ipl`, `nuc.fs`).
+- A driver for a byte line is the same at every cell size.
+- A program on another computer can be the peripheral, over a serial cable, before any controller is built.
+- The drive's difficulty stays with the drive. Shugart's own interface for a controller, SASI, of 1979 to 1981, put a controller between the drive and a computer that reads blocks. It became SCSI.
+
+How fast it has to be: SIO officially ran at up to 19,200 bits a second. The eight sectors of a track pass the head in one turn, which is a sixth of a second at an 8-inch drive's 360 turns a minute. That is over 390,000 bits a second of data alone, and a bus that keeps up with the drive carries at least that.
+
+### A chip on the board
+
+SPI suits a chip on the same board, such as a card or a flash memory that holds the disk. It has a line to select each chip, where a bus has addresses, and the machine clocks every bit.
+
+- The master is a shift register a cell wide, a counter and a clock divider, behind device cells.
+- The register sends its top bit first, which is how such chips take a byte. A block's cells are wanted as memory holds them, lowest byte first. So the same register is two device cells: one as it is, and one with its bytes reversed, which is only wiring. The driver then moves a block a cell at a time and swaps nothing. The same holds for the receiver of any byte line.
+
+### What the Verilog has for a device
+
+`rtl/hexaforth.v` has the four ports of the device cells and no device behind them.
+
+- A read of the latched device cell goes to the memory with `rok` low, and the memory answers zero.
+- A write to it is dropped.
+- The cell's number, which port `0xc0` latches (`ioa`), stays inside the CPU.
+
+A device needs `ioa` and the write brought out of the CPU, and its own answer put in place of the memory's zero.
+
+## A controller for each device
+
+Atari's and Commodore's drives each had a processor of their own, and here that processor can be this CPU. The picture so far:
+
+- ROM inside it, 2,048 bytes
+- static RAM inside it, 2,048 bytes
+- stacks of 32 cells
+- pins for its device, each a level the program reads or sets
+- lines like SIO's to the other controllers and to the main CPU, in a ring
+
+In the machine's terms:
+
+| Part | What it is |
+|---|---|
+| The CPU | `rtl/soc.v` with cells of 16 bits. The size of its memory and the depth of its stacks are parameters already |
+| The ROM | 1,024 instructions from address zero, half of `KROM_BYTES`. All of it is on the kernel's page, so every call is one instruction |
+| The RAM | 1,024 cells from `VAR_BASE`. The variable instruction reaches 4,096 cells from there, so every cell of the RAM is fetched or stored by one instruction |
+| The stacks | `DEPTH` set to 32. Each stack's memory is addressed by the low bits of its depth (`SB`), so a shallower stack is the parameter alone. The cells kept in registers are beside the memory: three of the data stack and two of the return stack |
+| The pins | device cells: sixteen pins to a cell, and one more cell for each sixteen pins' direction |
+| The ring | the byte line `soc.v` already brings out. What a controller sends goes to the next one, and what it receives comes from the one before |
+
+Its firmware is a program that `cross.fs` compiles, with `main` and `quit`, and the reference VM runs it. It has no prompt: the kernel is longer than this ROM, and the kernel's dictionary is longer than this RAM (`examine-16`).
+
+### What it adds up to
+
+- `gates` counts the CPU with 16-bit cells, with its multiplier and without, and leaves the stacks out.
+- The RAM is 16,384 bits. That is twice the 16-bit machine's two stacks at 256 cells, which are already larger than that CPU (What a deeper stack costs, above), so the RAM is the largest part of a controller.
+- The two stacks at 32 cells are 1,024 bits.
+- Microcontrollers of the time have about that much ROM and far less RAM. Motorola's 6801 has 2,048 bytes of ROM, 128 bytes of RAM and 29 lines of I/O. Intel's 8051, of 1980, has 4K of ROM, 128 bytes of RAM and four ports of eight lines.
+- The drive's controller has a use for the RAM. A block is 512 cells, half of it, and with a block held the ring can make the controller wait while the disk turns. A keyboard's controller uses a fraction of it.
+
+### The pins, and the data line
+
+The Shugart interface is 19 signals. A package of 1980 has 64 pins at the most (Pins, above), and the 6801 has 29 lines of I/O. The pins do the levels and the pulses: select, step, direction, head load and write gate.
+
+The data line needs more than a pin. A bit on it lasts under three microseconds, by the rate above, and at the clock the README takes for the 16-bit machine an instruction takes about one. So the drive's controller has a shifter beside its pins, which takes the bits and hands the CPU a cell at a time, as the FD1771 handed the 810's 6507 a byte. A cell of 16 bits then arrives every 41 microseconds or sooner.
+
+### A toolkit in ROM, a personality in RAM
+
+The ROM can hold the words for the ring and for the pins, and the RAM the code that makes a controller a drive's or a keyboard's.
+
+- Code in the RAM calls the ROM's words in one instruction, and its own words in one instruction. On the 16-bit machine `VAR_BASE` is where a page of code starts, and the ROM is on the kernel's page.
+- `cross.fs` builds that shape now. The main machine is a ROM and an image that is loaded to a fixed address (`BOOT=on`, `mkdisk --boot`).
+- Commodore's 1541 drive, of 1982, has a 6502, 16K of ROM and 2K of RAM, and the computer can write code into that RAM and run it (its memory-write and memory-execute commands).
+- The RAM then holds code as well as data. In the drive's controller a block leaves 512 cells for the personality and its variables.
+
+When the power comes on, the only code is in the ROMs, and the disk is behind a controller. So the code that reads the first block is in a ROM, in one of three places:
+
+| Where | What follows |
+|---|---|
+| The boot drive's controller. Its ROM has the toolkit and the code that seeks and reads a sector, and the rest of its personality comes from the disk | The main machine does the same: its ROM has the driver for the disk it starts from (`MODEL.md`, Disk). The boot drive's controller has a ROM of its own, or every controller carries code that only one uses |
+| The main CPU's ROM, which sends the personality round the ring | The main CPU's ROM is tied to the drive, and has little room (the memory tables that `check` prints) |
+| A station of its own on the ring: a ROM that holds the personalities and sends each one out | The main ROM already waits to be loaded from its byte line when it has no disk (`ipl`), so the main CPU can be fed the same way. It is one more part |
+
+Whichever it is, the main CPU loads the other controllers from files on the disk once it has the disk. Until then its console is the serial line, as it is during a boot now.
+
+### The ring
+
+Each controller has one line in and one line out, which is the byte line the CPU has. HP-IL, Hewlett-Packard's loop of the early 1980s, is the same arrangement: "messages are passed from one device to the next until they return to the originator".
+
+- Every link has one sender and one receiver, so no line is shared and no address is decoded in hardware.
+- A station passes on what is for another, so a block from the drive goes through every station between the drive and the main CPU.
+- Every station has to be running for a message to get round.
+- The main CPU's one byte line is its console. The ring is a second line, behind device cells, or the terminal is a station.
+
 ## To be decided
 
 - Whether the stacks are made deeper, and how much of them each task gets.
 - Whether the Verilog's depths follow `DEPTH`.
 - Whether a stack becomes something the CPU reads at one address and on a clock, and what an instruction that drops two cells costs then.
+- How many pins a controller has for its device.
+- Which ROM has the code that reads the first block.
+- Whether the ring's line is a byte line with a handshake, as the console's is, or has a clock, and how fast it is.
+- Whether the main CPU has a second byte line for the ring, or its terminal is a station.
+- Whether the keyboard and the mouse are stations of the ring.
+- Whether a controller's CPU has the multiplier.
 
 ## Where the figures are from
 
@@ -177,3 +296,12 @@ Still to find: American prices of 1980 for TTL and for the Am2901, the price of 
 - Gate arrays, Ferranti's prices and HP's comparison: <https://en.wikipedia.org/wiki/Gate_array>
 - The ZX81's array: <https://en.wikipedia.org/wiki/ZX81>
 - Prices of 1980: the advertisements of *Practical Electronics*, October 1980, *Everyday Electronics*, September 1980, and *Electronics Today International*, January 1980 (worldradiohistory.com)
+- The 8-inch drive's connector, its AC motor, and the 50 pins' signals: <https://en.wikipedia.org/wiki/Shugart_bus> and <https://old.pinouts.ru/HD/8InchDisk_pinout.shtml>
+- The 8-inch formats and the drive's speed: <https://en.wikipedia.org/wiki/List_of_floppy_disk_formats>
+- SIO: <https://en.wikipedia.org/wiki/Atari_SIO>
+- The Atari 810: <https://en.wikipedia.org/wiki/Atari_810>
+- SASI: <https://en.wikipedia.org/wiki/Shugart_Associates_System_Interface>
+- The 6801: <https://en.wikipedia.org/wiki/Motorola_6801>
+- The 8051: <https://en.wikipedia.org/wiki/MCS-51>
+- The 1541: <https://en.wikipedia.org/wiki/Commodore_1541>, and its user's guide of 1982, Programming the disk controller: <https://archive.org/details/Commodore_1541_Disk_Drive_Users_Guide_1982-09_Commodore>
+- HP-IL: <https://en.wikipedia.org/wiki/HP-IL>
