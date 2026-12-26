@@ -1481,7 +1481,7 @@ nearby-end
 
 \ the whole screen, black, copying, plain text
 header new-port : new-port ( -- port )
-    PORT-CELLS cells >c halloc >r
+    PORT-CELLS halloc >r
     d# 0 r@ PORT-CELLS cells-fill
     plain-font r@ c# 11 + !                   \ font
     fb-w @ r@ c# 4 + !  fb-h @ r@ c# 5 + !    \ clip: right, end

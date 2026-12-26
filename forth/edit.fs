@@ -1,5 +1,7 @@
 \ edit.fs - a block editor: a block as BLOCK-LINES lines
 
+require winplace.fs
+
 create ei 0 ,           \ a loop counter
 
 create eblk  meta disk-source-block target ,
@@ -35,7 +37,7 @@ create t-keys ," ^S save  ^L load  PgUp PgDn"
     d# 2 d# 263 sb-draw
 ;
 
-header edit-draw : edit-draw ( win -- )
+: edit-draw ( win -- )
     drop  elines
     true inverse !  eaddr c@  ecx @ ecy @ char-xy  draw-char
     d# 0 inverse !
@@ -62,7 +64,7 @@ header edit-draw : edit-draw ( win -- )
 ;
 
 \ PgUp and PgDn change block; ^L writes it and loads it
-header edit-key : edit-key ( c win -- )
+: edit-key ( c win -- )
     ewin !
     dup d# 132 = if
         drop flush eblk @ 1- d# 0 max eblk ! exit
@@ -75,3 +77,13 @@ header edit-key : edit-key ( c win -- )
     then
     ecell ekey ecell
 ;
+
+create edit-place #32 , #26 , #518 , #300 ,
+
+: edit-open ( title -- ) \ makes its window, if there is a disk
+    'blk-read @ 0= if drop exit then
+    >r edit-place placed r>
+    ['] edit-draw ['] edit-key d# 0 window drop
+;
+
+app Editor edit-open

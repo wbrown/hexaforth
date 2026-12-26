@@ -47,6 +47,7 @@
 #1 constant disk-binary
 #2 constant disk-source
 #4 constant disk-index
+#5 constant disk-app
 
 \ the codes of a name, from vm_opcodes.h
 create n-direct  #45 c, #33 c, #63 c,
@@ -378,6 +379,7 @@ source: baseword-words
     bw-size disk-binary
     bw-size disk-source
     bw-size disk-index
+    bw-size disk-app
 ;source
 
 \ the names of an instruction's fields, as the nucleus's tables

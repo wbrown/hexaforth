@@ -64,8 +64,9 @@ add_custom_command(
 #
 #   The applications are compiled by a booted machine.  A disk the desktop
 #   can start from is made from the boot image, the reference VM boots the
-#   image from that disk and is stopped once it has booted, and fused takes
-#   the VM's memory and the disk with --booted.
+#   image from that disk and compiles every application the disk has
+#   (bench/apps-compiled.fs), and fused takes the VM's memory and the disk
+#   with --booted.  An error in that source stops the build (--typed).
 #
 #   tabled(DIRECTORY TABLE      where the nucleus is built, and the table
 #                               to make for it
@@ -90,6 +91,12 @@ machine_tool(hexaforth main.c vm.c)
 machine_tool(runs bench/runs.c)
 machine_tool(typed bench/typed.c)
 set(FUSED_FS ${CMAKE_SOURCE_DIR}/forth/fused.fs)
+# What mkdisk puts on a disk a machine starts from: block 1, with the files
+# it requires, and the files of the applications, which forth/apps.fs lists.
+set(BOOT_SOURCES ${CMAKE_SOURCE_DIR}/forth/start.fs @${CMAKE_SOURCE_DIR}/forth/apps.fs)
+# What is typed at a machine that booted, to compile every application its
+# disk has.
+set(APPS_COMPILED ${CMAKE_SOURCE_DIR}/bench/apps-compiled.fs)
 # FORTH_SOURCES is the files CMake found in forth/ when it was configured.
 # A generated file that did not exist then is added here, so that every
 # image still depends on it.
@@ -152,12 +159,12 @@ function(tabled AT TABLE)
         add_custom_command(
                 OUTPUT            ${BOOT}/memory ${BOOT}/booted.img
                 COMMAND           mkdisk --boot-desk ${BOOT}/nuc.hex ${BOOT}/booted.img ${BOOT}/booted.ipl
-                                    ${BOOT}/nuc.tables ${CMAKE_SOURCE_DIR}/forth/apps.fs > ${BOOT}/disk.log 2>&1
+                                    ${BOOT}/nuc.tables ${BOOT_SOURCES} > ${BOOT}/disk.log 2>&1
                 COMMAND           ${WITH} STOP_BUDGET=2000000000
-                                    $<TARGET_FILE:hexaforth> ${BOOT}/nuc.hex ${BOOT}/booted.img ${BOOT}/memory
-                                    < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${BOOT}/booted.out 2>&1
+                                    $<TARGET_FILE:hexaforth> ${BOOT}/nuc.hex --typed ${APPS_COMPILED}
+                                    ${BOOT}/booted.img ${BOOT}/memory > ${BOOT}/booted.out 2>&1
                 COMMENT           "Booting that image from its disk on the reference VM (its output is in ${BOOT}/booted.out)"
-                DEPENDS           ${BOOTS} mkdisk hexaforth ${SOURCES_BUT_TABLE} bench/idle.fs)
+                DEPENDS           ${BOOTS} mkdisk hexaforth ${SOURCES_BUT_TABLE} ${APPS_COMPILED})
     endif()
     set(MADE --made ${BOOT}/typed.txt --booted ${BOOTED})
     add_custom_command(

@@ -459,7 +459,7 @@ create of-number 0 , 0 ,
 meta
 cell-bytes 2/ constant per-cell
 :: KEPT     8 per-cell 2* 2 - + per-cell / literal ;
-:: KEPT-ON  24 per-cell 2* 2 - + per-cell / literal ;
+:: KEPT-ON  #24 per-cell 2* 2 - + per-cell / literal ;
 target
 
 : roomy? ( -- f ) \ past the code, for what is kept

@@ -3,6 +3,8 @@
 \ Enter pushes the number, or the top again; n negates, x swaps
 \ and d drops.
 
+require winplace.fs
+
 create ci 0 ,           \ a loop counter
 
 create cst #128 allot
@@ -66,7 +68,7 @@ create cbtn ," 789/456*123-0nE+dx< "  \ the buttons' keys
     drop
 ;
 
-header calc-key : calc-key ( c win -- )
+: calc-key ( c win -- )
     >r calc-do
     d# 0 d# 0 d# 136 d# 92 r> win-inval
 ;
@@ -109,7 +111,7 @@ header calc-key : calc-key ( c win -- )
     repeat
 ;
 
-header calc-draw : calc-draw ( win -- )
+: calc-draw ( win -- )
     drop  cstack  cline
     false d# 0 d# 92 d# 136 hline
     cbuttons
@@ -117,7 +119,7 @@ header calc-draw : calc-draw ( win -- )
 
 create cwin 0 ,
 
-header calc-click : calc-click ( x y win -- )
+: calc-click ( x y win -- )
     cwin !
     d# 96 - dup 0< if 2drop exit then
     d# 24 u/mod nip dup d# 4 > if 2drop exit then   ( x row )
@@ -128,3 +130,12 @@ header calc-click : calc-click ( x y win -- )
     dup [char] < = if drop d# 8 then
     cwin @ calc-key
 ;
+
+create calc-place #82 , #52 , #138 , #238 ,
+
+: calc-open ( title -- ) \ makes its window
+    >r calc-place placed r>
+    ['] calc-draw ['] calc-key ['] calc-click window drop
+;
+
+app Calculator calc-open

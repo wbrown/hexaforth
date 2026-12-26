@@ -241,7 +241,7 @@ create "error:"
 \ forth, the first headers of the dictionary's chains, is the first cells of the data (cross.fs)
 create cp       0 ,         \ Code pointer, grows up,
 create cpn      0 ,         \ and where it goes on from after page 1
-create cpr      $e00 ,      \ and how far into a page a definition may begin
+create cpr      meta page-starts target ,    \ and how far into a page a definition may begin
 \ for each code page, the instruction its code has reached, or 0
 \ for a page with none (pages-laid, cross.fs)
 create pages   meta code-pages cell-bytes * target allot
@@ -847,7 +847,8 @@ header c,
     d# 1 tallot
 ;
 
-: (.) ( u -- )
+header (.)
+: (.) ( u -- ) \ prints u, with no space after it
     base @ u/mod
     ?dup if (.) then
     .digit
@@ -1791,9 +1792,9 @@ meta
     [then]
     thp @ cell-bytes 1- + byte-shift rshift  t' hdp tvar!
     code-base 2* byte-shift rshift  t' hdl tvar!
-    \ cpn: where the last page's code ends.  cp: where page 1's
-    \ code ends.
-    code-top 2/ code-base max
+    \ cpn: where the last page's code ends, or the page after, if a
+    \ definition may not begin there.  cp: where page 1's code ends.
+    code-next 2/ code-base max
     dup code-base code-size + < 0=  plain @ 0= and [if]
         cr .( no code room is left for what is defined at run time) abort
     [then]

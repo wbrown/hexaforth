@@ -132,10 +132,29 @@ void desk_key(const char* name, const char* with) {
 
 // The pointer's position is sent as a tablet reports it: on a scale of
 // 32,768 across and 32,768 down.
-void desk_pointer(int x, int y) {
+static void position(int x, int y) {
     int vx = x * 0x8000 / W + 1, vy = y * 0x8000 / H + 1;
-    char bytes[5] = { 'm', (char)(vx >> 8), (char)vx, (char)(vy >> 8), (char)vy };
-    keys(bytes, 5);
+    char bytes[4] = { (char)(vx >> 8), (char)vx, (char)(vy >> 8), (char)vy };
+    keys(bytes, 4);
+}
+
+void desk_pointer(int x, int y) {
+    keys("m", 1);
+    position(x, y);
+    sent++;
+}
+
+// All the reports are one item, so the machine takes them in one turn of
+// its event loop.  Their number is one byte.
+void desk_moves(int x0, int y0, int x1, int y1) {
+    int n = abs(x1 - x0);
+    if (!n || n > UCHAR_MAX || n != abs(y1 - y0)) {
+        fprintf(stderr, "the pointer cannot be moved from %d, %d to %d, %d as one item\n", x0, y0, x1, y1);
+        exit(EXIT_FAILURE);
+    }
+    char bytes[2] = { 'r', (char)n };
+    keys(bytes, 2);
+    for(int at=1; at <= n; at++) position(x0 + (x1 > x0 ? at : -at), y0 + (y1 > y0 ? at : -at));
     sent++;
 }
 
@@ -253,14 +272,6 @@ desk deskvm_start(const char* image, const char* disk, const char* pictures, con
             printf("FAIL the machine's boot from the disk said an error:\n%s\n", said);
             exit(EXIT_FAILURE);
         }
-        if (getenv("BOOTED")) {         // save its memory as the boot left it, before anything is typed at its prompt
-            FILE* booted = fopen(getenv("BOOTED"), "wb");
-            if (booted == NULL || fwrite(machine.memory, 1, MEM_BYTES, booted) != MEM_BYTES) {
-                perror(getenv("BOOTED"));
-                exit(EXIT_FAILURE);
-            }
-            fclose(booted);
-        }
     }
     going_on();
     if (rom_only) {             // `windows` is the last word of the last file the boot compiles (desk.fs)
@@ -292,8 +303,8 @@ desk deskvm_start(const char* image, const char* disk, const char* pictures, con
 
     // Define the keys and the pointer: the word that reads one item from
     // the console on each turn of the event loop.  k is a key, m is the
-    // pointer's position, b is its button, s is a request to stop, and
-    // any other item does nothing.  A device reports each event and then
+    // pointer's position, r is a number of positions, b is its button, s
+    // is a request to stop, and any other item does nothing.  A device reports each event and then
     // reports that it has no more (an event of type 0).  These words are
     // the newest in the dictionary, and tp is the newest of them.  The two
     // zeros at the start of the last line leave two unused cells at the
@@ -303,11 +314,12 @@ desk deskvm_start(const char* image, const char* disk, const char* pictures, con
     line(": ek 1 key key 48 - on-event ;");
     line(": em 3 0 k2 on-event 3 1 k2 on-event 0 0 0 on-event ;");
     line(": eb 1 272 key 48 - on-event 0 0 0 on-event ;");
-    line(": t1 dup 107 = if ek then dup 109 = if em then ;");
+    line(": er key 0 do em loop ;");
+    line(": t1 dup 107 = if ek then dup 109 = if em then dup 114 = if er then ;");
     line(": t2 dup 98 = if eb then dup 115 = if %d execute then ;", stopping());
     line(": tp key t1 t2 drop ;");
     line("0 0 display-init ' tp 'poll ! windows");
 
-    desk on = { names, picture, out };
+    desk on = { names, picture, out, rom_only };
     return(on);
 }

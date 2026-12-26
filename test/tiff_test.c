@@ -383,7 +383,7 @@ static bool large(void) {
     FILE* d = machine_start();
     line("create b0 0 , 0 ,  %ld tiff-open constant i0", l.block);
     line("b0 i0 atkinson");
-    line(": all begin %d halloc drop again ;", DISK_BLOCK);
+    line(": all begin %d halloc drop again ;", DISK_BLOCK / CELL_BYTES);
     line("%d  b0 @ b0 1+ @  ' all catch", UNDER);
     type();
     fclose(d);

@@ -1,7 +1,7 @@
 \ term.fs - the Forth window: what is typed and printed, kept as
 \ a text that rolls (text.fs)
 
-require text.fs
+require text.fs  require tasks.fs  require winplace.fs
 
 meta
 #50 constant term-cols
@@ -43,7 +43,7 @@ create twin 0 ,   \ and the window, once that is known
     twin @ win-inval
 ;
 
-header tclear : tclear ( -- )
+: tclear ( -- )
     tcells TROOM true ttext text-new  d# 0 tback ! ;
 
 : tslide ( -- ) \ the picture of the text up a row
@@ -90,7 +90,7 @@ header tclear : tclear ( -- )
     2drop
 ;
 
-header term-draw : term-draw ( win -- )
+: term-draw ( win -- )
     drop
     tfirst dup ttext text-line  tlines rot - TROWS min
     d# 0 d# 0 char-xy draw-lines  tcursor
@@ -105,36 +105,24 @@ header term-draw : term-draw ( win -- )
 
 \ ---- the Forth window
 
-\ Its Forth is a task with the upper half of each stack.
+\ A line that is typed is a job for the task that compiles.
 
 create lcells #80 allot
 : line ( -- a ) lcells >c ;
 create llen 0 ,
 create lready 0 ,  \ true while a line is waiting or running
-create rtask  0 , 0 , 0 ,  0 , 0 , 0 , 0 ,  0 , 0 , 0 , 0 ,
-create rgoing 0 ,  \ true once the task has been started
+create ljob 0 , 0 , 0 ,
 
-header term-ok : term-ok ( -- )
+: term-ok ( -- )
     [char] o term-emit [char] k term-emit d# 10 term-emit
 ;
 
-: repl ( -- ) \ a turn of the Forth task
-    lready @ 0= if exit then
+: repl ( u -- ) \ the job: the line, u characters
     ['] term-emit 'emit !
-    line llen @ ['] tevaluate catch
-    ?dup if
-        >r 2drop
-        d# 0 state !  d# 0 sourceid !
-        [char] ? emit space r> .
-    then
+    line swap ['] tevaluate attempt
+    ?dup if >r 2drop  [char] ? emit space r> . then
     space term-ok
     d# 0 llen !  d# 0 lready !
-;
-
-header repl-start : repl-start ( -- ) \ once
-    rgoing @ if exit then
-    true rgoing !
-    ['] repl d# 128 d# 128 rtask spawn
 ;
 
 : lback ( -- )
@@ -150,15 +138,26 @@ header repl-start : repl-start ( -- ) \ once
     then
 ;
 
-header repl-key : repl-key ( c win -- )
+: repl-key ( c win -- )
     twin !
     dup d# 132 = if drop TROWS 1- tback+ exit then
     dup d# 133 = if drop TROWS 1- negate tback+ exit then
     lready @ if drop exit then
     dup d# 13 = if
-        drop d# 10 term-emit  true lready ! exit
+        drop d# 10 term-emit  true lready !
+        llen @ ['] repl ljob to-compiler  exit
     then
     dup d# 8 = over d# 127 = or if drop lback exit then
     dup d# 32 < over d# 126 > or if drop exit then
     ladd
 ;
+
+create forth-place #2 , #6 , #406 , #280 ,
+
+: forth-open ( title -- ) \ makes its window
+    tclear term-ok
+    >r forth-place placed r>
+    ['] term-draw ['] repl-key d# 0 window drop
+;
+
+app Forth forth-open

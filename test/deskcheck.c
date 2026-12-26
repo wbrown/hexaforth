@@ -22,7 +22,7 @@
 // left the desktop in.  The test tracks where it expects each window to be
 // and which window is in front, as the checks move them, and works out
 // every position it clicks or examines from that.  The windows' starting
-// positions are read from forth/desk.fs.
+// positions are worked out from the table in each application's file.
 //
 // The screen at each check is saved to a file, for anyone who wants to
 // look at it.
@@ -37,6 +37,7 @@
 #include "../vm_opcodes.h"
 #include "../bench/tiff.h"
 #include "../util/room.h"
+#include "bar.h"
 #include "deskcheck.h"
 #include "dither.h"
 #include "gray.h"
@@ -77,9 +78,9 @@ static bool fused_told(char* why), a_number(char* why), word_told(char* why), bo
 static bool scrolled_down(char* why), words_marked(char* why), more_above(char* why), more_both(char* why);
 static bool one_cursor(char* why), prints_behind(char* why), keep(char* why), others_same(char* why);
 static bool remember(char* why), lights_right(char* why);
-static bool last_dragged(char* why);
+static bool last_dragged(char* why), free_shown(char* why), not_compiled(char* why);
 static bool sees_all(char* why), memory(char* why), menu_down(char* why), line_shown(char* why);
-static bool sees_label(char* why), sees_shared(char* why), data_place(char* why), see_blocks(char* why);
+static bool sees_label(char* why), sees_shared(char* why), data_place(char* why), see_blocks(char* why), see_none(char* why);
 static bool calc_picked(char* why), words_held(char* why), menu_whole(char* why), menu_away(char* why);
 static bool menu_gone(char* why), forth_closed(char* why), words_reopened(char* why);
 static bool paint_front(char* why), canvas_right(char* why), shape_shown(char* why);
@@ -92,7 +93,8 @@ static void picture_picked(int line), picture_made(void);
 static check CHECKS[] = {
     {"the desktop comes up", "", "1-desktop", .also = came_up},
     // The machine has two disks, each a floppy, and the bar has a light for each.
-    {"the bar has a light for each of the machine's two disks, and for no more", "", NULL, .also = lights_right},
+    {"the bar ends with the status and a light for each of the machine's two disks, and nothing else", "", NULL,
+     .also = lights_right},
 
     // The Forth window.  Its text is inset 2 pixels from the edge of its content.
     {"the Forth window opens with a prompt", "'2 3 + .\r' ': sq dup * ; 12 sq .\r' 'nosuch\r'", "2-forth",
@@ -235,7 +237,8 @@ static check CHECKS[] = {
      {{"forth", 13, '^', "39"}, {"forth", 14, '=', " ok"}}, more_above},
     // The whole screen is invalidated from the prompt.  Every window is
     // repainted, each only where it is visible, so nothing outside the
-    // Forth window may change except the disk light in the bar.
+    // Forth window may change except the right end of the bar, which must
+    // show the bytes free for code and the disk lights.
     {"a full repaint leaves the other windows as they were", "'0 0 %W %H inval-rect\r'", "12-repainted",
      .also = others_same},
 
@@ -264,6 +267,50 @@ static check CHECKS[] = {
      "'0 halloc . names-load 0 halloc . names-unload\r'", "13-memory", .also = memory, .when = NAMES},
     {"with no tables of names on the disk, loading them takes no memory",
      "'0 halloc . names-load 0 halloc . names-unload\r'", "13-memory", .also = memory, .when = NO_NAMES},
+    // The status in the bar is the bytes free in the pages of code.
+    {"the bar says how many bytes are free for code", "'code-free (.)\r'", "13-free", .also = free_shown},
+    {"and follows that when a definition is typed", "': longer 1 . 2 . 3 . ;\r' 'code-free (.)\r'", "13-free-less",
+     .also = free_shown},
+    // An application whose source is not on any disk: its record is made
+    // here, as it would be for one in a disk's index.  It is on the menu's
+    // last line.  Picking it opens nothing, and the bar names it.
+    {"an application that does not compile is named in the bar, and the desktop goes on",
+     "'align here apps @ , apps ! 0 , 0 , 0 , 0 , ,\" Nosuch\" align\r'", "13-failed", .also = not_compiled},
+    {"and its line is gone with its record", "'apps @ @ apps !\r' menu", "13-menu", .also = menu_whole},
+    {"and the bar says the bytes free again, once a key is pressed", "backspace 'code-free (.)\r'",
+     "13-free-again", .also = free_shown},
+    // The picture was dithered, kept as gray and dithered again, and the
+    // memory that took is all free again.
+    {"the viewer has freed its working memory", "'mem-end hitop @ - .\r'", "13-working",
+     {{"forth", 14, '=', "0  ok"}}},
+    // The Forth window has working memory of its own while the viewer has
+    // some.  Its word waits until the viewer has taken memory for the
+    // gray, and then takes eight cells below it and stores 5 in the first.
+    // The address stays on the Forth window's stack.  After the gray is
+    // made, and after the picture is dithered again, the eight cells must
+    // still be the last taken, and the 5 must still be there.  Until they
+    // are freed the viewer can't free its own, so it refuses another gray
+    // and shows the one it has.  After that it can.
+    // The viewer is first dragged back to where it opened, where all of the
+    // picture is on the screen, so that the picture is finished on the
+    // screen only when the viewer has finished it.
+    {"the viewer makes its gray without freeing what the Forth window took meanwhile",
+     "menu pick:viewer drag:viewer-40-42 menu pick:forth ':noname hitop @ begin pause hitop @ over <> until drop 8 hwork 5 over ! ;\r' 'execute\r' "
+     "menu pick:viewer picture:blue away menu pick:forth 'dup hitop @ - over @ . .\r'", "13-work-made",
+     {{"forth", 14, '=', "5 0  ok"}}},
+    {"it refuses another gray while that memory is held, and shows the one it has",
+     "menu pick:viewer refused:ordered away", "13-work-refused", .also = as_picked},
+    {"nor does it free that memory when the picture is dithered again",
+     "picture:atkinson away menu pick:forth 'dup hitop @ - over @ . .\r'", "13-work-kept",
+     {{"forth", 14, '=', "5 0  ok"}}},
+    {"and it frees its own at a later pick",
+     "'8 hgive\r' menu pick:viewer picture:ordered picture:atkinson away menu pick:forth 'mem-end hitop @ - .\r'",
+     "13-work-freed", {{"forth", 14, '=', "0  ok"}}},
+    {"the viewer makes a gray below memory that was taken before it began",
+     "'8 hwork 5 over !\r' menu pick:viewer picture:blue picture:darker away", "13-work-below", .also = as_picked},
+    {"and frees its own and no more",
+     "picture:lighter picture:atkinson drag:viewer+40+42 away menu pick:forth 'dup hitop @ - over @ . . 8 hgive mem-end hitop @ - .\r'", "13-work-left",
+     {{"forth", 14, '=', "5 0 0  ok"}}},
     // `see` finds a word with no header by its label, which is on the
     // disk.  For a label on data it prints the data's address.
     {"see finds a word with no header by its label", "'see in-port\r'", "13-see-label", .also = sees_label,
@@ -278,6 +325,14 @@ static check CHECKS[] = {
     // blk-moved counts.
     {"see reads the disk for the names", "'blk-moved @ see words-key blk-moved @ swap - .\r'", "13-see-blocks",
      .also = see_blocks, .when = NAMES},
+    // The number is a cell near the end of the room for data and headers,
+    // past every cell that has a name.  `see` goes over a definition
+    // twice, and each time it looks for the number in a block of each of
+    // the image's two tables.  No block of the names a boot kept can have
+    // the number, so none of those is read.
+    {"see reads no block that cannot have a number's name",
+     "': q [ HDR-LIMIT c> 256 - ] literal ;\r' 'names-load blk-moved @ see q blk-moved @ swap - names-unload .\r'", "13-see-none",
+     .also = see_none, .when = NAMES},
     {"with no tables of names on the disk, a word with no header is not found", "'see in-port\r'",
      "13-see-label", {{"forth", 14, '^', "? -13"}}, .when = NO_NAMES},
     // The picture was read and dithered by a task of its own, one row on
@@ -331,6 +386,11 @@ static check CHECKS[] = {
     {"HexaPaint comes to the front from the menu, with nothing drawn", "menu pick:paint away", "16-paint",
      .also = paint_front},
     {"the pencil draws where the pointer is pulled", "pull:10,10,60,40 away", "16-pencil", .also = canvas_right},
+    // A mouse reports a stroke in many small moves, faster than the desktop
+    // paints them.  Each move marks its own rectangle out of date, and here
+    // there are more of them than a region has cells for.
+    {"the pencil draws a stroke whose moves are reported all at once", "stroke:10,5,140,135 away", "16-stroke",
+     .also = canvas_right},
     // The brush, in gray; a rectangle filled with bricks; an oval; an oval
     // filled with light gray; a line; the eraser; and a rectangle, pulled
     // up and to the left.
@@ -376,12 +436,11 @@ static check CHECKS[] = {
      .also = last_dragged},
     // With every window closed, the Forth window is reopened from the menu
     // and creates three windows, placed where they do not cover it.  That
-    // makes nine windows created, four of them open, and it reuses the
-    // memory freed when HexaPaint was closed.  The Forth window, in front
-    // again, must still respond.
+    // makes nine windows created, four of them open.  The Forth window, in
+    // front again, must still respond.
     {"three windows made from the Forth window opened again",
-     "menu pick:forth away ':noname drop ; constant dr  :noname 2drop ; constant ky\r' "
-     "': mk 420 290 80 40 t-words dr ky 0 window drop ; mk mk mk\r' front:forth '1 2 + .\r'", "18-windows",
+     "menu pick:forth away ':noname drop ; constant dr  :noname 2drop ; constant ky\r' 'create tt ,\" Three\"\r' "
+     "': mk 420 290 80 40 tt dr ky 0 window drop ; mk mk mk\r' front:forth '1 2 + .\r'", "18-windows",
      {{"forth", 14, '=', "3  ok"}}},
     {NULL}};
 
@@ -534,50 +593,42 @@ static bool shows(const char* text, int x, int y, const font* f, bool inverse) {
     return(shows_text(text, x, y, f, false, inverse));
 }
 
-// Checks the disk lights (wm.fs).  There is a floppy at the right end of
-// the bar for each disk the machine has.  The first disk's is rightmost,
-// and each later disk's is one light's width further left; that width is
-// the first number of disk-corner.  A floppy is one of the first four
-// glyphs of the font spin, which are a quarter turn apart.  It is drawn
-// ten pixels in from the left edge of its light and two pixels down.  The
-// machine has two disks: the one it is given or starts from, and the
-// pictures' disk.  So there must be a floppy for each of those, and no
-// black pixel where a third disk's floppy would be.  (A machine once
-// showed sixteen lights, and no test noticed.)
+// Checks the right end of the bar (bar.h): a status, the lights of the
+// machine's two disks, and not another black pixel.  The two disks are the
+// one the machine is given or starts from, and the pictures' disk.  A disk
+// may have been used just before, so either light may have an arrow.
+enum { DISKS = 2 };
+static bool bar_end_is(const char* status, char* why) {
+    static const int arrows[DISKS] = { ANY_ARROW, ANY_ARROW };
+    long compared = 0;
+    int wrong = bar_end_wrong(status, DISKS, arrows, black, &compared);
+    snprintf(why, WHY, "%d of the %ld pixels at the right end of the bar are not \"%s\" and the lights of %d disks",
+             wrong, compared, status, DISKS);
+    return(!wrong && compared);
+}
+
+// Checks the end of the bar when the number of free bytes is not known.
+// The digits are read from the bar, from the right, and the whole must
+// then be exactly that number, " code free" and the lights.  (The check
+// 13-free compares the number with the machine's own.)
 static bool lights_right(char* why) {
-    enum { IN = 10, DOWN = 2, TURNS = 4, DISKS = 2 };
-    static font spin;
-    static int wide;
-    if (!wide) {
-        int64_t* corner;
-        spin = font_named("spin");
-        table("wm.fs", "disk-corner", &corner, 2);
-        wide = (int)corner[0];
-        free(corner);
-    }
-    bool shown[DISKS + 1];
-    for(int d=0; d <= DISKS; d++) {
-        int x = W - (d + 1) * wide + IN, width, ink = 0;
-        shown[d] = false;
-        for(int turn=0; turn < TURNS && !shown[d]; turn++) {
-            int start = glyph_of(&spin, turn, &width), wrong = 0;
-            for(int row=0; row < spin.rows; row++) {
-                for(int k=0; k < width; k++) wrong += black(x + k, DOWN + row) != strike_pixel(&spin, start + k, row);
-            }
-            shown[d] = !wrong;
+    char status[COLS] = " code free";
+    int end = W - DISKS * the_bar()->light;
+    for(bool found = true; found && strlen(status) < sizeof status - 1; ) {
+        found = false;
+        for(char digit='0'; digit <= '9' && !found; digit++) {
+            char longer[COLS + 1];
+            snprintf(longer, sizeof longer, "%c%s", digit, status);
+            found = shows(longer, end - text_wide(longer), BAR_DOWN, &sans, false);
+            if (found) strcpy(status, longer);
         }
-        for(int row=0; row < spin.rows; row++) for(int k=0; k < width; k++) ink += black(x + k, DOWN + row);
-        if (d == DISKS) shown[d] = ink != 0;
     }
-    if (shown[0] && shown[1] && !shown[DISKS]) return(true);
-    snprintf(why, WHY, "a floppy is shown for the first disk: %s; for the second: %s; and where a third's would be "
-             "there is %s", shown[0] ? "yes" : "no", shown[1] ? "yes" : "no", shown[DISKS] ? "something" : "nothing");
-    return(false);
+    return(bar_end_is(status, why) && isdigit((unsigned char)status[0]));
 }
 
 // ---- where the windows are
 
-// The windows, in the order desk.fs lists their positions; their titles;
+// The windows; their titles;
 // and the test's record of where each window should be, which windows are
 // open, and their back-to-front order, kept up to date as the checks move,
 // close and open them.
@@ -647,8 +698,8 @@ static bool under(int x, int y, int n) {
 }
 
 // Finds a point on a window's title bar, left of its x, that no window in
-// front covers, and from which the pointer can move a further dx and dy
-// and stay on the screen.  The title bar is the 18 rows under the top of
+// front covers.  The point is on the screen, and still is after the pointer
+// moves a further dx and dy.  The title bar is the 18 rows under the top of
 // the frame, and a press on any of them is on the title.  The middle row
 // is tried first, then the others.
 static void title_of(int n, int dx, int dy, int* tx, int* ty) {
@@ -658,7 +709,8 @@ static void title_of(int n, int dx, int dy, int* tx, int* ty) {
     for(int r=0; r < (int)(sizeof(ROWS_OF_TITLE) / sizeof(ROWS_OF_TITLE[0])); r++) {
         *ty = rect[n].y + ROWS_OF_TITLE[r];
         for(*tx = rect[n].x + rect[n].w - 16; *tx > rect[n].x + 4; *tx -= 4) {
-            if (!(*tx >= 0 && *tx < W - 8 - dx && *ty >= 20 && *ty < H - 12 - dy)) continue;
+            if (*tx + low(dx, 0) < 0 || *tx + high(dx, 0) >= W - 8) continue;
+            if (*ty + low(dy, 0) < 20 || *ty + high(dy, 0) >= H - 12) continue;
             bool covered = false;
             for(int ahead=at + 1; ahead < open_wins; ahead++) {
                 int a = order[ahead];
@@ -685,27 +737,36 @@ static bool shown_in_front(int n) {
     return(title_shown(n) && x_shown(n));
 }
 
-// Finds where the windows start.  desk.fs has two arrangements, one for a
-// large screen and one for a small screen, each with a row of left, top,
-// width and height for every window.  This machine uses the arrangement
-// whose Forth window is at a position where the screen shows a window in
-// front.  HexaPaint starts at the back, and the other windows are stacked
-// from the back in the table's order.
+// Finds where the windows start.  Each application's file has a table of
+// its window's place: how far across and down the screen its corner is, in
+// percent, and its width and height.  HexaPaint and the viewer have a
+// second one for a screen of fewer than 576 rows.  The window manager keeps
+// a window on the screen (winplace.fs, placed), and this does the same: a corner
+// is moved back until the window ends at the edge, a window wider than the
+// screen is centred, and one is never so high that no title shows between
+// it and the menu bar.  Returns false if the Forth window is not shown in
+// front there.
 static bool windows_start(void) {
-    static const char* ARRANGED[] = { "big-desk", "small-desk" };
-    for(int which=0; which < (int)(sizeof(ARRANGED) / sizeof(ARRANGED[0])); which++) {
+    enum { BAR = 20, ABOVE = 34, SMALL_SCREEN = 576 };
+    static const struct { const char* file; const char* place; const char* small; } PLACES[WINDOWS] = {
+        [VIEWER] = { "view.fs", "view-place", "view-small" }, [EDITOR] = { "edit.fs", "edit-place", NULL },
+        [WORDS] = { "see.fs", "words-place", NULL }, [CALC] = { "calc.fs", "calc-place", NULL },
+        [FORTH] = { "term.fs", "forth-place", NULL }, [PAINT] = { "paint.fs", "paint-place", "paint-small" } };
+    for(int n=0; n < WINDOWS; n++) {
         int64_t* at;
-        table("desk.fs", ARRANGED[which], &at, 4 * WINDOWS);    // each window's corner, and its width and height
-        for(int n=0; n < WINDOWS; n++) {
-            rect[n].x = (int)at[4 * n], rect[n].y = (int)at[4 * n + 1];
-            rect[n].w = (int)at[4 * n + 2], rect[n].h = (int)at[4 * n + 3];
-            order[n] = BACK_TO_FRONT[n];
-        }
-        open_wins = WINDOWS;
+        table(PLACES[n].file, H < SMALL_SCREEN && PLACES[n].small ? PLACES[n].small : PLACES[n].place, &at, 4);
+        int x = W * (int)at[0] / 100, y = H * (int)at[1] / 100, w = (int)at[2], h = (int)at[3];
+        if (h > H - ABOVE) h = H - ABOVE;
+        if (w > W) x = (W - w) / 2;
+        else if (x + w > W) x = W - w;
+        if (y + h > H) y = H - h;
+        if (y < BAR) y = BAR;
+        rect[n].x = x, rect[n].y = y, rect[n].w = w, rect[n].h = h;
+        order[n] = BACK_TO_FRONT[n];
         free(at);
-        if (shown_in_front(FORTH)) return(true);
     }
-    return(false);
+    open_wins = WINDOWS;
+    return(shown_in_front(FORTH));
 }
 
 // ---- the windows' text
@@ -998,7 +1059,9 @@ static struct { int w, x, y, dx, dy; uint8_t before[SCREEN_ROOM]; } grabbed;
 //   name:A             clicks a name in the Words window's list
 //   tool:N pattern:N   clicks one of HexaPaint's tools or patterns
 //   pull:X0,Y0,X1,Y1   presses the button at one canvas position, moves to another, and releases
-//   press:X0,Y0,X1,Y1  the same, but leaves the button held down
+//   stroke:X0,Y0,X1,Y1 the same as pull:, with a report of the pointer for every pixel of a diagonal
+//                      between the two, all sent at once
+//   press:X0,Y0,X1,Y1  the same as pull:, but leaves the button held down
 //   release            releases the button after press:
 //
 // In typed text, %W and %H are replaced by the screen's width and height.
@@ -1119,6 +1182,9 @@ static void does(const char* said) {
             click(picture_title() + 12, 20 + 16 * line + 8);
             picture_picked(line);
             picture_made();
+        } else if (!strncmp(word, "refused:", 8)) {     // a line of the picture's menu that must change nothing
+            click(picture_title() + 12, 8);
+            click(picture_title() + 12, 20 + 16 * picture_line(of) + 8);
         } else if (!strncmp(word, "pick:", 5)) {
             int w = window(of, name);
             click(32, 20 + 16 * menu_line(w) + 8);
@@ -1198,6 +1264,16 @@ static void does(const char* said) {
             click(content_x(PAINT) + 83 + 18 * in_hand + 8, content_y(PAINT) + ch + 3 + 8);
         } else if (!strncmp(word, "pull:", 5) && count == 4) {
             drag(canvas_x(n[0]), canvas_y(n[1]), canvas_x(n[2]), canvas_y(n[3]));
+            drawn = canvas;
+            pulled(tool, in_hand, n[0], n[1], n[2], n[3]);
+        } else if (!strncmp(word, "stroke:", 7) && count == 4 && abs(n[2] - n[0]) == abs(n[3] - n[1])) {
+            // On a diagonal the line is the same pixels whichever of its
+            // reports the machine's device had no room for.
+            desk_pointer(canvas_x(n[0]), canvas_y(n[1]));
+            desk_button(true);
+            desk_moves(canvas_x(n[0]), canvas_y(n[1]), canvas_x(n[2]), canvas_y(n[3]));
+            desk_pointer(canvas_x(n[2]), canvas_y(n[3]));
+            desk_button(false);
             drawn = canvas;
             pulled(tool, in_hand, n[0], n[1], n[2], n[3]);
         } else if (!strncmp(word, "press:", 6) && count == 4) {
@@ -1686,23 +1762,22 @@ static bool prints_behind(char* why) {
     return(!wrong && cols > 2 && !strcmp(text[0], "18") && !strcmp(text[1], "19") && !strcmp(text[2], " ok"));
 }
 
-// The disk light at the right of the bar changes whenever blocks are read
-// or written, so the comparison leaves it out.  Its size is disk-corner in
-// wm.fs.
+// The bar's right end changes when blocks are read or written and when a
+// definition is compiled, so it is checked against what it must show now.
+// Every other pixel outside the Forth window must be as it was kept.
 static bool others_same(char* why) {
-    int64_t* corner;
-    table("wm.fs", "disk-corner", &corner, 2);
+    if (!lights_right(why)) return(false);
+    int end = W - DISKS * the_bar()->light - the_bar()->status;
     int changed = 0;
     for(int y=0; y < H; y++) {
         for(int x=0; x < W; x++) {
             bool in_forth = x >= rect[FORTH].x && x < rect[FORTH].x + rect[FORTH].w &&
                             y >= rect[FORTH].y && y < rect[FORTH].y + rect[FORTH].h;
-            bool in_disk = x >= W - corner[0] && y < corner[1];
-            if (!in_forth && !in_disk && kept[(size_t)y * W + x] != shot[(size_t)y * W + x]) changed++;
+            bool in_end = x >= end && y < BAR_ROWS;
+            if (!in_forth && !in_end && kept[(size_t)y * W + x] != shot[(size_t)y * W + x]) changed++;
         }
     }
-    free(corner);
-    snprintf(why, WHY, "%d pixels outside the Forth window and the disk light changed", changed);
+    snprintf(why, WHY, "%d pixels outside the Forth window and the bar's right end changed", changed);
     return(!changed);
 }
 
@@ -1757,9 +1832,9 @@ static bool data_place(char* why) {
     return(placed);
 }
 
-// Returns true if the last line ends with the number of blocks read,
-// followed by ok.
-static bool see_blocks(char* why) {
+// The number of blocks read, which the last line ends with, followed by
+// ok; or -1 if it does not.
+static long blocks_read(char* why) {
     char text[COLS + 1];
     read_grid("forth", 14, text);
     size_t len = strlen(text), at = len;
@@ -1770,9 +1845,25 @@ static bool see_blocks(char* why) {
         if (at < len - 4) blocks = strtol(text + at, NULL, 10);
     }
     snprintf(why, WHY, "how many blocks were read is not on the last line: %s", text);
+    return(blocks);
+}
+
+// Returns true if `see` read the disk to show words-key.
+static bool see_blocks(char* why) {
+    const long blocks = blocks_read(why);
     if (blocks <= 0) return(false);
     printf("note see read %ld blocks of the disk to show words-key\n", blocks);
     return(true);
+}
+
+// Returns true if `see` read no more than a block of each of the image's
+// two tables, each time it went over the definition.
+static bool see_none(char* why) {
+    enum { TABLES = 2, TIMES = 2 };
+    const long blocks = blocks_read(why);
+    if (blocks < 0) return(false);
+    snprintf(why, WHY, "see read %ld blocks, and the image's tables are %d", blocks, TABLES * TIMES);
+    return(blocks <= TABLES * TIMES);
 }
 
 // Reads the two allocation addresses the check printed.  Returns true if
@@ -1803,6 +1894,38 @@ static int menu_lines(void) {
         lines += shows_text(TITLES[w], 12, 20 + 16 * at, &sans, is_open(w), false);
     }
     return(lines);
+}
+
+// Returns how many applications the menu of an empty desk lists, each on
+// its line and plain.  They are in the order the machine that has them in
+// its image makes their windows in.
+static int empty_lines(void) {
+    int lines = 0;
+    for(int n=0; n < WINDOWS; n++) lines += shows_text(TITLES[BACK_TO_FRONT[n]], 12, 20 + 16 * n, &sans, false, false);
+    return(lines);
+}
+
+// The Forth window has printed how many bytes are free for code, and the
+// bar's status must say the same.
+static bool free_shown(char* why) {
+    char text[COLS + 1], status[COLS + 8];
+    read_grid("forth", 14, text);
+    size_t digits = strspn(text, "0123456789");
+    snprintf(status, sizeof status, "%.*s code free", (int)digits, text);
+    return(bar_end_is(status, why) && digits);
+}
+
+// Picks the line after the windows, which is an application that has no
+// source.  Returns true if the bar then names it, and the Forth window is
+// still in front.
+static bool not_compiled(char* why) {
+    click(20, 8);
+    click(30, 28 + 16 * WINDOWS);
+    away();
+    look("13-failed");
+    if (!bar_end_is("Nosuch failed", why)) return(false);
+    snprintf(why, WHY, "the Forth window is not in front");
+    return(shown_in_front(FORTH));
 }
 
 static bool bar_plain(void) { return(shows("hexaforth", 8, 2, &sans, false)); }
@@ -2032,20 +2155,76 @@ bool desk_sees(const desk* on, const uint8_t* on_screen, const char* text_of, in
     return(!strcmp(is, text));
 }
 
+// Picks every application from the menu of a desktop that started with no
+// window.  The machine compiles each from its disk and opens its window.
+// The menu lists the windows and then the applications that have none, so
+// the first of those is on the line after the windows.  They are picked in
+// the order the other machine's windows are made in (BACK_TO_FRONT), and
+// each must come up in front, where its place is, before the next is
+// picked.  After the viewer, the picture must be made too.  Returns false
+// if the menu did not first have every application, plain, or if one did
+// not come up.
+//
+// If BOOTED is set in the environment, the machine's memory is then
+// written to the file it names, with everything it compiled.
+static bool applications_picked(void) {
+    enum { LOOKS = 100 };
+    windows_start();            // where each window is to be
+    open_wins = 0;
+    desk_pointer(20, 8);
+    desk_button(true);
+    desk_button(false);
+    look("00-empty");
+    if (empty_lines() != WINDOWS) {
+        printf("FAIL the menu of the empty desk shows %d of %d applications (screen: %s)\n", empty_lines(), WINDOWS, shot_path);
+        return(false);
+    }
+    for(int n=0; n < WINDOWS; n++) {
+        if (n) click(20, 8);
+        click(30, 28 + 16 * n);
+        away();
+        open_wins = n + 1;
+        for(int looks=0; looks < LOOKS; looks++) {
+            look("00-picked");
+            if (shown_in_front(BACK_TO_FRONT[n])) break;
+        }
+        if (!shown_in_front(BACK_TO_FRONT[n])) {
+            printf("FAIL %s was picked from the menu, and its window did not come up (screen: %s)\n",
+                   TITLES[BACK_TO_FRONT[n]], shot_path);
+            return(false);
+        }
+        if (BACK_TO_FRONT[n] == VIEWER) picture_made();
+    }
+    printf("ok   %d applications were compiled as they were picked from the menu\n", WINDOWS);
+    if (getenv("BOOTED")) {
+        size_t bytes;
+        const uint8_t* memory = desk_memory(&bytes);
+        FILE* out = fopen(getenv("BOOTED"), "wb");
+        if (out == NULL || fwrite(memory, 1, bytes, out) != bytes) {
+            perror(getenv("BOOTED"));
+            exit(EXIT_FAILURE);
+        }
+        fclose(out);
+    }
+    look(NULL);
+    return(true);
+}
+
 bool desk_begins(const desk* on) {
     begin(on);
     desk_checking = "the desktop comes up";
     boot = desk_boot();
     look(NULL);
     block1_read();
-    desk_checking = NULL;
-    if (!windows_start()) return(false);
     // The canvas is HexaPaint's content area without the tools down its
     // left side and the patterns along its bottom.
+    windows_start();            // where each window is to be
     cw = rect[PAINT].w - 2 - 45, ch = rect[PAINT].h - 20 - 21;
     canvas = calloc((size_t)cw * ch, 1);
     shaped = calloc((size_t)cw * ch, 1);
-    return(true);
+    if (on->empty && !applications_picked()) return(false);
+    desk_checking = NULL;
+    return(windows_start());
 }
 
 // Closes every window except one.  That window is then held by its title
@@ -2070,7 +2249,7 @@ void desk_does(const char* said) {
 int desk_checks(const desk* on) {
     int checks = 0, failed = 0;
     if (!desk_begins(on)) {
-        printf("FAIL the Forth window is not in front where forth/desk.fs puts it, on a big screen or a small\n");
+        printf("FAIL the Forth window is not in front where forth/term.fs puts it\n");
         return(1);
     }
 

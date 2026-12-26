@@ -3,7 +3,7 @@
 //
 // A font, a pattern and the positions of the windows are tables in the
 // Forth, written as readable source (forth/mono.fs and sans.fs,
-// display.fs, paint.fs, desk.fs).  A test that needs one reads it from
+// display.fs, paint.fs, calc.fs).  A test that needs one reads it from
 // there, so no test has its own copy of a glyph, a pattern or a position.
 //
 

@@ -38,6 +38,7 @@ A block number is two bytes, so a disk has at most 65,536 blocks.
 | `DISK_FREE` | nothing: the slot is free | |
 | `DISK_BINARY` | binary, which is memory, read into place when the machine starts (The boot, below) | bytes |
 | `DISK_SOURCE` | source, which is Forth in the form `load` reads and the editor shows: lines of `DISK_LINE` characters, one block's worth to a block | lines |
+| `DISK_APP` | an application, which is source that ends by naming the word that opens its window (`app`, `desk.fs`). Its label is the application's title, and the desktop's menu lists it | lines |
 | `DISK_DATA` | data, which belongs to an application that defines what its bytes mean: a TIFF, the names that go with the image, HexaPaint's canvas, the threshold masks, the viewer's bitmap | bytes |
 | `DISK_INDEX` | index, which is more of the table: its blocks are index blocks | |
 
@@ -70,7 +71,7 @@ A block is free when it lies outside every entry, and the table lists only the b
 
 Binary goes to memory, at the address its entry gives. Memory holds arbitrary values when a machine is turned on, so a run should be a whole part of the image, including every cell the image needs to be zero: one run for each part of the image as `util/layout.h` defines the parts. What `mkdisk --boot` makes now is one run for each stretch of the image's blocks that has non-zero content, which is enough where memory starts as zero, as the reference VM's does.
 
-Source and data stay on the disk, and are found by their labels. `include display.fs` loads the blocks of the source with that label. Block 1 is a list of such includes, and the boot loads it. An application finds its data the same way (`mandrill.tiff`, `canvas`), so the index is the only place that records where things are on the disk. In this design, `DISK_NAMES_BLOCK` and the constants like it are removed from `vm_constants.h`, and `mkdisk` writes the parts one after another and records where each is. The picture's block constant has been removed already, and the picture is found by its label (Several disks).
+Source and data stay on the disk, and are found by their labels. `include display.fs` loads the blocks of the source with that label. Block 1 is a list of the files the machine starts with (`start.fs`), and the boot loads it. An application finds its data the same way (`mandrill.tiff`, `canvas`), so the index is the only place that records where things are on the disk. In this design, `DISK_NAMES_BLOCK` and the constants like it are removed from `vm_constants.h`, and `mkdisk` writes the parts one after another and records where each is. The picture's block constant has been removed already, and the picture is found by its label (Several disks).
 
 ## Several disks
 
@@ -92,6 +93,7 @@ What is built of this:
 - The reference VM has as many disks as it is given files (`vm.c`; `main.c` takes them separated by commas), and its controller's block register takes the number with the disk in it.
 - When a machine boots, `find-disks` (`files.fs`) asks each disk for its first block and records which disks have an index. `include` and `labelled` search those disks in order, and return a first block whose number includes its disk.
 - `mkdisk --disk` makes a disk that is an index and its files.
+- When the desktop starts, it makes a line of its menu for each application on each disk (`apps-noted`, `desk.fs`). Where the image has an application of the same title, the line is the image's.
 - `boot_test` gives a machine two disks and checks all of that, at every cell size.
 
 The pictures are on the second disk. A disk has at most 1,024 blocks (`DISK_FLOPPY`), and `mkdisk` refuses to make a larger one. The viewer asks for its picture by its label (`picture-blk`, `view.fs`) and gets it from whichever disk has it. The disk a machine starts from holds the machine's source, the names, the canvas, the masks, the viewer's bitmap and gray, and the image, and leaves the pictures to the second disk. Every machine that shows or checks the desktop is given both disks (`pictures`, `cmake/disks.cmake`).

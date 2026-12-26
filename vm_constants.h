@@ -133,6 +133,7 @@
 #define DISK_SOURCE         2       // type: Forth source, as `load` reads it
 #define DISK_DATA           3       // type: an application's data
 #define DISK_INDEX          4       // type: more of the index; entry 0 of block 0 describes the disk itself
+#define DISK_APP            5       // type: the source of an application; its label is its title in the desktop's menu
 
 // Each of the two stacks is this many cells.  The stacks are not part of
 // memory: they are reached by pushing, popping and the depth ports.  Going

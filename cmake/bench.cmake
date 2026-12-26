@@ -182,7 +182,7 @@ file(WRITE ${BB}/asks-gray.fs
 
 # The pictures the viewer makes that are timed, each as PICTURE:SIZE.  The
 # viewer is given a window with room for the picture at its own size, or
-# at half of it, which are the two the desktop opens (forth/desk.fs).
+# at half of it, which are the two the desktop opens (forth/view.fs).
 # asks-view-PIC-SIZE.fs is what is typed after bench/view.fs to run one: it
 # finds the window's size, has the viewer make the picture, and stops.
 set(VIEWS colour:own colour:half)

@@ -1,6 +1,6 @@
 # The desktop
 
-How to start the desktop, how to use it, and how to write a program for it. `forth/wm.fs` is the window manager and describes itself at its top, and `forth/desk.fs` opens the windows.
+How to start the desktop, how to use it, and how to write a program for it. `forth/wm.fs` is the window manager and describes itself at its top, and `forth/desk.fs` compiles an application that is picked from the menu and has it open its window.
 
 ![The desktop, with HexaPaint in front](doc/desktop.png)
 
@@ -10,7 +10,7 @@ The target `screenshot` makes that picture, from a screen saved by the desktop's
 
 `cmake --build build/cmake --target demo` boots the small AArch64 kernel on QEMU with a display, two disks, a keyboard and a pointer. The kernel runs the word `cold` when it starts, and `cold` runs `desktop`, which brings up QEMU's devices and runs `windows`, which opens the windows and runs the event loop. Whatever is typed at QEMU's serial console also goes to the window in front.
 
-`cmake --build build/cmake --target demo-boot` starts the same machine with only the kernel's ROM in memory. The machine reads the system from its first disk and compiles the applications and the desktop from their source there, printing each file's label on the screen as it reads the file, and then runs the desktop.
+`cmake --build build/cmake --target demo-boot` starts the same machine with only the kernel's ROM in memory. The machine reads the system from its first disk and compiles the desktop from its source there, printing each file's label on the screen as it reads the file. It then runs the desktop, which starts with no window: the menu lists the applications on the disks, and each is compiled the first time it is picked.
 
 A disk has at most 1,024 blocks, the capacity of an 8-inch floppy. The first disk is the one the machine starts from, or the one it is given when its image is already in memory, and it holds source, the names, HexaPaint's canvas, and the viewer's bitmap and gray. The second disk holds the pictures.
 
@@ -25,15 +25,17 @@ On the reference VM the display exists only in memory. The desktop's test drives
 | click on a window | brings it to the front, where it gets the keys |
 | press on a window's title, drag, and let go | moves the window by as far as the pointer moved |
 | click on the `x` at the right of a window's title | closes the window |
-| press on `hexaforth`, at the top left | drops down a menu of the windows, in bold if the window is open and plain if it is closed. Letting go on a line brings that window to the front, opening it if it was closed. Letting go on the title leaves the menu open, and the next click either picks a line or closes the menu |
+| press on `hexaforth`, at the top left | drops down a menu of the windows, in bold if the window is open and plain if it is closed, and after them the applications on the disks that have no window yet. Letting go on a window's line brings that window to the front, opening it if it was closed. Letting go on an application's line compiles the application, if it is not compiled, and opens its window. Letting go on the title leaves the menu open, and the next click either picks a line or closes the menu |
 | `^W` | brings the window at the back to the front |
 | `^Q` | closes the window in front, or, once every window is closed, leaves the desktop for the serial prompt |
 
 At the right of the menu bar are the disk lights: a floppy for each disk the machine has, the first disk's at the right and each next one to its left. The spindle of the disk in use turns while its blocks are being read or written, with an up arrow at its left after a read and a down arrow after a write. The arrow goes away once the disks have been idle for a few passes of the event loop.
 
+At the left of the lights is the status. It shows how many bytes are free for the code of more applications (`4044 code free`), which `code-free` returns. While an application is compiled it shows the file being read, the block it is on and how many blocks the file has (`calc.fs 3/11`), and the desktop does nothing else until the compile is done. If the compile fails, the status shows the application's title and `failed`, and the report of the error is on the serial line. The application stays in the menu and can be picked again.
+
 The windows:
 
-- **Forth** is a prompt. It runs as its own task, so its stack is kept from one line to the next and the desktop keeps going while a line runs. Text that has scrolled off is kept while there is room for it. PgUp and PgDn scroll through it by one line less than a window, and anything printed returns the view to the end. `[PGUP]` at the right of the first line means there is more above, and `[PGDN]` at the right of the last line means there is more below.
+- **Forth** is a prompt. A typed line is run by the task that compiles, so the stack is kept from one line to the next and the desktop keeps going while a line runs. An application picked in that time is compiled when the line is done. Text that has scrolled off is kept while there is room for it. PgUp and PgDn scroll through it by one line less than a window, and anything printed returns the view to the end. `[PGUP]` at the right of the first line means there is more above, and `[PGDN]` at the right of the last line means there is more below.
 - **Editor** shows one block of the disk, 16 lines of 64 characters. Typing overwrites, the cursor keys move, PgUp and PgDn change block, `^S` writes the block, and `^L` writes it and loads it as Forth.
 - **Mandrill** is a picture read from a TIFF and dithered. The viewer finds the TIFF by its label, `mandrill.tiff`, on whichever disk has it, which is the pictures' disk. A task dithers it a row at a time, and the picture appears down the window. The bitmap is written to the first disk a block at a time as its rows are made, so only a part of it is in memory at any time, and the window is repainted from the disk, reading only the blocks it needs. The Picture menu in the bar shows the picture in other ways. It can be kept as gray and painted straight from the gray to the window, through Bayer's mask or blue noise, finer or coarser, darker or lighter, or it can be dithered, which shows the bitmap on the disk again. The gray is on the disk too, and is made and read a block at a time.
 - **Calculator** takes digits to make a number. Enter or the space bar pushes it, or duplicates the top when the entry is empty. `+ - * /` work on the top two, `n` negates, `x` swaps, `d` drops, and Backspace removes a digit. The buttons send the same keys.
@@ -98,11 +100,18 @@ When a `key` or `click` word returns, its whole window is marked out of date, un
 
 ### Long-running work
 
-The event loop runs each of a window's words to completion, so a slow one holds up the whole desktop. Give such work to a task (`spawn`), which does a piece of it and then calls `pause`. `view.fs` reads and dithers its picture this way.
+The event loop runs each of a window's words to completion, so a slow one holds up the whole desktop. Give such work to a task (`spawn`), which does a piece of it and then calls `pause`. `view.fs` reads and dithers its picture this way. Every task has a part of the two stacks, and `tasks.fs` says where each part starts.
+
+One task compiles, because the machine has one dictionary, one compiler's state and one block's buffer. `to-compiler ( x xt job -- )` gives it work: it runs xt, a word of `( x -- )`, after the jobs that already wait. `job` is three cells that belong to whoever gives the work. The menu compiles an application this way, and the Forth window runs a typed line. `attempt ( i*x xt -- j*x 0 | i*x n )` is `catch` for such a word: after an error it also puts the compiler back to interpreting.
 
 ### Memory
 
-`halloc ( u -- a )` allocates u bytes, in whole cells, and returns the address of a cell. `hgive ( a cells -- )` frees it. `hreuse` is a `halloc` that reuses freed memory when enough of it is free.
+Free memory is one run of cells. It stays one run because each kind of memory has its own place and is freed whole:
+
+- **Memory a program keeps.** `halloc ( n -- a )` allocates n cells from the start of the run. A window's record is allocated this way and is kept when the window closes.
+- **Memory for one call.** `with-room ( x n xt -- ok? )` runs a word of `( x a -- )` with n cells at a, and frees them when the word is done.
+- **Memory for the front window.** A `win-front` word allocates it with `halloc`, and the `win-back` word frees it with `hgive ( a n -- )`. `window` runs the front window's `win-back` before it allocates anything for the new one. Only the last piece `halloc` returned can be freed, and `hlast? ( a n -- f )` tells whether a piece is that one. If it is not, the window keeps its memory and uses it again the next time it is in front. HexaPaint's canvas is kept this way. The Words window keeps its text from when it opens, because making it again reads the disk.
+- **A task's working memory.** `hwork ( n -- a )` allocates n cells from the end of the run. Several tasks can have memory there. A task takes all of its own before it calls `pause`, so that it is one piece, and keeps two values of `hitop`: before it took the first cells (the piece's end) and after it took the last (its start). When the work is done, and `hitop` is still the piece's start, the task sets `hitop` to the piece's end. If `hitop` is lower, another task has memory below, and the task keeps its piece until `hitop` is back at the piece's start. The TIFF reader, the dither and the gray allocate theirs with it, and the picture viewer has it while it makes its picture and while it shows the picture kept as gray.
 
 ### An example
 
@@ -157,9 +166,12 @@ With no disk the two block words stay 0, and the editor and the picture stay clo
 
 ### Adding a program to the system
 
-- The program is a file in `forth/`, and `apps.fs` requires it. The line that requires it also names the code page the file goes on: `small-page` for a 64K-cell machine and `big-page` for a larger one. The target `examine-16` shows how much room each page has left.
-- A word that `desk.fs` names needs a header (`header name : name`). Every other word belongs to its file only, and where the machine compiles the file from its disk, the word's name leaves the dictionary when the file has been read.
-- `windows`, in `desk.fs`, makes the window. Where it goes is a line in each of the two tables there: `big-desk` for a 768 by 576 screen and `small-desk` for a smaller one.
+- The program is a file that ends with a line `app TITLE WORD`, such as `app Calculator calc-open`. `TITLE` is one word: it is the window's title, the menu's line and the file's label on a disk. `WORD ( title -- )` makes the window.
+- `mkdisk` gives a file with such a line the type `DISK_APP` in the disk's index. The desktop lists every file of that type, from every disk the machine has, so a program on a disk of its own is in the menu without a change to the system.
+- The file requires each file whose words it uses (`require winplace.fs`). A file that is loaded already is left alone.
+- A program that is to be built into the system's image is a file in `forth/` that `apps.fs` requires. The line that requires it also names the code page the file goes on: `small-page` for a 64K-cell machine and `big-page` for a larger one. The target `examine-16` shows how much room each page has left.
+- A word that another file uses needs a header (`header name : name`). Every other word belongs to its file only, and where the machine compiles the file from its disk, the word's name leaves the dictionary when the file has been read.
+- Where the window goes is a table in the program's file (`calc-place`): how far across and down the screen its corner is, in percent, and then its width and height in pixels. `placed` (`winplace.fs`, which the program requires) turns the table into the numbers `window` takes. It keeps the window on the screen: a window that would go past an edge is moved back, one wider than the screen is centred, and a very high one is cut to the screen.
 - A variable must be within the 4,096 cells one instruction can reach. A table or a buffer goes between `bulk` and `unbulk`.
 - `check` runs the desktop's test on every machine. To have a window tested, give it a line in the table in `test/deskcheck.c`.
 

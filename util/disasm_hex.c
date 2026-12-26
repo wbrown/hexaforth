@@ -1,6 +1,6 @@
 //
 // disasm_hex IMAGE.hex [NAME... | FROM TO] [LABELS.lst] [--typed FILE.fs] [--counts WORK]
-//                      [--layout [--near NAME]...] [--memory FILE [--own DISK.img]] [--headers]
+//                      [--layout [--near NAME]...] [--memory FILE [--own DISK.img]] [--headers | --cells]
 //                      [--color | --no-color]
 //
 // Disassembles an image's code word by word, laid out the way the
@@ -47,7 +47,12 @@
 // private name are shown with their names too.
 //
 // --headers prints only the dictionary, from the header a search starts at
-// to the header where the chain ends (show_headers()).
+// to the header where the chain ends (show_headers()).  With --memory it
+// reads the whole memory, so it includes the names of a file that was being
+// read, which are above the image (forth/files.fs).
+//
+// --cells prints the cells from FROM up to TO, which are then cell
+// addresses, as numbers.  With --memory they can be anywhere in the memory.
 //
 // --typed FILE.fs shows the image as the machine has it after FILE.fs has
 // been typed at the nucleus's prompt.  The words the file defines are then
@@ -201,6 +206,14 @@ static void show_headers(void) {
         printf("%5d  %6lx  %6llx  %6llx  %s\n", chain, (long)(head / CELL_BYTES),
                (unsigned long long)cell_of(BYTES, head / CELL_BYTES), (unsigned long long)xt, name);
         head = after;
+    }
+}
+
+// Prints the cells from one cell address up to another, one to a line: its
+// address and its value.
+static void show_cells(long from, long to) {
+    for(long cell = from; cell < to && (size_t)(cell + 1) * CELL_BYTES <= LEN; cell++) {
+        printf("%6lx  %0*llx\n", cell, CELL_BITS / 4, (unsigned long long)cell_of(BYTES, cell));
     }
 }
 
@@ -1028,6 +1041,7 @@ static void type_at_it(const char* image, const char* tables, const char* file, 
 int main(int argc, char *argv[]) {
     if (argc < 2) {
         fprintf(stderr, "usage: %s IMAGE.hex [NAME... | FROM TO] [LABELS.lst] [--typed FILE.fs] [--counts WORK]"
+                        " [--layout [--near NAME]...] [--memory MEMORY [--own DISK.img] [--headers | --cells FROM TO]]"
                         " [--color | --no-color]\n", argv[0]);
         return(1);
     }
@@ -1037,7 +1051,7 @@ int main(int argc, char *argv[]) {
     const char* typed = NULL;
     const char* memory = NULL;
     const char* own = NULL;
-    int nwanted = 0, nnear = 0, laid_out = 0, headers = 0;
+    int nwanted = 0, nnear = 0, laid_out = 0, headers = 0, cells = 0;
     long range[2];
     int nrange = 0;
     for(int a=2; a < argc; a++) {
@@ -1047,6 +1061,7 @@ int main(int argc, char *argv[]) {
         else if (!strcmp(argv[a], "--no-color")) COLOR = 0;
         else if (!strcmp(argv[a], "--layout")) laid_out = 1;
         else if (!strcmp(argv[a], "--headers")) headers = 1;
+        else if (!strcmp(argv[a], "--cells")) cells = 1;
         else if (!strcmp(argv[a], "--near") && a + 1 < argc) near[nnear++] = argv[++a];
         else if (!strcmp(argv[a], "--typed") && a + 1 < argc) typed = argv[++a];
         else if (!strcmp(argv[a], "--memory") && a + 1 < argc) memory = argv[++a];
@@ -1065,8 +1080,18 @@ int main(int argc, char *argv[]) {
         uint8_t* is;
         size_t got = file_bytes(memory, &is);
         if (got < LEN) { fprintf(stderr, "disasm_hex: %s is not that machine's memory\n", memory); return(1); }
-        memcpy(BYTES, is, LEN);
-        free(is);
+        if (headers || cells) {                         // these two are of the whole memory: a file's own names are above the image
+            free(BYTES);
+            BYTES = is, LEN = got;
+        } else {
+            memcpy(BYTES, is, LEN);
+            free(is);
+        }
+    }
+    if (cells) {
+        if (nrange != 2) { fprintf(stderr, "disasm_hex: --cells is from a cell to a cell, FROM TO\n"); return(1); }
+        show_cells(range[0], range[1]);
+        return(0);
     }
     INSTRUCTIONS = LEN / sizeof(uint16_t);
     char* tables = beside(argv[1], ".tables");          // the names file that goes with the image

@@ -1,6 +1,6 @@
 # Booting from the disk
 
-How the machine starts from its ROM, loads the image it runs on from a disk, and compiles the rest of the system from source on that disk. This is a plan, and its first part is built (What is built, below). It depends on the disk's index, which `doc/disk.md` describes.
+How the machine starts from its ROM, loads the image it runs on from a disk, and compiles the desktop from source on that disk, and each application when it is picked from the desktop's menu. This is a plan, and its first part is built (What is built, below). It depends on the disk's index, which `doc/disk.md` describes.
 
 Sizes and costs are printed by the targets `examine`, `memory-map-64` and `bench`, and `mkdisk` prints a disk's sizes when it makes one.
 
@@ -43,13 +43,18 @@ With no disk and no image in memory, the ROM prints `no disk, ready to receive` 
 
 `test/boot_test.c` (`boot-64`, and the same test for each other machine) starts a machine from the ROM alone and from its whole image: with that disk, with the disk's index removed, diskless, and diskless with the image sent to the console, both with and without a non-index block sent first. A store into the ROM stops the machine.
 
-### What the boot compiles
+### What is compiled on the machine
 
-The system's files that are compiled from source at boot are every file after the window manager and the console, at every cell size. `forth/apps.fs` is the end of the system's list (`system.fs`), and `cross.fs` with `BOOT=on` builds the image without it (the target `boot-system-64`, and the same target for each other machine, in `build/64/boot/`). That image is the kernel's page, the page of code that compiles and the page of code that draws. Its disk has `apps.fs` as block 1, followed by each file `apps.fs` includes (`mkdisk --boot` follows the includes), so the boot compiles them: the TIFF reader and the dither, text, the Forth window, the editor, the decompiler, the gray picture, the viewer with its menu, the calculator, HexaPaint, on 64 bits QEMU's drivers, and `desk.fs`. What the image tells the decompiler about itself, which is compiled after the image is made, belongs to the image (`image.fs`).
+Every file after the window manager and the console is compiled on the machine, at every cell size. `forth/apps.fs` is the end of the system's list (`system.fs`), and `cross.fs` with `BOOT=on` builds the image without it (the target `boot-system-64`, and the same target for each other machine, in `build/64/boot/`). That image is the kernel's page, the page of code that compiles and the page of code that draws. What the image tells the decompiler about itself, which is compiled after the image is made, belongs to the image (`image.fs`).
+
+- **The boot compiles what the desktop needs to start.** Block 1 of the disk is `start.fs`, which requires `desk.fs` and, on 64 bits, QEMU's drivers.
+- **An application is compiled the first time it is picked from the menu.** Its source has a type of its own in the disk's index, and its label is its title (`doc/disk.md`, Types). The source requires the files it shares with others (`text.fs`, `tiff.fs`), and a file that is loaded already is left alone. `desk.fs` compiles it in the task that compiles (`tasks.fs`) and then runs the word that opens its window (`app`; `DESKTOP.md`, Adding a program to the system).
+
+`mkdisk --boot` puts `start.fs` and every file `apps.fs` lists on the disk, with the files those require.
 
 The words of `cross.fs` that such a file uses are words of the nucleus too. The ones that are one text for both compilers are in files of their own, which gforth also compiles for `cross.fs`: `d#` and `,"` (`literals.fs`), `[if]` (`conditional.fs`), `/` (`divide.fs`), and the builders of pictures and pattern rows (`pixels.fs`). The ones each compiler implements in its own way are `meta` and `bulk` (`placement.fs`), and `::`, in whose body `literal` compiles a call, with `s"` (`macros.fs`). The machine's sizes and flags are generated from `cross.fs`'s own definitions (`names.fs`; `both::`, `HOST`). The basewords are words of the nucleus too (`baseword-words`, which `basewords.fs` gets from `vm_opcodes.h`).
 
-`boot_test` starts the ROM alone on that disk, runs the desktop the boot compiled, and leaves it. The desktop must have opened its windows.
+`boot_test` starts the ROM alone on that disk, runs the desktop the boot compiled, and leaves it. The desktop must have started with no window.
 
 ### A file's own names
 
@@ -67,7 +72,7 @@ The machine puts a file on the page its list names, as `cross.fs` does (`placeme
 
 ### What is compiled and then discarded
 
-What a file needs only while it is compiled is discarded afterwards (`placement.fs`, `files.fs`). That is code between `meta` and `target`, and a word of the file's own that only pushes a number, which is replaced by the number wherever it is used. Both are compiled into the scratch area, the end of the last code page, which is zeroed when the file has been read. The record kept of such a number's name holds the number alone. The target `booted-64`, and the same target for each other machine, shows what a boot compiled beside what `cross.fs` compiles for the same words.
+What a file needs only while it is compiled is discarded afterwards (`placement.fs`, `files.fs`). That is code between `meta` and `target`, and a word of the file's own that only pushes a number, which is replaced by the number wherever it is used. Both are compiled into the scratch area, the end of the last code page. When a file has been read, what it used of the area is zeroed, and a file that required it keeps its own part. The record kept of such a number's name holds the number alone. The target `booted-64`, and the same target for each other machine, shows what a boot compiled beside what `cross.fs` compiles for the same words.
 
 Some code that the machine compiles for itself, and that is absent from the image `cross.fs` builds, is still in the code pages when the boot is done: the bodies of a file's `::` words, which run only while the file is read, and a file's own words that only push a number and had to go outside the scratch area. `booted-64`, and the same target for each other machine, totals that code by kind. `memory-map-16`, and the same target for each other machine, prints the size of the boot's code beside the image's.
 
@@ -79,7 +84,7 @@ The dictionary is several chains of headers, and a name's first cell selects its
 
 `mkdisk --boot-desk` makes a disk that a machine starts from and that is also the desktop's disk. The source comes first, all of it, from block 1, which is the list the boot loads, so a person paging through the disk in the editor sees only source until the source ends. After the blocks reserved for source come the names, the canvas, the masks and the viewer's bitmap and gray, each starting where the one before ends (`vm_constants.h`). The image comes after all of those, at the blocks the index gives (`build/64/boot/desk.img`). The picture is on the pictures' disk, the machine's second, where the viewer finds it by its label.
 
-The desktop's checks run on the reference VM started with only its ROM and that disk, at every cell size (`desktop-booted-64`, and the same test for each other machine): every check the desktop has, on the desktop the boot compiled. The editor's check reads the text it expects from block 1 of the disk it is given, which on such a disk is `apps.fs`.
+The desktop's checks run on the reference VM started with only its ROM and that disk, at every cell size (`desktop-booted-64`, and the same test for each other machine): the checks first pick each application from the menu of the empty desktop, which compiles it, and then every check the desktop has is run. The editor's check reads the text it expects from block 1 of the disk it is given, which on such a disk is `start.fs`.
 
 ### QEMU started this way
 
@@ -252,7 +257,7 @@ Some of the desktop's checks used a system word that is longer than its window (
 | 7 | A file's own names, which end with the file, and `mkheader`'s check of the header pointer | | Built, and checked by `boot_test` |
 | 8 | Every file formatted for blocks, and the disk laid out by its index | | |
 | 9 | One source: the words, the names and the builders | | |
-| 10 | The system compiled from block 1 | It is compared with what `cross.fs` compiles from it, and the desktop's checks are run on it | Built for what the boot compiles now, the applications and `desk.fs`: the desktop's checks run on it (`desktop-booted-64`). The target `booted-64`, and the same target for each other machine, prints what the boot compiled beside what `cross.fs` compiles for the same words |
+| 10 | The system compiled from block 1 | It is compared with what `cross.fs` compiles from it, and the desktop's checks are run on it | Built for what is compiled on the machine now, `desk.fs` and the applications: the desktop's checks run on it (`desktop-booted-64`). The target `booted-64`, and the same target for each other machine, prints what the boot compiled beside what `cross.fs` compiles for the same words |
 
 ## To do
 
@@ -263,7 +268,7 @@ Next, now that QEMU starts from its disk:
 - Text on 16 bits. With a font stored as lanes, `bench-draw` shows text slightly slower on 16 bits than it was: drawing a glyph takes the glyph's lane and a multiply where it took two fetches. On that machine a lane is a cell, so the lane for a glyph can be the cell in front of its rows, and the value recorded for a glyph can be its address. Drawing a glyph then takes a single fetch.
 - The desktop's profile after the fonts. It was taken only before (`build/paths-before.txt`), so the present cost of the text that goes straight to the screen is still to be measured. `bench-draw` measures the text that is gathered.
 - Data compiled at run time is checked against its limit only before a definition (`mkheader`). A table compiled after `create` can run into the dictionary, and the machine reports it only at the next definition. The fonts exposed this, when they were more data than the boot had room for on 64 bits.
-- The virtio driver for the keyboard and the pointer, `virtio.fs` and `virtio-input.fs`, is included on every machine with 64-bit cells (`apps.fs`). That uses the cell width to stand for which machine it is, the fault the disk's driver had. It also has three faults that `virtio-blk.fs` had and the disk's driver has since shed: one phrase written three times for a queue's three addresses, the status read back in order to set bits whose values are known, and a count of slots where a loop over their addresses would do.
+- The virtio driver for the keyboard and the pointer, `virtio.fs` and `virtio-input.fs`, is included on every machine with 64-bit cells (`start.fs`). That uses the cell width to stand for which machine it is, the fault the disk's driver had. It also has three faults that `virtio-blk.fs` had and the disk's driver has since shed: one phrase written three times for a queue's three addresses, the status read back in order to set bits whose values are known, and a count of slots where a loop over their addresses would do.
 - Two things the driver omits when it talks to QEMU's disk, which works all the same, as run on QEMU with each kernel and the desktop's checks: which queue is meant (it has one), and that its interrupt was seen. The driver's status writes are the four the device's protocol defines.
 - The ROM of QEMU's virt is almost full (`examine`, on `build/virt/boot/nuc.hex`).
 - The test `kernel` runs `kernel_test` for the default machine only. For the other cell sizes, what reaches a word was checked, before words were moved out of the ROM, only by building them: a call from the kernel to a word placed after it fails to compile.
@@ -278,19 +283,19 @@ Next, now that QEMU starts from its disk:
 - The picture has left the heap. Its bitmap used to be there: all of it was in memory while it was dithered, it was freed once it had been written to the disk, and that left a hole under the memory allocated in the meantime. The menu allocated it again to draw into, and the picture kept as gray took as much again, above all of them. Now the dither makes one block of the bitmap at a time and writes each block, the gray is made and kept on the disk the same way, and the window is painted from the blocks its clip needs (`view.fs`), which is what brought the heap's reach down to where it is.
 - The boot's own heap, at its prompt with the applications compiled, holds an expanded font and the blocks' buffer. The memory `picture[` keeps a picture's rows in is freed when the picture has been compiled.
 - Below the display the slots are fixed, each by a constant in `cross.fs` for the machine's size, and each is partly empty: after the ROM, after the data, where the headers are again, and in the code pages reserved for definitions made at run time, of which the desktop uses little.
-- `hfree` keeps one freed run, the largest, and all other freed memory is lost.
+- The heap's free memory is one run. Memory that is kept is allocated from its start and a task's working memory from its end, and each is freed whole (`DESKTOP.md`, Memory).
 
 The display is just past the first 65,536 instructions, which is as far as `cross.fs` lays code out, and on 16 bits just past the first 32K cells, which is as far as the dictionary's execution tokens and the Forth system's byte addresses reach. Both are the Forth system's limits, and the machine's program counter is a cell (`MODEL.md`, Code).
 
 ### Headers that outgrow their room
 
-When the headers that stay outgrow their room below the code, they continue past it, in stretches taken from the heap: when the room is full, `mkheader` takes a stretch and continues in it. The limit is then the end of that stretch, in place of a number compiled into the kernel (`HDR-LIMIT`). A header can be anywhere in memory, since a link and an execution token are cells, which `sfind` follows. A stretch can be written to the disk and its memory freed, and read back when a name is looked up or shown, as the decompiler reads the names of headerless words (`nm-buf`). Headers are read only when a name is looked up or shown. The design has to deal with these:
+When the headers that stay outgrow their room below the code, they continue past it, in stretches taken from the heap: when the room is full, `mkheader` takes a stretch and continues in it. The limit is then the end of that stretch, in place of a number compiled into the kernel (`HDR-LIMIT`). A header can be anywhere in memory, since a link and an execution token are cells, which `sfind` follows. A stretch can be written to the disk and its memory freed, and read back when a name is looked up or shown, as the decompiler reads the names of headerless words (`nm-block`). Headers are read only when a name is looked up or shown. The design has to deal with these:
 
 - A link from one stretch to another points to a place that is absent while the stretch is on the disk. Either such a link records which stretch and how far into it, or each stretch is read into a buffer of its own.
 - A name that misses reads every stretch from the disk, and every number is looked up as a name first, and compiling the system at boot has many numbers. That cost must be measured. The usual answer is an index of the names, which can tell when a name is absent.
 - A diskless machine keeps its headers in memory.
 - A stretch is a run of blocks with an entry in the index (`doc/disk.md`).
-- Code that frees memory by setting `himem` back to an earlier value (`with-room`, the tables of names, the picture's memory) must allow for a stretch that was taken while it had the memory.
+- Code that frees memory by setting `himem` back to an earlier value (`with-room`, `hgive`) must allow for a stretch that was taken while it had the memory.
 
 ## To be decided
 

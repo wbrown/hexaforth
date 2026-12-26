@@ -41,7 +41,7 @@ header vhello : vhello ( -- ) \ reset; VERSION_1 and no more
 ;
 
 : vroom ( u -- a ) \ u bytes, all 0
-    dup halloc tuck swap CELLB 1- + c>  d# 0 -rot cells-fill ;
+    CELLB 1- + c>  dup halloc tuck swap  d# 0 -rot cells-fill ;
 
 \ queue 0, with n descriptors
 header vqueue : vqueue ( n -- desc avail used )

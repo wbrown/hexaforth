@@ -626,6 +626,7 @@ A target is run with `cmake --build build/cmake --target NAME`.
 | `forth/nuc.fs` | the nucleus: the kernel on page 0, the interpreter, the compiler, the dictionary and tasks |
 | `forth/join.fs`, `forth/compose.fs` | the nucleus's own peephole |
 | `forth/system.fs`, `forth/apps.fs` | the system's files and the applications, in the order their code is placed |
+| `forth/start.fs`, `forth/desk.fs` | what a machine that starts from a disk compiles first, and the desktop, which compiles an application when it is picked from the menu |
 | `util/` | the tools: the disassembler, the image readers, the generators and the disk maker |
 | `test/` | the tests |
 | `bench/` | the benchmarks, the profile and the reports |

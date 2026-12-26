@@ -15,10 +15,12 @@
 //                the runs, as records of cells in hex.
 //   APPS.img     The disk of the boot image (BOOT=on), which is the system
 //                without the files forth/apps.fs lists.  Block 1 is
-//                apps.fs, which makes the boot compile those files from
-//                their source on the disk.  The test then runs the desktop
-//                they define, which must have opened its windows by the
-//                time the test leaves it.
+//                start.fs, which makes the boot compile the desktop from
+//                its source on the disk.  The applications are on the disk
+//                too, each under its title, and are compiled when they are
+//                asked for.  The test then runs the desktop, which must
+//                start with a window for each application compiled before
+//                it, and so with none if none was.
 //   SECOND.img   A second disk, which some checks give the machine along
 //                with DISK.img (mkdisk --disk, from test/second/).  It has
 //                one source the first disk lacks, and one under a label
@@ -70,17 +72,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "bar.h"
 #include "nucleus.h"
 #include "tables.h"
 
 #define UNDER  12345            // the number pushed under whatever the typed text leaves
 #define BOOTED 42               // the value left by the word test/boot.fs defines
 #define MORE   8                // the value left by the word test/boot-more.fs defines
-#define WINDOWS 6               // the number of windows the desktop opens when there is a disk (desk.fs, windows)
-#define CLOSE_ALL    "\x11\x11\x11\x11\x11\x11"                 // one ^Q for each window: each closes the window in front
-#define CLOSE_OTHERS "\x17\x11\x17\x11\x17\x11\x17\x11\x17\x11" // ^W ^Q for each window except the Forth window, which stays in front
-#define READ    4               // the glyph of the disk lights' font (spin.fs) that is the arrow for a read
-#define WRITTEN 5               // the glyph that is the arrow for a write; the floppy's four rotations come before these two
+#define FORTH_FIRST "include Forth\nwindows\n"  // compiles the Forth window, by its title, and runs the desktop
 #define NO_DISK_SAID "no disk, ready to receive"
 #define BLOCK1_SAID  "block 1 is read"
 // What `include` prints after that for the file block 1 includes: its
@@ -107,7 +106,7 @@ typedef struct {
     const char* shows;          // text the screen must show starting at its top left, or NULL
     bool second;                // true if the machine also has the second disk, SECOND.img
     int lights;                 // the number of disk lights the bar must show when the desktop is left; 0 if the desktop is not run
-    int arrow;                  // the arrow one light must have, READ or WRITTEN; 0 if the arrows are not checked
+    int arrow;                  // the arrow one light must have, READ_ARROW or WRITE_ARROW; 0 if either or none will do
     int arrow_on;               // the disk whose light has the arrow; no other light may have one
 } check;
 
@@ -159,33 +158,34 @@ static check CHECKS[] = {
      "before", true, 1, ERROR_SAID, 0, "error -13 in block 1 line 2 at nonesuch"},
     {"the ROM alone, and a block 1 with an error in it, what is after the error", true, ERROR_DISK, NOTHING,
      "after", false, 0, ERROR_SAID, 0, NULL},
-    // Run the desktop the boot compiled.  It opens its windows and paints
-    // them.  The event loop reads ^Q from the console: each one closes the
-    // window in front, and one more with no window open leaves the desktop.
-    // The text typed after that pushes the number of windows that were
-    // made.  A private word of desk.fs is not found, because the file has
-    // been read.  The bar must then show a light for the one disk, at its
-    // right end, and nothing where a second disk's light would be.
+    // Run the desktop the boot compiled.  It has no window, because no
+    // application has been compiled.  The event loop reads ^Q from the
+    // console: it closes the window in front, or with no window open leaves
+    // the desktop.  The text typed after that pushes the number of windows
+    // that were made.  A private word of desk.fs is not found, because the
+    // file has been read.  The right end of the bar must then show the free
+    // bytes and a light for the one disk, and not another black pixel.
     {"the ROM alone, and the disk of the boot image, whose block 1 compiles the desktop", true, APPS_DISK,
-     NOTHING, "windows\n" CLOSE_ALL "\x11" "nawin @", true, WINDOWS, "desktop", 0, NULL, false, 1},
+     NOTHING, "windows\n" "\x11" "nawin @", true, 0, "desktop", 0, NULL, false, 1},
+    // An application compiled before the desktop starts has its window open.
+    {"the ROM alone, and the disk of the boot image: the Forth window, compiled first", true, APPS_DISK,
+     NOTHING, FORTH_FIRST "\x11\x11" "nawin @", true, 1, "desktop", 0, NULL, false, 1},
     // With a second disk the bar has a light for each disk.  The second
     // disk's two glyphs are to the left of the first disk's.
     {"the ROM alone, the disk of the boot image and a second disk: the desktop's lights", true, APPS_DISK,
-     NOTHING, "windows\n" CLOSE_ALL "\x11" "nawin @", true, WINDOWS, "desktop", 0, NULL, true, 2},
+     NOTHING, "windows\n" "\x11" "nawin @", true, 0, "desktop", 0, NULL, true, 2},
     // The arrow is beside the light of the disk the last block transfer
-    // used.  It points up for a read and down for a write.  Every window
-    // except the Forth window is closed first, each brought to the front
-    // with ^W and closed with ^Q, because a window may read or write blocks
-    // as it comes to the front or leaves it.  The Forth window then gets
-    // the typed text, which reads a block of the second disk or writes a
-    // block of the first.  The desktop is left a few turns of its loop
-    // later, while the arrow is still showing.
+    // used.  It points up for a read and down for a write.  The Forth
+    // window is the only one open, and gets the typed text, which reads a
+    // block of the second disk or writes a block of the first.  The desktop
+    // is left a few turns of its loop later, while the arrow is still
+    // showing.
     {"the desktop with two disks: a read of the second has its arrow at the second's light", true, APPS_DISK,
-     NOTHING, "windows\n" CLOSE_OTHERS "4097 block drop\r  \x11\x11" "nawin @", true, WINDOWS, "desktop", 0, NULL,
-     true, 2, READ, 1},
+     NOTHING, FORTH_FIRST "4097 block drop\r  \x11\x11" "nawin @", true, 1, "desktop", 0, NULL, true, 2,
+     READ_ARROW, 1},
     {"the desktop with two disks: a write of the first has its arrow at the first's light", true, APPS_DISK,
-     NOTHING, "windows\n" CLOSE_OTHERS "1 block drop update flush\r  \x11\x11" "nawin @", true, WINDOWS, "desktop",
-     0, NULL, true, 2, WRITTEN, 0},
+     NOTHING, FORTH_FIRST "1 block drop update flush\r  \x11\x11" "nawin @", true, 1, "desktop", 0, NULL, true, 2,
+     WRITE_ARROW, 0},
     {"the ROM alone, and the disk of the boot image: a word of desk.fs with no header", true, APPS_DISK,
      NOTHING, "4 place", false, 0, NULL, 0, NULL},
     // A machine with two disks.  A block's number says which disk it is
@@ -238,62 +238,26 @@ static int not_shown(const char* text) {
     return(wrong);
 }
 
-// The disk lights are at the right end of the desktop's bar (wm.fs).
-// There is a floppy for each disk present: disk 0's is at the right, and
-// each later disk's is one light's width further left.  That width is the
-// first number of disk-corner.  A light is its arrow followed by its
-// floppy, which is one of the first four glyphs of the font spin.  The
-// floppy is drawn ten pixels in from the light's left edge and two pixels
-// down, as draw-light draws it.
-static font spin;               // the font of the lights
-static int light_wide;          // the width of one disk's light
-#define FLOPPY_IN   10
-#define FLOPPY_DOWN 2
-#define TURNS       4           // the number of floppy glyphs, each a quarter turn from the last
+// The right end of the desktop's bar as the desktop left it.  It is copied
+// from the screen because the machine is typed at again, to ask it how
+// many bytes are free, before the bar is checked.
+static bool bar_was[BAR_ROWS][DISP_W_MOST];
+static bool bar_black(int x, int y) { return(bar_was[y][x]); }
 
-// Returns the number of pixels where the screen differs from a glyph of
-// spin drawn with its top left at x, y.
-static int glyph_wrong(int code, int x, int y) {
-    int width, wrong = 0;
-    int start = glyph_of(&spin, code, &width);
-    for(int row=0; row < spin.rows; row++) {
-        for(int i=0; i < width; i++) wrong += strike_pixel(&spin, start + i, row) != black_at(x + i, y + row);
+// Returns the number of pixels at the right end of the bar that are wrong
+// (bar.h).  There must be a light for each disk, with the arrow the check
+// gives, and the status must be the bytes free for code.
+static int bar_wrong(const check* test) {
+    for(int y=0; y < BAR_ROWS; y++) for(int x=0; x < DISP_W; x++) bar_was[y][x] = black_at(x, y);
+    int arrows[2];
+    for(int d=0; d < test->lights; d++) {
+        arrows[d] = !test->arrow ? ANY_ARROW : d == test->arrow_on ? test->arrow : NO_ARROW;
     }
-    pixels += (long)width * spin.rows;
-    return(wrong);
-}
-
-// Returns true if a disk's light is correct.  If the disk is present, the
-// light must be a floppy at any of its rotations.  If it is not, no pixel
-// may be black where the floppy would be.
-static bool light_right(int disk, bool there) {
-    int x = DISP_W - (disk + 1) * light_wide + FLOPPY_IN;
-    if (there) {
-        for(int turn=0; turn < TURNS; turn++) if (!glyph_wrong(turn, x, FLOPPY_DOWN)) return(true);
-        return(false);
-    }
-    int width, black = 0;
-    glyph_of(&spin, 0, &width);
-    for(int row=0; row < spin.rows; row++) {
-        for(int i=0; i < width; i++) black += black_at(x + i, FLOPPY_DOWN + row);
-    }
-    pixels += (long)width * spin.rows;
-    return(!black);
-}
-
-// Returns true if a disk's arrow is correct.  With `arrow` nonzero, that
-// glyph must be at the left of the disk's light.  With `arrow` 0, no pixel
-// may be black where an arrow would be.
-static bool arrow_right(int disk, int arrow) {
-    int x = DISP_W - (disk + 1) * light_wide;
-    if (arrow) return(!glyph_wrong(arrow, x, FLOPPY_DOWN));
-    int width, black = 0;
-    glyph_of(&spin, READ, &width);
-    for(int row=0; row < spin.rows; row++) {
-        for(int i=0; i < width; i++) black += black_at(x + i, FLOPPY_DOWN + row);
-    }
-    pixels += (long)width * spin.rows;
-    return(!black);
+    line("code-free");
+    type_more();
+    char status[32];
+    snprintf(status, sizeof status, "%llu code free", (unsigned long long)left(0));
+    return(machine.SP == 1 ? bar_end_wrong(status, test->lights, arrows, bar_black, &pixels) : 1);
 }
 
 typedef struct { uint8_t* bytes; long len; } disk_is;
@@ -386,20 +350,14 @@ static void run(const check* test) {
     if (times_said(IN_A_BLOCK) != (test->says && strstr(test->says, IN_A_BLOCK) ? 1 : 0)) differ++;
     int wrong = test->shows ? not_shown(test->shows) : 0;
     if (wrong) differ++;
-    // The lights: one for each disk the bar must show, and none in the next position.
-    for(int d=0; test->lights && d <= test->lights; d++) {
-        if (!light_right(d, d < test->lights)) differ++;
-    }
-    // The arrow: at the light of the disk that must have it, and at no other light.
-    for(int d=0; test->arrow && d < test->lights; d++) {
-        if (!arrow_right(d, d == test->arrow_on ? test->arrow : 0)) differ++;
-    }
     checks++;
     compared += count + 2 + (test->says != NULL);
-    if (differ) failed++;
-    printf("%s %s: %d cells left, said it has no disk %d times, %d pixels not shown; %d not as they should be\n",
-           differ ? "FAIL" : "ok  ", test->label, machine.SP, no_disk, wrong, differ);
     if (differ) printf("     the machine said:\n%s\n", said);
+    int cells = machine.SP, bar = test->lights ? bar_wrong(test) : 0;
+    if (bar) differ++;
+    if (differ) failed++;
+    printf("%s %s: %d cells left, said it has no disk %d times, %d pixels not shown, %d wrong in the bar; "
+           "%d not as they should be\n", differ ? "FAIL" : "ok  ", test->label, cells, no_disk, wrong, bar, differ);
 }
 
 int main(int argc, char *argv[]) {
@@ -411,10 +369,6 @@ int main(int argc, char *argv[]) {
     setvbuf(stdout, NULL, _IOLBF, 0);   // line-buffer stdout, so everything printed before that has been written
     tables_are(argv[5]);
     mono = font_named("mono");
-    spin = font_named("spin");
-    int64_t* corner;
-    table("wm.fs", "disk-corner", &corner, 2);
-    light_wide = (int)corner[0];
     nucleus_is(argv[1]);
     disks[DISK] = whole(argv[2]);
     ipl = whole(argv[3]);

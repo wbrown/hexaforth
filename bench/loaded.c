@@ -6,8 +6,8 @@
 // reports each instruction it is about to run through the macro RUNS, and
 // this file defines RUNS.
 //
-// The machine reads a file with include (forth/files.fs).  This program
-// follows it at four points:
+// The machine reads a file with include-named (forth/files.fs), which
+// include runs.  This program follows it at four points:
 //
 //   - at the first instruction of include, a file begins.  The
 //     address to return to is on the return stack
@@ -77,7 +77,7 @@ static void watch(context* ctx) {
     MACHINE = ctx;
     word* words;
     int n = words_of((const uint8_t*)ctx->memory, MEM_BYTES, getenv("LOADED_NAMES"), &words);
-    INCLUDE = place_of(words, n, "include");
+    INCLUDE = place_of(words, n, "include-named");
     FIND = place_of(words, n, "find-label");
     LOAD = place_of(words, n, "load");
     free(words);

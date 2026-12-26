@@ -44,7 +44,9 @@
 // for, which is recorded beside the image (util/image.h).  Block 0 is the
 // disk's index (doc/disk.md).  The sources start at block 1.  The first
 // source is the one the machine loads, and every file that a source
-// includes is added after the given ones (with_included(), below).  After
+// includes is added after the given ones, and so is every file that a list
+// given as @LIST includes (with_included(), below).  An application's
+// source is labelled with its title (source_entry(), below).  After
 // the sources comes the image's memory above the ROM, which the ROM reads
 // into place.  IPL.bin is what the ROM reads from the console when there
 // is no disk: the same memory, as records of cells in hex (records(),
@@ -283,6 +285,35 @@ static void entry(int n, const char* label, int type, long first, long blocks, l
     put(at + DISK_ENTRY_LENGTH, length, 4);
 }
 
+// Returns the title of the application a source is, in allocated memory, or
+// NULL if it is not one.  An application's source has a line that starts
+// with `app TITLE WORD` (forth/desk.fs).
+static char* app_title(const uint8_t* text, size_t len) {
+    static const char app[] = "app ";
+    const char* end = (const char*)text + len;
+    for(const char* line = (const char*)text; line < end; ) {
+        const char* next = memchr(line, '\n', (size_t)(end - line));
+        const char* stop = next ? next : end;
+        if ((size_t)(stop - line) > strlen(app) && !strncmp(line, app, strlen(app))) {
+            const char* title = line + strlen(app);
+            while (title < stop && *title == ' ') title++;
+            size_t wide = 0;
+            while (title + wide < stop && title[wide] != ' ') wide++;
+            if (wide) return(strndup(title, wide));
+        }
+        line = stop + 1;
+    }
+    return(NULL);
+}
+
+// Writes entry n for a source.  An application's is labelled with its
+// title, and its type says that it is one (doc/disk.md).
+static void source_entry(int n, const char* label, const uint8_t* text, size_t len, long first, long blocks, long lines) {
+    char* title = app_title(text, len);
+    entry(n, title ? title : label, title ? DISK_APP : DISK_SOURCE, first, blocks, 0, lines);
+    free(title);
+}
+
 // Writes the cells of an image from byte `from` to byte `to` in the form
 // the ROM reads from the console when there is no disk (nuc.fs, ipl):
 // records in hex, RECORD cells to a record.  A record is:
@@ -423,14 +454,14 @@ int boot_disk(const char* image_path, const char* out_path, const char* ipl_path
             return(1);
         }
         const char* name = strrchr(source_paths[f], '/');
-        entry(n++, name ? name + 1 : source_paths[f], DISK_SOURCE, at, took, 0, lines[f]);
+        source_entry(n++, name ? name + 1 : source_paths[f], texts[f], text_lens[f], at, took, lines[f]);
         printf("%s: block %ld, %d blocks\n", source_paths[f], at, took);
         at += took;
     }
 
     if (desk && at < DESK_BLOCKS) at = DESK_BLOCKS;
-    // The machine that boots from this disk compiles the files listed in
-    // block 1.  A file's private names are removed from the dictionary
+    // The machine that boots from this disk compiles the desktop from
+    // block 1, and each application when it is picked.  A file's private names are removed from the dictionary
     // once the file has been read.  The machine saves them in these blocks,
     // which are zero until it does, so that the decompiler can show a word
     // by its name (forth/files.fs).
@@ -542,7 +573,7 @@ static int files_disk(const char* out_path, int files, char* given[]) {
         if (is_source(paths[f])) {
             took = pack(paths[f], bytes[f], lens[f], disk, (int)at, (int)room);
             if (took < 0) return(1);
-            entry(f + 1, name, DISK_SOURCE, at, took, 0, lines[f]);
+            source_entry(f + 1, name, bytes[f], lens[f], at, took, lines[f]);
         } else {
             took = (long)(lens[f] + DISK_BLOCK - 1) / DISK_BLOCK;
             memcpy(disk + (size_t)at * DISK_BLOCK, bytes[f], lens[f]);
@@ -563,13 +594,23 @@ static int files_disk(const char* out_path, int files, char* given[]) {
 // Returns the given sources followed by every file that one of them
 // includes, each once, and stores the new count in `*sources`.  Wherever a
 // line has `include NAME` or `require NAME` before any \ comment, the file
-// NAME from the same directory is added.  So the files the boot compiles are listed in
-// one place, the first source (forth/apps.fs), and the disk has every file
-// that list names.
+// NAME from the same directory is added.  So the files the boot compiles
+// start from one place, the first source (forth/start.fs), and the disk has
+// every file it needs.
+//
+// A source given as @LIST is a list of files: the files it includes are
+// added, and LIST itself is left out.  The applications' files are put on
+// the disk that way (@forth/apps.fs).
 static char** with_included(int* sources, char* given[]) {
-    int n = *sources, most = n + 8;
+    int n = *sources, most = n + 8, lists = 0;
+    const int first = n;
     char** paths = malloc(sizeof(char*) * most);
-    memcpy(paths, given, sizeof(char*) * n);
+    char* list = calloc(n, 1);                  // for each given source, 1 if it is a list
+    for(int f=0; f < n; f++) {
+        list[f] = given[f][0] == '@';
+        lists += list[f];
+        paths[f] = given[f] + list[f];
+    }
     for(int f=0; f < n; f++) {                  // n grows inside the loop, so an included file is scanned too
         uint8_t* text;
         size_t len = read_file(paths[f], &text);
@@ -609,7 +650,10 @@ static char** with_included(int* sources, char* given[]) {
         }
         free(text);
     }
-    *sources = n;
+    int kept = 0;
+    for(int f=0; f < n; f++) if (f >= first || !list[f]) paths[kept++] = paths[f];
+    free(list);
+    *sources = n - lists;
     return(paths);
 }
 

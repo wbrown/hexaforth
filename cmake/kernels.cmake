@@ -279,7 +279,7 @@ function(qemu_test WHICH)
     get_filename_component(NAME ${KERNEL_FILE} NAME)
     set(ON ${OF_KERNEL}/disk.img)
     set(BOOTS)
-    if("ROM" IN_LIST ARGN)              # it starts from the disk, and compiles its desktop from there:
+    if("ROM" IN_LIST ARGN)              # it starts from the disk, and compiles its desktop and each application picked from there:
         set(ON ${OF_KERNEL}/boot/desk.img)
         set(BOOTS boot)                 # it is to say what it compiles, and its screen to show it
     endif()
@@ -364,9 +364,9 @@ kernel(${KERNEL} DISPLAY SCALE ${SCALE} ${SAID})
 desktop_shown(demo ${OF_KERNEL}/disk.img)
 
 # demo-boot is the same machine with nothing in its memory but the kernel's
-# ROM: it reads its image from the disk, compiles the applications and the
-# desktop from their source there, saying on the screen what it is at, and
-# opens the desktop (doc/boot.md).
+# ROM: it reads its image from the disk, compiles the desktop from its
+# source there, saying on the screen what it is at, and opens it.  It
+# compiles each application when it is picked from the menu (doc/boot.md).
 kernel(${KERNEL} DISPLAY SCALE ${SCALE} ROM ${SAID})
 desktop_shown(demo-boot ${OF_KERNEL}/boot/desk.img)
 

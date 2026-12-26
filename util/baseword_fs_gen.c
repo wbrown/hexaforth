@@ -35,6 +35,7 @@ static void sizes_said(void) {
     {"disk-entry", DISK_ENTRY}, {"disk-entry-type", DISK_ENTRY_TYPE}, {"disk-entry-first", DISK_ENTRY_FIRST},
     {"disk-entry-blocks", DISK_ENTRY_BLOCKS}, {"disk-entry-where", DISK_ENTRY_WHERE},
     {"disk-binary", DISK_BINARY}, {"disk-source", DISK_SOURCE}, {"disk-index", DISK_INDEX},
+    {"disk-app", DISK_APP},
     {NULL}};
   _Static_assert(sizeof(now) <= sizeof(SIZES), "baseword_fs_gen.c: there are more sizes than SIZES has room for");
   memcpy(SIZES, now, sizeof(now));

@@ -113,10 +113,10 @@ static void run(int samples, int sh, const a_mask* m, bool part, bool over) {
     }
     memcpy(cell_at(room), bytes, len);
     memcpy(cell_at(room + cells), m->planes, mask_len);
-    line("%d halloc constant r0", (int)((cells + mask_cells) * CELL_BYTES));
+    line("%d halloc constant r0", (int)(cells + mask_cells));
     line("r0 %d %d %d image-is %d gray-keep constant g", w, h, samples, sh);
     line("r0 %d + %d %d mask-from constant m", (int)cells, m->n, d.br);
-    line("create bm 0 , %d ,  %d halloc bm !", d.across, d.across * d.down * CELL_BYTES);
+    line("create bm 0 , %d ,  %d halloc bm !", d.across, d.across * d.down);
     if (part) {
         line("bm m g %d %d %d gray-draw-start constant dr", d.dsh, d.x0, d.y0);
         line(": rows ( n -- ) 0 do i dr gray-draw-row loop ;");

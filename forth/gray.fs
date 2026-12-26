@@ -22,13 +22,12 @@ $6 constant GRAY-CELLS
 
 header gray-cols   : gray-cols   ( gray -- n ) gcols @ ;
 header gray-rows   : gray-rows   ( gray -- n ) grows @ ;
-header gray-dither : gray-dither ( gray -- dither ) gdth @ ;
 
 \ of a w by h picture, a sample 1 << shift pixels a side; with
 \ no planes yet
 header gray-record
 : gray-record ( w h shift -- gray )
-    GRAY-CELLS >c halloc >r
+    GRAY-CELLS hwork >r
     dup r@ gsh !  tuck rshift r@ grows !  rshift r@ gcols !
     r@ gcols @ PXMASK + PXSHIFT rshift r@ grs !
     r>
@@ -36,8 +35,7 @@ header gray-record
 
 header gray-planes
 : gray-planes ( gray -- ) \ memory for all of its planes
-    dup grows @ d# 2 lshift over grs @ *
-    >c halloc swap gpl ! ;
+    dup grows @ d# 2 lshift over grs @ *  hwork swap gpl ! ;
 
 header gray-new
 : gray-new ( w h shift -- gray ) gray-record dup gray-planes ;
@@ -54,11 +52,11 @@ header gray-row : gray-row ( gray -- ) \ its next row of samples
 header gray-keep
 : gray-keep ( img shift -- gray ) \ the whole gray, at once
     over image!  tw @ th @ rot gray-new  ( img gray )
-    himem @ >r  tuck gray-open
+    hitop @ >r  tuck gray-open
     dup grows @ negate
     begin dup while over gray-row 1+ repeat
     drop
-    r> himem !
+    r> hitop !
 ;
 
 \ ---- masks: a record is the planes' address and how many rows
@@ -165,8 +163,8 @@ target
 ;
 
 : mask-new ( n -- mask ) \ an empty mask of n rows
-    d# 2 >c halloc >r  dup r@ mn !
-    MASK-ROW * >c halloc r@ mpl !
+    d# 2 hwork >r  dup r@ mn !
+    MASK-ROW * hwork r@ mpl !
     r>
 ;
 
@@ -361,12 +359,12 @@ INK-BLACK? [if]
 \ a sample 1 << dshift pixels a side, from x0 y0 of the picture
 header gray-draw-start
 : gray-draw-start ( bitmap mask gray dshift x0 y0 -- d )
-    DRAW-CELLS >c halloc >r
+    DRAW-CELLS hwork >r
     r@ drw-y0 !  PXSHIFT rshift r@ drw-xc !  r@ drw-dsh !
     dup r@ drw-pl !  grs @ r@ drw-rs !
     r@ drw-mask !  dup r@ drw-bm !  1+ @ r@ drw-oc !
     d# -1 r@ drw-exy !
-    r@ drw-oc @ d# 2 lshift MASK-ROW +  >c halloc
+    r@ drw-oc @ d# 2 lshift MASK-ROW +  hwork
     dup r@ drw-mem !
     ( m )
     r@ drw-xc @ MASK-CELLS 1- and d# 2 lshift  over -
@@ -402,7 +400,7 @@ header gray-bitmap
     dup gcols @ r@ lshift PXMASK + PXSHIFT rshift
     rot tuck 1+ !
     ( gray bitmap )
-    swap grows @ r> lshift  over 1+ @ *  >c halloc  swap !
+    swap grows @ r> lshift  over 1+ @ *  halloc  swap !
 ;
 
 header gray-draw \ the whole gray, at once

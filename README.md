@@ -19,7 +19,7 @@ With 16-bit cells hexaforth does the step in nine branch-free instructions and 1
 
 As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-bit cells, reading the picture from disk, where a 68000 takes 63.2 million with the picture already in memory. At the Mac 128K's 8 MHz that is 2.7 seconds against 7.9. The design is meant to run at 10 to 14 MHz built from TTL, and on an FPGA the 64-bit system places and routes at 27 MHz, where the same picture takes 0.8 seconds.
 
-![The desktop: the Forth window, the editor, the Words window, the calculator and the picture, with HexaPaint in front](doc/desktop.png)
+![The desktop: the Forth window, the Words window, the calculator and the picture, with HexaPaint in front](doc/desktop.png)
 
 ## What it is meant to show
 
@@ -28,7 +28,7 @@ As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-
 - What could have been: a desktop on a machine of that size and speed.
 - A Forth operating system with a desktop: overlapping windows, regions, a menu, a pointer, proportional text, and programs. There is a Forth prompt in a window, a block editor, a viewer that reads a TIFF and dithers it, a calculator, a paint program and a decompiler.
 - The instruction set, in which an instruction is a control word: where the ALU's input comes from, the operation, where the result goes, and how each stack moves.
-- How little code it takes. The kernel is 3,632 bytes, in a 4,096-byte ROM, the paint program is 2,232 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
+- How little code it takes. The kernel is 3,632 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
 
 It is meant to be built from TTL, on an FPGA, or through TinyTapeout.
 
@@ -53,7 +53,7 @@ Fetching is a choice of input and storing is a choice of output, so an operation
 
 The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 424 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 430 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -98,21 +98,22 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 |---|---|---|
 | The kernel, in a 4,096-byte ROM | 272 | 3,632 |
 | All drawing: fills, copying, text | 156 | 5,208 |
-| Regions | 37 | 1,386 |
-| The window manager | 116 | 3,534 |
-| The TIFF reader and the dither | 123 | 3,910 |
+| Regions | 40 | 1,550 |
+| The window manager | 136 | 3,990 |
+| The TIFF reader and the dither | 123 | 3,882 |
 | Text kept as lines, which two windows scroll | 45 | 1,140 |
-| The Forth window | 23 | 694 |
-| The block editor | 10 | 388 |
-| The picture viewer, and its picture kept as gray | 160 | 4,252 |
-| The calculator | 18 | 636 |
-| The paint program | 52 | 2,232 |
-| The decompiler and the Words window | 145 | 4,918 |
-| Files on the disks, found by label, and the boot's console | 51 | 1,650 |
+| The Forth window | 23 | 706 |
+| The block editor | 11 | 426 |
+| The picture viewer, and its picture kept as gray | 164 | 4,220 |
+| The calculator | 19 | 666 |
+| The paint program | 54 | 2,292 |
+| The decompiler and the Words window | 147 | 4,984 |
+| The menu's applications, compiled when they are picked | 25 | 608 |
+| Files on the disks, found by label, and the boot's console | 58 | 1,760 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,610 | 41,030 |
+| Everything | 1,682 | 42,292 |
 
-The dictionary holds 659 names in 6,178 bytes, at five bits per character.
+The dictionary holds 679 names in 6,378 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 800 bytes:
 
@@ -158,7 +159,7 @@ You need CMake and either Homebrew or apt. Configuring installs the rest: it run
 
     cmake -S . -B build/cmake
     cmake --build build/cmake --target demo      # the desktop, on QEMU
-    cmake --build build/cmake --target demo-boot # the same, from its ROM and a disk: it compiles its desktop
+    cmake --build build/cmake --target demo-boot # from its ROM and a disk: each application is compiled when it is picked from the menu
     cmake --build build/cmake --target quick     # the tests on the reference VM alone; the default target runs them too
     cmake --build build/cmake --target check     # every test
     cmake --build build/cmake --target bench     # the benchmarks, on the Verilog CPU
@@ -224,7 +225,7 @@ The system is written in Forth (`forth/`) and built by a cross-compiler that is 
 - Each instruction test is compiled by a small Forth compiler written in C and by `cross.fs`. The two results are compared instruction for instruction, and then the test is run.
 - The image built with the peephole optimizer is compared with the image built without it: every straight-line sequence must leave the same result, and every call, jump and branch must go to the same place.
 - On the 64, 32 and 16-bit machines, the tests cover the nucleus at its prompt, comments and blocks read as source, regions against their pixels, every drawing word against a model that draws a pixel at a time, the dither and the TIFF reader against a reference dither, and the desktop driven with keys and a pointer and its screen checked.
-- Each AArch64 kernel is run against `vm.c` on eight thousand cases. The desktop is run on QEMU with the small kernel and its screens are checked, and it is run again with each kernel started with only its ROM in memory, where the machine reads the system from the disk and compiles the desktop from source.
+- Each AArch64 kernel is run against `vm.c` on eight thousand cases. The desktop is run on QEMU with the small kernel and its screens are checked, and it is run again with each kernel started with only its ROM in memory, where the machine reads the system from the disk, compiles the desktop from source, and compiles each application when it is picked from the menu.
 - The Verilog is run against `vm.c` at every cell size, with one-cycle and two-cycle memory, and with the kernel in ROM, on the same cases and on a session typed at the nucleus.
 - Every word in the kernel must be reachable.
 
