@@ -562,8 +562,8 @@ static int files_disk(const char* out_path, int files, char* given[]) {
 
 // Returns the given sources followed by every file that one of them
 // includes, each once, and stores the new count in `*sources`.  Wherever a
-// line has `include NAME` before any \ comment, the file NAME from the
-// same directory is added.  So the files the boot compiles are listed in
+// line has `include NAME` or `require NAME` before any \ comment, the file
+// NAME from the same directory is added.  So the files the boot compiles are listed in
 // one place, the first source (forth/apps.fs), and the disk has every file
 // that list names.
 static char** with_included(int* sources, char* given[]) {
@@ -577,7 +577,7 @@ static char** with_included(int* sources, char* given[]) {
         for(char* line = (char*)text; line; ) {
             char* next = strchr(line, '\n');
             size_t line_len = next ? (size_t)(next - line) : strlen(line);
-            int including = 0;                  // 1 if the previous word was `include`
+            int including = 0;                  // 1 if the previous word was `include` or `require`
             for(size_t at = strspn(line, " \t\r"); at < line_len; ) {
                 const char* word = line + at;
                 size_t word_len = strcspn(word, " \t\r\n");
@@ -585,7 +585,7 @@ static char** with_included(int* sources, char* given[]) {
                 at += strspn(line + at, " \t\r");
                 if (!including) {
                     if (word_len == 1 && *word == '\\') break;      // the rest of the line is a comment
-                    including = word_len == 7 && !strncmp(word, "include", 7);
+                    including = word_len == 7 && (!strncmp(word, "include", 7) || !strncmp(word, "require", 7));
                     continue;
                 }
                 including = 0;

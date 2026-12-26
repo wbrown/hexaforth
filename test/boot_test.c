@@ -197,6 +197,16 @@ static check CHECKS[] = {
     // first.  A source that only the second disk has is found there.
     {"the ROM alone, and two disks: a source only the second has", true, DISK, NOTHING,
      "include second.fs\nsecond", true, 5, "second.fs 1 .\r\n", 0, NULL, true},
+    // `require` reads a source once.  `include` reads it every time, and
+    // the text it prints is counted.  A source that a file requires is
+    // known to have been read at once, inside that file and after it, and
+    // whether or not the file itself was required.
+    {"the ROM alone, and two disks: a source required twice", true, DISK, NOTHING,
+     "require second.fs\nrequire second.fs\nsecond", true, 5, "second.fs 1 .\r\n", 0, NULL, true},
+    {"the ROM alone, and two disks: a source a file requires twice, required again", true, DISK, NOTHING,
+     "include five-more.fs\nrequire second.fs\nsix", true, 6, "second.fs 1 .\r\n", 0, NULL, true},
+    {"the ROM alone, and two disks: that file, required twice", true, DISK, NOTHING,
+     "require five-more.fs\nrequire five-more.fs\nsix", true, 6, "five-more.fs 1 .", 0, NULL, true},
     // A label that both disks have resolves to the first disk's file, both
     // when the boot's block 1 includes it and when it is included again by
     // hand.

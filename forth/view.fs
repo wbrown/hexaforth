@@ -1,5 +1,7 @@
 \ view.fs - the image viewer
 
+require tiff.fs  require atkinson.fs  require gray.fs
+
 \ A viewer is a record with its task's record at its end; a
 \ window keeps its viewer in win-data.
 

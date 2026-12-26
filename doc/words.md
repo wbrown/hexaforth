@@ -247,6 +247,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `dev!` | `( x n -- )` |  |
 | `dev-addr!` | `( a n -- )` |  |
 | `cell-addr!` | `( a d -- )` |  |
+| `reg.fs` |  |  |
 
 ## placement.fs
 
@@ -669,6 +670,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `create` | `( "name" -- )` | immediate |
 | `variable` | `( "name" -- )` | immediate |
 | `include` | `( "label" -- )` |  |
+| `require` | `( "label" -- )` | included, if it has no such word |
 
 ## console.fs
 
@@ -697,6 +699,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `fold-pairs` | `( y -- z )` |  |
 | `image!` | `( img -- )` |  |
 | `pixels` | `( -- )` | the image in hand, from its first pixel |
+| `tiff.fs` |  |  |
 
 ## atkinson.fs
 
@@ -710,6 +713,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `atkinson` | `( bitmap img -- )` | the whole image |
 | `dither-levels` | `( planes img shift -- dither )` |  |
 | `level-row` | `( dither -- )` | the next row of samples |
+| `atkinson.fs` |  |  |
 
 ## text.fs
 
@@ -734,6 +738,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `mark-up` | `( x y -- )` |  |
 | `mark-down` | `( x y -- )` |  |
 | `draw-lines` | `( a n x y -- )` | n lines from the one at a |
+| `text.fs` |  |  |
 
 ## term.fs
 
@@ -744,6 +749,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `term-ok` | `( -- )` |  |
 | `repl-start` | `( -- )` | once |
 | `repl-key` | `( c win -- )` |  |
+| `term.fs` |  |  |
 
 ## edit.fs
 
@@ -751,6 +757,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 |---|---|---|
 | `edit-draw` | `( win -- )` |  |
 | `edit-key` | `( c win -- )` |  |
+| `edit.fs` |  |  |
 
 ## see.fs
 
@@ -764,6 +771,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `words-draw` | `( win -- )` |  |
 | `words-key` | `( c win -- )` |  |
 | `words-click` | `( x y win -- )` |  |
+| `see.fs` |  |  |
 
 ## gray.fs
 
@@ -788,6 +796,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `gray-draw-done` | `( d -- )` |  |
 | `gray-bitmap` | `( bitmap gray dshift -- )` |  |
 | `gray-draw` | `( bitmap mask gray dshift -- )` |  |
+| `gray.fs` |  |  |
 
 ## view.fs
 
@@ -798,6 +807,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `ignore-key` | `( c win -- )` |  |
 | `view-menu` | `( win -- )` |  |
 | `picture-blk` | `( -- blk\|0 )` |  |
+| `view.fs` |  |  |
 
 ## calc.fs
 
@@ -806,6 +816,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `calc-key` | `( c win -- )` |  |
 | `calc-draw` | `( win -- )` |  |
 | `calc-click` | `( x y win -- )` |  |
+| `calc.fs` |  |  |
 
 ## paint.fs
 
@@ -813,12 +824,14 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 |---|---|---|
 | `paint-click` | `( x y win -- )` |  |
 | `paint-draw` | `( win -- )` |  |
+| `paint.fs` |  |  |
 
 ## icons.fs
 
 | Word | Stack | Description |
 |---|---|---|
 | `icon-bits` | `( -- a )` |  |
+| `icons.fs` |  |  |
 
 ## virtio.fs
 
@@ -831,6 +844,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `vhello` | `( -- )` | reset; VERSION_1 and no more |
 | `vqueue` | `( n -- desc avail used )` |  |
 | `vgo` | `( -- )` |  |
+| `virtio.fs` |  |  |
 
 ## virtio-input.fs
 
@@ -840,6 +854,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `nidev` | `( -- a )` | how many devices there are |
 | `input-init` | `( -- )` | every input device there is, up to four |
 | `input-poll` | `( -- )` |  |
+| `virtio-input.fs` |  |  |
 
 ## mandrill.fs
 
@@ -848,6 +863,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `devices` | `( -- )` |  |
 | `show` | `( blk# -- )` | the TIFF at a block, dithered and centred |
 | `mandrill` | `( -- )` |  |
+| `mandrill.fs` |  |  |
 
 ## desk.fs
 
@@ -856,6 +872,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `windows` | `( -- )` | open them; ^Q with none open ends it |
 | `desktop` | `( -- )` | runs until ^Q with no window open |
 | `cold` | `( -- )` |  |
+| `desk.fs` |  |  |
 
 ## Forth-2012 core words that this system lacks
 

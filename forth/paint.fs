@@ -3,7 +3,7 @@
 \ The tools, two to a row: pencil and brush, eraser and line,
 \ rectangle and filled rectangle, oval and filled oval.
 
-include icons.fs        \ the tools' pictures
+require icons.fs        \ the tools' pictures
 
 bulk
 create p-brick  $ff prow, $80 prow, $80 prow, $80 prow,

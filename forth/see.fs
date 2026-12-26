@@ -1,6 +1,8 @@
 \ see.fs - a decompiler, and a window that browses the
 \ dictionary with it
 
+require text.fs
+
 \ A definition is read twice: for where it ends and its loops
 \ begin, and then for its tokens.
 

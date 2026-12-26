@@ -427,7 +427,13 @@ variable said-order  0 said-order !         \ the headers' numbers in the order 
 \ file is read again as text, and a name is what has no space in
 \ it.  \ and ( are names; what is after \ on its line, or between
 \ ( and ), is not counted.  `says` counts a file that cross.fs
-\ does not compile, and every file it includes.
+\ does not compile, and every file it includes or requires, a
+\ required one once.
+wordlist constant said-files                \ a word for each file `says` has counted because it was required
+: said-file? ( c-addr u -- f ) \ has it been?  It has from now on
+    2dup said-files search-wordlist if drop 2drop true exit then
+    get-current >r  said-files set-current  nextname create  r> set-current  false
+;
 wordlist constant said-counts               \ a word a name, with how often it is said
 : said-count ( c-addr u -- a | 0 ) said-counts search-wordlist if >body else 0 then ;
 : count-said ( c-addr u -- ) \ what is longer than a name can be is none
@@ -459,9 +465,11 @@ wordlist constant said-counts               \ a word a name, with how often it i
             count-said  [char] ) past-char
         else 2dup s" include" compare 0=  follows? and if
             2drop  token  dup if save-mem true recurse else 2drop then
+        else 2dup s" require" compare 0=  follows? and if
+            2drop  token  save-mem  2dup said-file? if 2drop else true recurse then
         else
             count-said
-        then then then
+        then then then then
     repeat
     2drop 2drop
     r> free throw
@@ -831,8 +839,12 @@ variable included#  0 included# !
 : one-run ( from -- bytes ) \ the code from there, if it is one run of one page
     tcp @ over $2000 / over $2000 / =  2 pick 2 pick u> 0=  and if swap - else 2drop 0 then ;
 
+variable marking  false marking !           \ true if the next file is included by require
+: loaded-word ( a u -- ) \ define the word of a required file's name (require)
+    2>r  s" header " 2r@ s+  s"  : " s+  2r> s+  s"  ;" s+  evaluate
+;
 : include-measured ( a u -- ) \ include a file, and write its line of the .sizes
-    { a u }
+    marking @  false marking !  { a u marked }
     a u basename { na nu }
     tcp @ tdp @ thp @ + tbp @ + hdr-bytes @ lbl-bytes @ { c d h l }
     file-now @ { was }
@@ -840,11 +852,22 @@ variable included#  0 included# !
     1 included-deep +!  1 included# +!
     a u false said-in
     a u included-whole
+    marked if a u loaded-word then
     -1 file-now @ cells file-open + +!  was file-now !
     na nu  c one-run  tdp @ thp @ + tbp @ + d -  hdr-bytes @ h -  lbl-bytes @ l -  c 2/  included-deep @  size-line
     -1 included-deep +!
 ;
 :: include  parse-name save-mem include-measured ;
+\ require FILE: included, unless the program has a word of the
+\ file's name, which is defined when a file so included is done.
+\ The word does nothing.  The nucleus's require looks for the
+\ same word (files.fs).
+:: require ( "name" -- )
+    parse-name save-mem
+    2dup target-wordlist search-wordlist if drop 2drop exit then
+    2dup basename file-id cells file-open + @ abort" a file requires itself, or one that requires it"
+    true marking !  include-measured
+;
 \ says FILE: the names in the file and in what it includes are
 \ counted (said-in).  It is not compiled here.
 :: says  parse-name save-mem true said-in ;
@@ -873,8 +896,6 @@ variable near-files                             \ how many files had been includ
 :: include-system  s" SYSTEM" getenv dup 0= if 2drop s" system.fs" then save-mem include-measured ;
 :: include-rom  s" ROM" getenv dup 0= if 2drop s" port-disk.fs" then save-mem include-measured ;
 :: include-fused  s" FUSED" getenv dup 0= if 2drop s" fused.fs" then save-mem include-measured ;
-
-:: lacks? ( "name" -- f ) parse-name target-wordlist search-wordlist if drop false else true then ;
 
 variable top-kept  0 top-kept !     \ the cells at the top of memory that the ROM's driver keeps
 

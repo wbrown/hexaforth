@@ -157,7 +157,7 @@ With no disk the two block words stay 0, and the editor and the picture stay clo
 
 ### Adding a program to the system
 
-- The program is a file in `forth/`, and `apps.fs` includes it. The line that includes it also names the code page the file goes on: `small-page` for a 64K-cell machine and `big-page` for a larger one. The target `examine-16` shows how much room each page has left.
+- The program is a file in `forth/`, and `apps.fs` requires it. The line that requires it also names the code page the file goes on: `small-page` for a 64K-cell machine and `big-page` for a larger one. The target `examine-16` shows how much room each page has left.
 - A word that `desk.fs` names needs a header (`header name : name`). Every other word belongs to its file only, and where the machine compiles the file from its disk, the word's name leaves the dictionary when the file has been read.
 - `windows`, in `desk.fs`, makes the window. Where it goes is a line in each of the two tables there: `big-desk` for a 768 by 576 screen and `small-desk` for a smaller one.
 - A variable must be within the 4,096 cells one instruction can reach. A table or a buffer goes between `bulk` and `unbulk`.

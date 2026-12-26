@@ -53,7 +53,7 @@ Fetching is a choice of input and storing is a choice of output, so an operation
 
 The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 419 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 424 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -100,19 +100,19 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | All drawing: fills, copying, text | 156 | 5,208 |
 | Regions | 37 | 1,386 |
 | The window manager | 116 | 3,534 |
-| The TIFF reader and the dither | 121 | 3,906 |
-| Text kept as lines, which two windows scroll | 44 | 1,138 |
-| The Forth window | 22 | 692 |
-| The block editor | 9 | 386 |
-| The picture viewer, and its picture kept as gray | 158 | 4,248 |
-| The calculator | 17 | 634 |
-| The paint program | 51 | 2,230 |
-| The decompiler and the Words window | 144 | 4,916 |
-| Files on the disks, found by label, and the boot's console | 49 | 1,588 |
+| The TIFF reader and the dither | 123 | 3,910 |
+| Text kept as lines, which two windows scroll | 45 | 1,140 |
+| The Forth window | 23 | 694 |
+| The block editor | 10 | 388 |
+| The picture viewer, and its picture kept as gray | 160 | 4,252 |
+| The calculator | 18 | 636 |
+| The paint program | 52 | 2,232 |
+| The decompiler and the Words window | 145 | 4,918 |
+| Files on the disks, found by label, and the boot's console | 51 | 1,650 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,595 | 40,942 |
+| Everything | 1,610 | 41,030 |
 
-The dictionary holds 645 names in 6,036 bytes, at five bits per character.
+The dictionary holds 659 names in 6,178 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 800 bytes:
 

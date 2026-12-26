@@ -287,15 +287,21 @@ header pushes
     stays !  dpl !
 ;
 
+\ a header that is the dictionary's, and not the file's own
+: public ( "name" -- )
+    own @ 0= if mkheader exit then
+    hdp @ hdl @  own 1+ @ hdp !  own CELL2 + @ hdl !
+    mkheader
+    hdp @ own 1+ !  hdl !  hdp !
+;
+
 \ The code compiled next is found by this name once the file is
 \ done.
 header header
 : name-stays ( "name" -- )
     own @ 0= if parse-name 2drop exit then
-    hdp @ hdl @  own 1+ @ hdp !  own CELL2 + @ hdl !
-    mkheader  lastword @ 1+ stay-xt !
+    public  lastword @ 1+ stay-xt !
     stays @ lastword @ !  lastword @ stays !  d# 0 lastword !
-    hdp @ own 1+ !  hdl !  hdp !
 ;
 
 \ ---- a file's own words that only push a number
@@ -362,4 +368,14 @@ header include
     r> r> r> r> r> own-done
     cp @ SCRATCH0 u< 0= if drop d# -8 then  \ in the scratch
     line-ends  throw
+;
+
+\ A file that has been required has a word of its name, which
+\ does nothing.
+header require
+: require-label ( "label" -- ) \ included, if it has no such word
+    >in @  parse-name sfind if 2drop exit then
+    2drop  dup >r >in !  include-label
+    blk @ ?dup if block drop then       \ the label, read again
+    code-room  r> >in !  public attach exit,
 ;

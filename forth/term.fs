@@ -1,6 +1,8 @@
 \ term.fs - the Forth window: what is typed and printed, kept as
 \ a text that rolls (text.fs)
 
+require text.fs
+
 meta
 #50 constant term-cols
 #16 constant term-rows

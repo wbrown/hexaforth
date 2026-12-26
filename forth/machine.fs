@@ -1,8 +1,6 @@
 \ machine.fs - access to the machine underneath the VM
 
-lacks? dev! [if]
-include reg.fs
-[then]
+require reg.fs
 
 \ ---- memory above the display, used a cell at a time: on a
 \ machine of 64K cells no byte there has an address

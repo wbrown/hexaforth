@@ -377,8 +377,9 @@ function(machine_tests NAME)
             COMMAND           ${MKDIR} ${AT}
             COMMAND           mkdisk --disk ${AT}/second.img
                                 ${CMAKE_SOURCE_DIR}/test/second/second.fs ${CMAKE_SOURCE_DIR}/test/second/boot-more.fs
+                                ${CMAKE_SOURCE_DIR}/test/second/five-more.fs
                                 > ${AT}/second-disk.log 2>&1
-            DEPENDS           mkdisk test/second/second.fs test/second/boot-more.fs)
+            DEPENDS           mkdisk test/second/second.fs test/second/boot-more.fs test/second/five-more.fs)
     made(${NAME} ${AT}/second.img)
     # And the disk of the image the machine boots from (boot-system-NAME).
     machine_test(boot-${NAME} ${NAME} boot_test ${NUC} ${AT}/boot.img ${AT}/boot.ipl ${AT}/boot-error.img forth
@@ -594,6 +595,7 @@ endfunction()
 # (bench/asked.c), for asked-NAME.
 machine_tool(finds bench/finds.c)
 machine_tool(asked bench/asked.c)
+machine_tool(loaded bench/loaded.c)
 set(PEEPHOLE_FILES join.fs,compose.fs)                  # the source of the nucleus's peephole, as an image's .sizes names it
 function(compiled NAME)
     set(AT ${BUILD}/${NAME})
@@ -642,6 +644,21 @@ function(compiled NAME)
                                 < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/finds.out 2>&1
             COMMAND           ${CAT} ${CP}/finds.txt
             COMMAND           ${KEEP} finding ${AT}/boot/nuc.hex ${CP}/finds.txt
+            VERBATIM)
+
+    # `loading-64` and the like: what each source file costs that boot to
+    # read from the disk and compile.  The same machine is run on the
+    # reference VM that watches include (bench/loaded.c), which gives each
+    # file's blocks, instructions and cycles.  It is in
+    # build/NAME/compiling/loaded.txt.
+    report(loading-${NAME}
+            COMMAND           ${MKDIR} ${CP}
+            COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/desk.img
+            COMMAND           ${WITH} LOADED=${CP}/loaded.txt LOADED_NAMES=${AT}/boot/nuc.tables
+                                $<TARGET_FILE:loaded> ${AT}/boot/nuc.hex ${CP}/desk.img,${PICTURES}
+                                < ${CMAKE_SOURCE_DIR}/bench/idle.fs > ${CP}/loaded.out 2>&1
+            COMMAND           ${CAT} ${CP}/loaded.txt
+            COMMAND           ${KEEP} loading ${AT}/boot/nuc.hex ${CP}/loaded.txt
             VERBATIM)
 
     # `asked-64` and the like: what that boot asks the peephole's model.

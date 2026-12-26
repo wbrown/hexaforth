@@ -1,6 +1,8 @@
 \ gray.fs - a picture kept as gray, and drawn black and white
 \ through a mask
 
+require tiff.fs  require atkinson.fs
+
 \ A row of samples is four bit planes of the level, the lowest
 \ first, a bit a sample in the display's order.  A row of a
 \ mask is four planes too (util/bluenoise.h), kept as 15 less

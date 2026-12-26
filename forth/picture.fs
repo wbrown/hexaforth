@@ -17,8 +17,8 @@ include region.fs       \ shapes that are not rectangles, to clip to
 
 meta 2 sys-page target
 
-include tiff.fs        \ uncompressed TIFF from blocks, a row at a time
-include atkinson.fs     \ Atkinson dithering to the display
+require tiff.fs         \ uncompressed TIFF from blocks, a row at a time
+require atkinson.fs     \ Atkinson dithering to the display
 
 meta 1 sys-page target
 
@@ -39,7 +39,7 @@ include console.fs      \ the screen as the console, and the boot from a disk
 
 meta 1 sys-page target
 
-include gray.fs       \ a picture kept as gray, drawn through a mask
+require gray.fs         \ a picture kept as gray, drawn through a mask
 include view.fs         \ image viewer, and its menu: how it is drawn
 
 meta 2 sys-page target

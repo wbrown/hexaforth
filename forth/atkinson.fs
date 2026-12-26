@@ -1,5 +1,7 @@
 \ atkinson.fs - Atkinson dithering of the image tiff.fs has read
 
+require tiff.fs
+
 \ Each pixel is thresholded, and one eighth of its error goes to
 \ each of six neighbours:
 \             *  1  1
