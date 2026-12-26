@@ -42,6 +42,7 @@
 // Device cell n is the 64 bits at DEV_BASE + 8n: QEMU `virt` has its 32
 // virtio-mmio slots there, 64 device cells each.
         .equ    DEV_BASE,    0x0a000000
+        .equ    SYSTEM_OFF,  0x84000008      // PSCI's number for turning the power off
 // An address is the number of a cell.  Memory is 2^ADDR_BITS cells, and the
 // stacks come after it.
 #define AT(r)   [MEM, r, lsl #3]
@@ -396,8 +397,13 @@ trap:                                      // '!' and the address of the instruc
         subs    w11, w11, #4
         b.pl    1b
 #endif
-halt:   wfi
-        b       halt
+        // The power goes off, by the call to the platform's firmware (PSCI) that
+        // asks for it.  QEMU's `virt` answers that call, and exits.
+halt:   mov     w0, #(SYSTEM_OFF & 0xffff)
+        movk    w0, #(SYSTEM_OFF >> 16), lsl #16
+        hvc     #0
+1:      wfi
+        b       1b
 
 #ifdef IPS
 // Hold the machine to its speed.  May use x0 and x1.

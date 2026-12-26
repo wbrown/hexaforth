@@ -21,6 +21,7 @@
         .equ    UART_BASE,   0x09000000      // PL011 on QEMU `virt`
         .equ    UART_FR,     0x18
         .equ    DEV_BASE,    0x0a000000      // device cell n is the 64 bits at DEV_BASE + 8n
+        .equ    SYSTEM_OFF,  0x84000008      // PSCI's number for turning the power off
 // An address is the number of a cell.  Memory is 2^ADDR_BITS cells, and the
 // stacks come after it.
 #define AT(r)   [MEM, r, lsl #3]
@@ -393,8 +394,12 @@ io_write:                                       // port in x15, value in OUT
         ldr     R, [RS]
 9:      ret
 
-halt:   wfi
-        b       halt
+        // The power goes off, as it does in hexaforth.S.
+halt:   mov     w0, #(SYSTEM_OFF & 0xffff)
+        movk    w0, #(SYSTEM_OFF >> 16), lsl #16
+        hvc     #0
+1:      wfi
+        b       1b
 
 #ifdef IPS
 // Hold the machine to its speed.  May use x0 and x1.

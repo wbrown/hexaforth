@@ -52,7 +52,7 @@ Three names have two meanings each:
 | Name | One meaning | The other |
 |---|---|---|
 | nucleus | the image `cross.fs` builds from `nuc.fs` | the Forth that runs in that image. "The nucleus's compiler" and "the nucleus's peephole" are the ones on the machine, which compile what is typed, and `cross.fs` has a compiler and a peephole of its own |
-| kernel | the first 4KB of that image, on page 0, which may be a ROM. `kernel_test` and `examine` are about this kind | either of the two AArch64 programs in `baremetal/` (`KERNEL`, `kernel_size`, `build/kernel/`, `kernel-hexaforth`). `size` is about this kind |
+| kernel | the first 4KB of that image, on page 0, which may be a ROM. `kernel_test` and `examine` are about this kind | any of the three programs in `baremetal/` that are the machine in assembly (`KERNEL`, `kernel_size`, `build/kernel/`, `kernel-hexaforth`). `size` is about this kind |
 | port | an address of the machine where a device is reached (`MODEL.md`) | in the drawing words, the record of the drawing state |
 
 In a comment or a message, "nothing" can mean zero, and a number "below nothing" is negative.
@@ -117,7 +117,7 @@ The reference VM can be stopped so that its memory can be given to those tools. 
 | `STOP_ON_STORE` | after a store to that cell |
 | `STOP_BUDGET` | when it has run more than that many instructions since it last took a key |
 
-A machine that stops somewhere unexpected prints the address, both stacks and the instructions it ran before, and writes its memory, and a machine whose stack goes out of range prints what its return stack held. The desktop's test on QEMU (`guitest`) writes that machine's memory to the file `MEMORY` names, for the same tools. The strict kernel prints `!` and the address where it halted, and the memory shows which word that address is in.
+A machine that stops somewhere unexpected prints the address, both stacks and the instructions it ran before, and writes its memory, and a machine whose stack goes out of range prints what its return stack held. The desktop's test on QEMU (`guitest`) writes that machine's memory to the file `MEMORY` names, for the same tools. The strict kernel prints `!` and the address where it halted, and the memory shows which word that address is in. A kernel that halts turns the machine's power off, which makes QEMU exit, so `guitest` runs QEMU with `-no-shutdown`, which keeps the stopped machine and its memory.
 
 ## Writing Forth here
 
@@ -238,7 +238,7 @@ For each machine, CMake builds the definition that `cross.fs` reads, the nucleus
 
 The tools and the tests are built once and serve every machine. Each is one program in CMake's build directory (`hexaforth`, `prompt_test`), and it runs as the machine its image is for, getting the machine's sizes as values when it runs (`THIS_MACHINE`, `vm_constants.h`), where a program built for one machine would have them compiled in as constants. `cross.fs` writes an image's machine to a file beside the image (`nuc.machine`), and a program that reads the image becomes that machine (`machine_from`, `util/image.h`). A program takes its machine from that file or from what it was given, and stops when both are missing. It also stops if an image is for a different machine from the one it read before. A tool built on `util/fuse.h` is one program too (`costs`, `shorter`, `compared`): the machine it tries code on has a memory of its own size, and the cell width of the image it is given.
 
-The kernels are for the machine QEMU calls virt. That machine has the sizes of the 64-bit machine and a disk of its own, so it has its own image too, built in `build/virt/` (`machine-virt`). The kernels are built in `build/kernel/` and the Verilog in `build/rtl/`. The Verilog is tested on the machine that `vm_constants.h` gives by default for each cell size (`build/default-32/`; with 64-bit cells that is the default machine).
+The kernels are for the machine QEMU calls virt. That machine has the sizes of the 64-bit machine and a disk of its own, so it has its own image too, built in `build/virt/` (`machine-virt`). The 16-bit kernel's machine is the same with the sizes of the 16-bit machine, built in `build/virt-16/` (`machine-virt-16`, `examine-virt-16`). The kernels are built in `build/kernel/` and the Verilog in `build/rtl/`. The Verilog is tested on the machine that `vm_constants.h` gives by default for each cell size (`build/default-32/`; with 64-bit cells that is the default machine).
 
 ### The targets
 
@@ -389,7 +389,8 @@ The target `check` runs every test CMake has (`ctest`). It prints one line for e
 | `agents-words` | each stack comment in the word tables of `AGENTS.md` is the one in the source |
 | `fewer` | runs `fewer_test`, which checks the search for the shortest sequence that does the work of a run, or of one turn of a loop (`util/fewer.h`, `util/turns.h`). It gives the search runs whose shortest form is known, and runs each answer on `vm.c` |
 | `picture-16-colour-own`, `picture-16-gray-own`, `picture-16-small-twice` | the dithers the benchmarks run on the 16-bit machine's system with only the picture viewer (`picture.fs`), each typed at the reference VM: the benchmark's own files, with the same system and disks, and the bitmap checked by the code the benchmarks' check uses (`bench/bitmaps.h`). The picture at full size takes nearly all the memory that system leaves, so `picture-16-colour-own` fails when data added to the system leaves too little |
-| `kernel-hexaforth`, `kernel-hexaforth-fast` | each AArch64 kernel against `vm.c` |
+| `kernel-hexaforth`, `kernel-hexaforth-fast`, `kernel-hexaforth-thumb` | each kernel against `vm.c`: the two AArch64 kernels, and the Thumb-2 kernel for 16-bit cells |
+| `console-hexaforth`, `console-hexaforth-fast`, `console-hexaforth-thumb`, `console-hexaforth-thumb-boot` | each kernel on QEMU, typed at over its serial line, prints what `vm.c` prints for the same text, and `bye` halts the machine and ends QEMU. The first three type `test/console.fs` at the image in memory. The last starts the 16-bit kernel from its ROM and a virtio disk, compiles the desktop's source, and types `test/disks.fs`, which writes a block, reads it back and reads a second disk |
 | `qemu-hexaforth-display-strict` | the desktop on QEMU with the small kernel. The test drives the desktop and checks its screen, and the target `demo-test` does the same with the kernel selected in CMake |
 | `qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display` | the same checks on QEMU, with each kernel started with only its ROM in memory. The machine reads its image from the disk through the driver in that ROM, and compiles the desktop from its source there, and then each application as the checks pick it from the menu. This is the only test of the fast kernel's desktop |
 | `verilog-cases-c64` and `verilog-session-c64` (and `c32`, `c16`; each with `-lat2`, for two-cycle memory; and `c64-lat2-krom`, with the kernel in a ROM), and `verilog-memory` | the Verilog against `vm.c`, on the cases and on a session typed at the nucleus |
@@ -500,6 +501,8 @@ The target `shorter-loops` is a separate step (`bench/shorter.c`). For each loop
 | `picture_test.c` | a dither the benchmarks time, on the reference VM. It types the benchmark's files at the system the benchmark runs the dither on, with the benchmarks' disks, and checks the bitmap with `bench/bitmaps.h` |
 | `builds_test.c` | compares the two builds, run for run. It includes `fuse.h` and asks the machine |
 | `session_test.c` | compares what the Verilog sent in a session with what `vm.c` sent |
+| `session.h` | reads what a machine printed as lines, and compares two outputs. `session_test.c` and `baremetal/console.c` include it |
+| `console.fs`, `disks.fs` | what the tests of the kernels at QEMU's console type (`console-hexaforth`, `console-hexaforth-thumb-boot`) |
 
 ### The benchmarks and reports, in `bench/`
 
@@ -555,7 +558,7 @@ The profile and the other reports:
 | `cross.fs` | the cross-compiler. It reads the machine from `basewords.fs` and derives the rest. It has the addresses of data, bulk, headers and code pages (`data-base`, `hdr-base`, `code-base`, `code-size`), which differ with the machine's size; headers and labels, and the search order of the image's headers (`headers-ordered`); the record of redefined names (`.shadows`); the peephole and the inlining of small words; and the tables of names |
 | `loops.fs`, `refused-if.fs`, `refused-then.fs`, `refused-into.fs`, `refused-empty.fs`, `shadowed.fs` | test programs for `cross.fs`, separate from the system. `loops.fs` has control structures that must compile as the standard defines them (the test `loops`), `cross.fs` must refuse the four `refused` programs (the tests named for them), and `shadowed.fs` is the program of the test `shadows` |
 | `nuc.fs` | the nucleus: the kernel on page 0, the interpreter and compiler, the dictionary, and tasks (`spawn`, `pause`). After the kernel it includes `join.fs`, the first thing on page 1, and then `system.fs` if the machine has a display. It includes the file `ROM` names into its ROM. At its end are its words that are in the upper half of the kernel's page and outside the ROM, with the test a word must pass before it is put there |
-| `port-disk.fs`, `virt-disk.fs` | a machine's own part of its ROM, which is the driver for the disk the machine starts from. Each defines `disk?`, which the nucleus calls. `port-disk.fs` drives the controller at ports `$b0`-`$b2`. `virt-disk.fs` is for QEMU's virt: it defines where that machine's virtio-mmio slots are and includes `virtio-disk.fs`, the driver for a virtio block device on a machine with 64-bit cells. `virt-disk.fs` also has, in the upper half of the kernel's page, the words that reach that machine's other disks with the same driver, each disk being a device of its own |
+| `port-disk.fs`, `virt-disk.fs` | a machine's own part of its ROM, which is the driver for the disk the machine starts from. Each defines `disk?`, which the nucleus calls. `port-disk.fs` drives the controller at ports `$b0`-`$b2`. `virt-disk.fs` is for QEMU's virt: it defines where that machine's virtio-mmio slots are and includes `virtio-disk.fs`, the driver for a virtio block device, one source for every cell size. `virt-disk.fs` also has, in the upper half of the kernel's page, the words that reach that machine's other disks with the same driver, each disk being a device of its own |
 | `reg.fs` | the four words a driver reaches a device's cells with (`MODEL.md`, The ports): two read and write a device cell, and two give the device the address of a cell of memory. The ROM's driver requires it if it needs them, and `machine.fs` requires it on every machine |
 | `join.fs` | the nucleus's own peephole, for text typed at the prompt and for source read from blocks (described below) |
 | `image.fs` | what the image tells the decompiler about itself, which may be compiled after the image is made (`hdp0`, `tstamp`, `fused-at`) |
@@ -623,11 +626,13 @@ Each compiler implements these in its own way:
 
 `files.fs` finds what is on the disks by label. A machine can have several disks, and a block's number selects the disk (`doc/disk.md`). `find-disks` asks each disk for an index when the machine starts, `labelled` returns the blocks of a label from the first disk that has it, and `include` reads a source file that way, printing the file's label, its length in blocks, and a dot as each block starts. The word in `'block-said` is given the label, the block and the number of blocks as each block starts, and the desktop's shows them in the menu bar. `require` reads a file only if it has not been required before: when the file is done it defines a public word of the file's name, which does nothing, and it looks for that word first. `cross.fs` has a `require` that defines the same word, so the machine finds a file that is built into its image. A file requires the files whose words it uses, where those are applications' files. An included file's names are its own: they leave the dictionary when the file has been read, except the names a header gives, which can be found only from then on. Where a disk has blocks reserved for them (its index's entry `own-names`, which `mkdisk --boot-desk` makes), a file's own names are written there as the file ends, and the decompiler uses them to show a word the boot compiled (`see.fs`). The kernel's ROM stores the words of the disk it finds in the vectors, from the driver its machine's build gave it (`nuc.fs`, `main`), and the nucleus and the system reach a disk only through those vectors.
 
-### The AArch64 kernels, in `baremetal/`
+### The kernels, in `baremetal/`
 
 | File | What it is |
 |---|---|
 | `hexaforth.S`, `hexaforth-fast.S` | the small kernel and the kernel decoded by table, which behave the same |
+| `hexaforth-thumb.S` | the kernel for 16-bit cells, in Thumb-2. QEMU runs it on a Cortex-A7, and it is assembled for a Cortex-M3, so the assembler refuses an instruction that a Cortex-M3 lacks. The exception is the one that turns the power off when the machine halts, which makes QEMU exit. It has a console and no display yet. The target `run-16` boots it with its disks |
+| `console.c` | types a file at a machine on QEMU over its serial line and compares what it prints with what `vm.c` printed |
 | `ramfb.S` | the bridge that shows the display on QEMU |
 | `difftest_dump.c`, `difftest.c` | `difftest_dump.c` writes the cases that the kernels and the Verilog are run against, and `difftest.c` runs a kernel on them |
 | `symbols.h` | finds the addresses of a kernel's own symbols, for the tools that include it |

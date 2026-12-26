@@ -1,19 +1,24 @@
 #
-# The AArch64 kernels, for QEMU's virt machine: baremetal/hexaforth.S, the
-# small one, and baremetal/hexaforth-fast.S, decoded by table, which behave
-# the same.  A register of the AArch64 is a cell, so they are built for the
-# machine of util/machines whose cell is 64 bits: its sizes are what the
-# assembler is told, and its nucleus is the image a kernel has in it.
-# Everything made is in build/kernel/.
+# The kernels, for QEMU's virt machine.  A kernel is for one size of cell:
+#
+#   64 bits   baremetal/hexaforth.S, the small one, and
+#             baremetal/hexaforth-fast.S, decoded by table, which behave the
+#             same.  They are AArch64, whose register is a cell
+#   16 bits   baremetal/hexaforth-thumb.S, which is Thumb-2 and runs on a
+#             Cortex-A7
+#
+# A kernel is built for the machine of util/machines that has its cell: that
+# machine's sizes are what the assembler is told, and the nucleus of a
+# system with those sizes is the image a kernel has in it.  Everything made
+# is in build/kernel/.
 #
 #   check       runs each kernel against vm.c, and the desktop on QEMU with
 #               each, with the others
-#   run         boots KERNEL in QEMU, at its serial console (Ctrl-A X to
-#               leave)
+#   run         boots KERNEL in QEMU, at its serial console.  `bye` ends it
 #   demo        boots it into the desktop, with a disk, a keyboard and a
 #               pointer.  It wants a QEMU with a display; the serial
 #               console types into the front window too, and ^Q leaves the
-#               desktop for the serial prompt
+#               desktop for the serial prompt, where `bye` ends it
 #   demo-test   drives that desktop with no display and checks its screen,
 #               as check does, on the kernel that is said here
 #   demo-time   says when the desktop is ready and when its picture is made,
@@ -59,31 +64,82 @@ if(KERNELS_OF IN_LIST MACHINES)
 
 set(KB ${BUILD}/kernel)
 set(OF_KERNEL ${BUILD}/virt)
-set(LOAD 0x40080000)                # where QEMU's virt machine has a kernel start
-set(KERNEL_SIZES ${SIZES_OF_${KERNELS_OF}})
-list(TRANSFORM KERNEL_SIZES PREPEND -D)
-set(CROSS_CLANG ${CLANG} --target=aarch64-none-elf -c ${KERNEL_SIZES})
+set(LOAD 0x40080000)                # where a kernel is linked to start, in the memory of QEMU's virt machine
 
-# The machine the kernels are: QEMU's virt, which has the sizes of the
-# machine of ${KERNELS_OF} bits and a disk of its own, a virtio block device.  A
-# machine's ROM has the driver of the disk it starts from, so this one's
-# system is not that machine's: it is made with ROM=virt-disk.fs, in
-# build/virt/, as every system is (system).  machine-virt makes its image
+# The bits of each kernel's cell, and what follows from them: the system
+# whose image the kernel has in it, and the instruction set it is assembled
+# for.  The 16-bit kernel uses only what a Cortex-M3 has, and the assembler
+# refuses anything else.
+set(CELL_OF_hexaforth 64)
+set(CELL_OF_hexaforth-fast 64)
+set(CELL_OF_hexaforth-thumb 16)
+set(SYSTEM_OF_64 virt)
+set(SYSTEM_OF_16 virt-16)
+set(SET_OF_64 aarch64-none-elf)
+set(SET_OF_16 thumbv7m-none-eabi)
+
+# The linker loads a kernel's ELF headers too, at an address it picks for the
+# instruction set.  For Thumb that address is where QEMU puts its device
+# tree, so the 16-bit kernel's headers are placed in the 64KB below it.
+set(LINKED_64)
+set(LINKED_16 --image-base=0x40070000)
+
+# QEMU, as the machine the kernels of a cell are for.
+set(QEMU_64 ${QEMU_AARCH64} -M virt -cpu cortex-a53 -nic none)
+set(QEMU_16 ${QEMU_ARM} -M virt -cpu cortex-a7 -nic none)
+
+# The machine a kernel is: QEMU's virt, which has the sizes of a machine of
+# util/machines and a disk of its own, a virtio block device.  A machine's
+# ROM has the driver of the disk it starts from, so a kernel's system is not
+# that machine's: it is made with ROM=virt-disk.fs, in build/virt/ and
+# build/virt-16/, as every system is (system).  machine-virt makes its image
 # and the disk the desktop is given with it, whose names are that image's,
-# and boot-system-virt the image it boots from a disk with and that disk:
-# VIRT is the two.  It is made after the machine of ${KERNELS_OF} bits, since all of
-# them write what fuse.h keeps in build/.
-system(virt ${KERNELS_OF}
-       SET ROM=virt-disk.fs
-       AFTER machine-${KERNELS_OF} ${BUILD}/${KERNELS_OF}/nuc.hex)
-machine_made(virt)
-set(VIRT machine-virt boot-system-virt)
+# and boot-system-virt the image it boots from a disk with and that disk.
+# It is made after the machine whose sizes it has, since both write what
+# fuse.h keeps in build/.
+#
+# What its image is made of is the target examine-virt, or examine-virt-16.
+# Its ROM has the virtio disk's driver in it, so this is where how long that
+# kernel is, and what its ROM has left, is asked.
+#
+# kernel-parts-CELL makes what the kernels of a cell have in them: the image
+# as bytes, or its ROM alone, which is the first 4KB of the image the
+# machine boots from a disk with.  What is after a kernel is the machine's
+# memory, so a kernel that has only the ROM in it starts with nothing else
+# there (doc/boot.md).  And the cases it is run against vm.c on, each with
+# what vm.c left of it (difftest_dump).
+tool(hex2bin util/hex2bin.c util/image.c)
+foreach(CELL 64 16)
+    if(NOT CELL IN_LIST MACHINES)
+        continue()
+    endif()
+    set(SYSTEM ${SYSTEM_OF_${CELL}})
+    set(AT ${BUILD}/${SYSTEM})
+    system(${SYSTEM} ${CELL}
+           SET ROM=virt-disk.fs
+           AFTER machine-${CELL} ${BUILD}/${CELL}/nuc.hex)
+    machine_made(${SYSTEM})
+    examined(examine-${SYSTEM} ${AT})
+    shortened(shorter-${SYSTEM} ${AT})
 
-# What it is made of: the target examine-virt.  Its ROM has the virtio
-# disk's driver in it and is the fullest there is, so this is where how long
-# its kernel is, and what its ROM has left, is asked.
-examined(examine-virt ${OF_KERNEL})
-shortened(shorter-virt ${OF_KERNEL})
+    set(SIZES ${SIZES_OF_${CELL}})
+    list(TRANSFORM SIZES PREPEND -D)
+    set(CROSS_CLANG_${CELL} ${CLANG} --target=${SET_OF_${CELL}} -c ${SIZES})
+    add_custom_command(
+            OUTPUT            ${KB}/image-${CELL}.bin ${KB}/rom-${CELL}.bin
+            COMMAND           ${MKDIR} ${KB}
+            COMMAND           hex2bin ${AT}/nuc.hex ${KB}/image-${CELL}.bin
+            COMMAND           hex2bin --rom ${AT}/boot/nuc.hex ${KB}/rom-${CELL}.bin
+            DEPENDS           hex2bin machine-${SYSTEM} boot-system-${SYSTEM} ${AT}/nuc.hex ${AT}/boot/nuc.hex)
+    add_custom_command(
+            OUTPUT            ${KB}/cases-${CELL}.bin
+            COMMAND           ${MKDIR} ${KB}
+            COMMAND           difftest_dump ${KB}/cases-${CELL}.bin ${CELL}
+            DEPENDS           difftest_dump)
+    add_custom_target(kernel-parts-${CELL} DEPENDS ${KB}/image-${CELL}.bin ${KB}/rom-${CELL}.bin)
+    add_custom_target(kernel-cases-${CELL} DEPENDS ${KB}/cases-${CELL}.bin)
+endforeach()
+set(VIRT machine-virt boot-system-virt)
 
 # A number that may have a fraction, times a whole number, as a whole
 # number: CMake's own arithmetic is of whole numbers.
@@ -109,21 +165,11 @@ function(times RESULT NUMBER BY)
     set(${RESULT} ${IS} PARENT_SCOPE)
 endfunction()
 
-# The image a kernel has in it, as bytes; or its ROM alone, which is the
-# first 4KB of the image the machine boots from a disk with: what is after
-# a kernel is the machine's memory, so a kernel that has only the ROM in
-# it starts with nothing else there (doc/boot.md).  And the bridge that
-# shows the display on QEMU (baremetal/ramfb.S), which a kernel with a
-# display is linked after, since the machine's memory runs on from the end
-# of the kernel.  A bridge that draws each pixel more than once across and
-# down is another bridge, named for how many.
-tool(hex2bin util/hex2bin.c util/image.c)
-add_custom_command(
-        OUTPUT            ${KB}/image.bin ${KB}/rom.bin
-        COMMAND           ${MKDIR} ${KB}
-        COMMAND           hex2bin ${OF_KERNEL}/nuc.hex ${KB}/image.bin
-        COMMAND           hex2bin --rom ${OF_KERNEL}/boot/nuc.hex ${KB}/rom.bin
-        DEPENDS           hex2bin ${VIRT} ${OF_KERNEL}/nuc.hex ${OF_KERNEL}/boot/nuc.hex)
+# The bridge that shows the display on QEMU (baremetal/ramfb.S), which a
+# kernel with a display is linked after, since the machine's memory runs on
+# from the end of the kernel.  It is AArch64, and is the 64-bit kernels'.  A
+# bridge that draws each pixel more than once across and down is another
+# bridge, named for how many.
 function(bridge SCALED)
     set(BRIDGE ${KB}/ramfb.o)
     set(TOLD)
@@ -140,15 +186,15 @@ function(bridge SCALED)
     add_custom_command(
             OUTPUT            ${BRIDGE}
             COMMAND           ${MKDIR} ${KB}
-            COMMAND           ${CROSS_CLANG} ${TOLD} ${CMAKE_SOURCE_DIR}/baremetal/ramfb.S -o ${BRIDGE}
+            COMMAND           ${CROSS_CLANG_64} ${TOLD} ${CMAKE_SOURCE_DIR}/baremetal/ramfb.S -o ${BRIDGE}
             DEPENDS           baremetal/ramfb.S)
 endfunction()
 bridge(1)
 bridge(${SCALE})
 get_property(BRIDGES GLOBAL PROPERTY BRIDGES)
-add_custom_target(kernel-parts DEPENDS ${KB}/image.bin ${KB}/rom.bin ${BRIDGES})
+add_custom_target(kernel-bridges DEPENDS ${BRIDGES})
 
-# A kernel: which of the two, and how it is built.
+# A kernel: which of them, and how it is built.
 #
 #   DISPLAY     with the bridge, which it calls
 #   PROFILE     the same, counting how often each instruction is executed.
@@ -171,10 +217,15 @@ function(kernel WHICH)
     set(NAME ${WHICH})
     set(TOLD)
     set(BRIDGE)
-    set(IMAGE ${KB}/image.bin)
+    set(CELL ${CELL_OF_${WHICH}})
+    set(PARTS kernel-parts-${CELL})
+    if(IS_DISPLAY OR IS_PROFILE)
+        list(APPEND PARTS kernel-bridges)
+    endif()
+    set(IMAGE ${KB}/image-${CELL}.bin)
     if(IS_ROM)
         string(APPEND NAME -rom)
-        set(IMAGE ${KB}/rom.bin)
+        set(IMAGE ${KB}/rom-${CELL}.bin)
     endif()
     if(IS_PROFILE)
         string(APPEND NAME -profile)
@@ -207,16 +258,16 @@ function(kernel WHICH)
     set(FILE ${KB}/${NAME})
     add_custom_command(
             OUTPUT            ${FILE}.o
-            COMMAND           ${CROSS_CLANG} "-DIMAGE=\"${IMAGE}\"" ${TOLD}
+            COMMAND           ${CROSS_CLANG_${CELL}} "-DIMAGE=\"${IMAGE}\"" ${TOLD}
                                 ${CMAKE_SOURCE_DIR}/baremetal/${WHICH}.S -o ${FILE}.o
-            DEPENDS           baremetal/${WHICH}.S kernel-parts ${IMAGE}
+            DEPENDS           baremetal/${WHICH}.S ${PARTS} ${IMAGE}
             VERBATIM)
     add_custom_command(
             OUTPUT            ${FILE}.elf ${FILE}.bin ${FILE}.symbols
-            COMMAND           ${LLD} -Ttext=${LOAD} -e _start -o ${FILE}.elf ${BRIDGE} ${FILE}.o
+            COMMAND           ${LLD} ${LINKED_${CELL}} -Ttext=${LOAD} -e _start -o ${FILE}.elf ${BRIDGE} ${FILE}.o
             COMMAND           ${OBJCOPY} -O binary ${FILE}.elf ${FILE}.bin
             COMMAND           ${NM} ${FILE}.elf > ${FILE}.symbols
-            DEPENDS           ${FILE}.o kernel-parts ${BRIDGE})
+            DEPENDS           ${FILE}.o ${PARTS} ${BRIDGE})
     add_custom_target(kernel-${NAME} DEPENDS ${FILE}.elf ${FILE}.bin ${FILE}.symbols)
     owned(kernel-${NAME} ${FILE}.elf ${FILE}.bin ${FILE}.symbols)
 endfunction()
@@ -231,8 +282,9 @@ endfunction()
 
 # A kernel against vm.c, which is the machine: the cases difftest_dump
 # writes, each with what vm.c left of it, are run on the kernel under
-# Unicorn (baremetal/difftest.c).
-kernel_tool(difftest baremetal/difftest.c)
+# Unicorn (baremetal/difftest.c).  It is one program for every kernel: it is
+# given the image of the kernel's system, which says the machine.
+tool(difftest baremetal/difftest.c util/image.c)
 find_library(UNICORN unicorn PATHS ${BREW_PREFIX}/lib)
 if(UNICORN_HEADER AND UNICORN)      # without it difftest does not build, and says what it has not
     target_include_directories(difftest PRIVATE ${UNICORN_HEADER})
@@ -240,11 +292,6 @@ if(UNICORN_HEADER AND UNICORN)      # without it difftest does not build, and sa
 else()
     left_out(difftest)
 endif()
-add_custom_command(
-        OUTPUT            ${KB}/cases.bin
-        COMMAND           ${MKDIR} ${KB}
-        COMMAND           difftest_dump ${KB}/cases.bin
-        DEPENDS           difftest_dump)
 
 # What drives the desktop on QEMU and looks at its screen (baremetal/qemu.c:
 # the checks are the reference VM's too, test/deskcheck.c), what only
@@ -264,15 +311,18 @@ tool(kernel_size baremetal/size.c)
 # disk, are kept in a directory named for the kernel.
 #
 # A kernel has the machine's image in it, so a test of one needs the kernel
-# built, which is built again when the image is; kernel-tests is the cases,
-# and the directories the screens are kept in.  The desktop on QEMU is
-# given the machine's disk as well, which has the names that go with that
-# image: a kernel and a disk of two builds do not know each other's names.
+# built, which is built again when the image is; kernel-screens is the
+# directories the screens are kept in.  The desktop on QEMU is given the
+# machine's disk as well, which has the names that go with that image: a
+# kernel and a disk of two builds do not know each other's names.
 function(kernel_test WHICH)
     kernel(${WHICH})
+    set(CELL ${CELL_OF_${WHICH}})
+    set(SYSTEM ${SYSTEM_OF_${CELL}})
     add_test(NAME kernel-${WHICH}
-             COMMAND difftest ${KERNEL_FILE}.bin ${KB}/cases.bin ${KERNEL_FILE}.symbols)
-    needs(kernel-${WHICH} kernel-${WHICH} difftest kernel-tests)
+             COMMAND difftest ${KERNEL_FILE}.bin ${KB}/cases-${CELL}.bin ${KERNEL_FILE}.symbols
+                              ${BUILD}/${SYSTEM}/nuc.hex)
+    needs(kernel-${WHICH} kernel-${WHICH} difftest kernel-cases-${CELL} machine-${SYSTEM})
 endfunction()
 function(qemu_test WHICH)
     kernel(${WHICH} DISPLAY ${ARGN})
@@ -290,17 +340,100 @@ function(qemu_test WHICH)
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     set_tests_properties(qemu-${NAME} PROPERTIES TIMEOUT ${QEMU_TEST_SECONDS})
     set_property(GLOBAL APPEND PROPERTY SCREENS ${KB}/screens-${NAME})
-    needs(qemu-${NAME} kernel-${NAME} guitest kernel-tests ${VIRT} picture pictures)
+    needs(qemu-${NAME} kernel-${NAME} guitest kernel-screens ${VIRT} picture pictures)
 endfunction()
 kernel_test(hexaforth)
 kernel_test(hexaforth-fast)
+
+# Each kernel on QEMU at its serial console, and what is typed there
+# compared with what vm.c prints for the same text (baremetal/console.c).
+# The text ends with `bye`, which halts the machine, and is to end QEMU too.
+#
+#   console-KERNEL    the image in memory and no disk: test/console.fs.  Other
+#                     tasks run while the machine waits for a character, so
+#                     that text counts a task's turns only within a line
+#   console-hexaforth-thumb-boot
+#                     the ROM alone: the machine reads its image from the
+#                     first disk and compiles the desktop from the source
+#                     there.  test/disks.fs then writes a block and reads it
+#                     back, and reads the second disk.  The reference VM
+#                     starts from the same disks, but for the driver in the
+#                     first one's ROM: the machine's boot disk, and
+#                     test/second/'s disk.  What is written to QEMU's is not
+#                     kept (snapshot)
+#
+# console_test(TEST KERNEL TYPED PRINTED ...) is one of them: TYPED is the
+# text, a file of test/, and PRINTED is what vm.c prints for it.
+#
+#   TOLD OPTION...    how the kernel is built (kernel)
+#   DISKS ARG...      the disks, as QEMU is given them
+#   NEEDS TARGET...   what makes PRINTED and the disks
+tool(console baremetal/console.c)
+function(console_test TEST WHICH TYPED PRINTED)
+    cmake_parse_arguments(IS "" "" "TOLD;DISKS;NEEDS" ${ARGN})
+    kernel(${WHICH} ${IS_TOLD})
+    get_filename_component(NAME ${KERNEL_FILE} NAME)
+    add_test(NAME ${TEST}
+             COMMAND console ${PRINTED} ${KB}/${TEST}.sent ${CMAKE_SOURCE_DIR}/test/${TYPED}
+                     ${QEMU_${CELL_OF_${WHICH}}} -nographic -monitor none -serial stdio ${IS_DISKS}
+                     -kernel ${KERNEL_FILE}.elf)
+    needs(${TEST} console kernel-${NAME} ${IS_NEEDS})
+endfunction()
+foreach(CELL 64 16)
+    if(NOT CELL IN_LIST MACHINES)
+        continue()
+    endif()
+    set(SYSTEM ${SYSTEM_OF_${CELL}})
+    add_custom_command(
+            OUTPUT            ${KB}/console-${CELL}.out
+            COMMAND           hexaforth ${BUILD}/${SYSTEM}/nuc.hex < ${CMAKE_SOURCE_DIR}/test/console.fs
+                                > ${KB}/console-${CELL}.out
+            DEPENDS           hexaforth machine-${SYSTEM} ${BUILD}/${SYSTEM}/nuc.hex test/console.fs)
+    add_custom_target(console-printed-${CELL} DEPENDS ${KB}/console-${CELL}.out)
+endforeach()
+console_test(console-hexaforth hexaforth console.fs ${KB}/console-64.out
+             TOLD STRICT NEEDS console-printed-64)
+console_test(console-hexaforth-fast hexaforth-fast console.fs ${KB}/console-64.out
+             NEEDS console-printed-64)
+
+# run-16 boots the 16-bit kernel from its ROM at its console, with the disks
+# of console-hexaforth-thumb-boot, and `bye` ends it.
+if(16 IN_LIST MACHINES)
+    kernel_test(hexaforth-thumb)
+    console_test(console-hexaforth-thumb hexaforth-thumb console.fs ${KB}/console-16.out
+                 TOLD STRICT NEEDS console-printed-16)
+
+    set(DISKS_16 -global virtio-mmio.force-legacy=false)
+    set(PLACE 0)
+    foreach(IMG ${BUILD}/virt-16/boot/apps.img ${BUILD}/16/second.img)
+        list(APPEND DISKS_16 -drive file=${IMG},if=none,format=raw,id=hd${PLACE},snapshot=on
+                             -device virtio-blk-device,drive=hd${PLACE},bus=virtio-mmio-bus.${PLACE})
+        math(EXPR PLACE "${PLACE} + 1")
+    endforeach()
+    add_custom_command(
+            OUTPUT            ${KB}/console-16-boot.out
+            COMMAND           ${COPY} ${BUILD}/16/boot/apps.img ${KB}/console-16.img
+            COMMAND           hexaforth ${BUILD}/16/boot/nuc.hex ${KB}/console-16.img,${BUILD}/16/second.img
+                                < ${CMAKE_SOURCE_DIR}/test/disks.fs > ${KB}/console-16-boot.out
+            DEPENDS           hexaforth machine-16 boot-system-16 ${BUILD}/16/boot/nuc.hex
+                              ${BUILD}/16/boot/apps.img ${BUILD}/16/second.img test/disks.fs)
+    add_custom_target(console-printed-16-boot DEPENDS ${KB}/console-16-boot.out)
+    console_test(console-hexaforth-thumb-boot hexaforth-thumb disks.fs ${KB}/console-16-boot.out
+                 TOLD STRICT ROM
+                 DISKS ${DISKS_16}
+                 NEEDS console-printed-16-boot boot-system-virt-16)
+
+    kernel(hexaforth-thumb STRICT ROM)
+    report(run-16
+            COMMAND           ${QEMU_16} -nographic ${DISKS_16} -kernel ${KERNEL_FILE}.elf
+            USES_TERMINAL)
+endif()
 qemu_test(hexaforth STRICT)
 qemu_test(hexaforth STRICT ROM)
 qemu_test(hexaforth-fast ROM)
 get_property(SCREENS GLOBAL PROPERTY SCREENS)
-add_custom_target(kernel-tests
-        COMMAND           ${MKDIR} ${SCREENS}
-        DEPENDS           ${KB}/cases.bin)
+add_custom_target(kernel-screens
+        COMMAND           ${MKDIR} ${SCREENS})
 
 # The kernel that is said when CMake is run, and what is done with it.
 set(SAID)
@@ -315,14 +448,13 @@ if(DISK)
     times(RATE ${DISK} 1024)
     set(SLOW ",throttling.bps-read=${RATE},throttling.bps-write=${RATE}")
 endif()
-set(QEMU ${QEMU_AARCH64} -M virt -cpu cortex-a53 -nic none)
 # QEMU is run where CMake builds: a file its monitor is told to write is
 # written there.
 set(QEMU_AT WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 
 kernel(${KERNEL} ${SAID})
 report(run
-        COMMAND           ${QEMU} -nographic -kernel ${KERNEL_FILE}.elf
+        COMMAND           ${QEMU_64} -nographic -kernel ${KERNEL_FILE}.elf
         ${QEMU_AT}
         USES_TERMINAL)
 report(size
@@ -348,7 +480,7 @@ function(desktop_shown NAME FROM)
             COMMAND           ${COPY} ${FROM} ${KB}/${NAME}.img
             DEPENDS           ${MAKES_IT} ${FROM})
     report(${NAME}
-            COMMAND           ${QEMU} -m 256 -serial mon:stdio -device ramfb -global virtio-mmio.force-legacy=false
+            COMMAND           ${QEMU_64} -m 256 -serial mon:stdio -device ramfb -global virtio-mmio.force-legacy=false
                                 -drive "file=${KB}/${NAME}.img,if=none,format=raw,id=hd0${SLOW}"
                                 -device virtio-blk-device,drive=hd0,bus=virtio-mmio-bus.0
                                 -drive "file=${PICTURES},if=none,format=raw,id=hd1,readonly=on${SLOW_READ}"

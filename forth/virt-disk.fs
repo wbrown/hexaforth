@@ -3,10 +3,10 @@
 \ Its disks are the block devices in its places for a virtio
 \ device, in order: the first is disk 0.
 
-\ in device cells, of which a place is 64
-0 constant VPLACES              \ the first place,
-$800 constant VPLACES-ALL       \ all 32,
-$40 constant VPLACE             \ and from one to the next
+\ in device cells: a place is $200 bytes, and there are 32
+0 constant VPLACES              \ the first place, all of them,
+meta $4000 cell-bytes / target constant VPLACES-ALL
+meta $200 cell-bytes / target constant VPLACE   \ to the next
 
 include virtio-disk.fs
 

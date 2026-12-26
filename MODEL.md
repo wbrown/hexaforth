@@ -1,6 +1,6 @@
 # The machine model
 
-Hexaforth is one machine with three implementations: `vm.c`, the AArch64 kernels in `baremetal/`, and the Verilog in `rtl/`. This file defines the machine. A program may rely only on what is written here, and every implementation must behave the same way wherever this file defines the behaviour.
+Hexaforth is one machine with three implementations: `vm.c`, the kernels in `baremetal/` (two in AArch64 for 64-bit cells, and one in Thumb-2 for 16-bit cells), and the Verilog in `rtl/`. This file defines the machine. A program may rely only on what is written here, and every implementation must behave the same way wherever this file defines the behaviour.
 
 Where this file says something is undefined, implementations may differ, and a program that does it is wrong. The strict builds stop at the first such thing:
 
@@ -270,7 +270,9 @@ A device is outside the machine: a driver written in Forth reaches it through po
 | keyboard and pointer | a word that passes their events to `on-event` (`wm.fs`) | |
 | disk | two words: one to read a 1,024-byte block and one to write it | the kernel's vectors `'blk-read` and `'blk-write` (`nuc.fs`), which `blocks.fs` builds on |
 
-The machine the AArch64 kernels run on has QEMU's virtio keyboard, pointer and disk, reached through `0xc0` to `0xc3` (`virtio-disk.fs`, which is in that machine's ROM, and `virtio.fs` and `virtio-input.fs`). Its device cells are QEMU's 32 virtio-mmio slots in order, 64 device cells each, and the address a device takes there is the cell's 64-bit physical address.
+The machine the AArch64 kernels run on has QEMU's virtio keyboard, pointer and disk, reached through `0xc0` to `0xc3` (`virtio-disk.fs`, which is in that machine's ROM, and `virtio.fs` and `virtio-input.fs`). Its device cells are QEMU's 32 virtio-mmio slots in order, 512 bytes each, and the address a device takes there is the cell's 64-bit physical address.
+
+The 16-bit kernel, `baremetal/hexaforth-thumb.S`, runs on the same devices, and its system has the disks so far. QEMU's registers there are 32 bits and take no access of another size, so a register is two of that machine's device cells, the low half first. A read of either half reads the register and returns that half. A write of the low half is held, and a write of the high half then writes the whole register, so a driver writes the low half first and always writes both. The 64-bit address a device takes fills four cells, whether they are device cells (`0xc2`) or cells of memory (`0xc3`).
 
 ### Disk
 

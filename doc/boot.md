@@ -94,7 +94,7 @@ A kernel can be built with only its ROM in it (`kernel(... ROM)` in `cmake/kerne
 
 The rest of this plan is still to build: a disk for the Verilog, and compiling the rest of the system from source (the display, regions, the window manager and the files before them, which also need the font builder, `keys[` and `px,`).
 
-The virtio drivers are written in 64-bit device cells, for the one machine that has those devices. A 16- or 32-bit machine reaches a device through the same four ports, in cells of its own size (`MODEL.md`, The ports), and a driver for one is still to be written.
+A machine reaches a device through the same four ports at every cell size, in cells of its own size (`MODEL.md`, The ports). The virtio disk's driver is one source for every size (`virtio-disk.fs`), and QEMU's 64-bit and 16-bit machines start from a disk with it. The drivers for the keyboard and the pointer are written in 64-bit device cells.
 
 Once the image is read, the code in the ROM is in the ROM only because the machine started from it. The image has its own `load` and `block`, and they stay in the image (Blocks, below).
 

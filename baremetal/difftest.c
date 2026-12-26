@@ -1,13 +1,17 @@
 //
-// difftest KERNEL.bin CASES.bin KERNEL.symbols
+// difftest KERNEL.bin CASES.bin KERNEL.symbols IMAGE.hex
 //
-// Runs an AArch64 kernel against vm.c, which is the reference machine.
+// Runs a kernel against vm.c, which is the reference machine.  IMAGE.hex is
+// the image of the kernel's system, which says the machine the kernel is for
+// (util/image.h).  The size of its cell says which CPU the kernel runs on:
+// an AArch64 for 64-bit cells, and a 32-bit Arm running Thumb for 16-bit
+// cells.
 //
 // CASES.bin is the file difftest_dump wrote.  Each case has a machine's
 // memory and its starting address, the input it will read, and the state
 // vm.c reached when it ran the case: the two stacks, the output it wrote,
 // and its memory.  Each case is run here on the kernel under Unicorn,
-// which emulates an AArch64 with only the memory it is given and a UART.
+// which emulates that CPU with only the memory it is given and a UART.
 // Like vm.c it has no devices: where the kernel has its device cells, every
 // read gives zero.  The kernel must halt with the same stacks, the same
 // output and the same memory, byte for byte.
@@ -18,9 +22,7 @@
 // left.  `image` is the address where the kernel has the machine's memory,
 // and the stacks follow that memory.  `halt` is the address the kernel
 // stops at.  Those four are the kernel's own symbols, which the build
-// keeps in a file beside the kernel (symbols.h).  This program is compiled
-// with the sizes of the machine the kernel is built for, so it knows the
-// size of that machine's memory.
+// keeps in a file beside the kernel (symbols.h).
 //
 
 #include <stdarg.h>
@@ -30,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unicorn/unicorn.h>
+#include "../util/image.h"
 #include "../vm_constants.h"
 #include "symbols.h"
 
@@ -39,11 +42,31 @@
 #define UART_FLAGS  0x18                // the UART's flag register
 #define RX_EMPTY    0x10                // the flag that says there is nothing to read
 #define DEVICES     0x0a000000ull       // the address of its virtio-mmio slots, which are the kernel's device cells (DEV_BASE)
-#define DEVICES_BYTES 0x4000            // 32 slots of 64 device cells, which are 64 bits each
+#define DEVICES_BYTES 0x4000            // 32 slots of 512 bytes
 #define STEPS       100000              // the most instructions a case may run.  It is a choice, and more than any case needs
 #define SHOWN       40                  // the most failures that are printed
-#define STACK_BYTES (STACK_CELLS * sizeof(int64_t))     // the size of one stack; STACK_CELLS is the machine's
+#define STACK_BYTES ((uint64_t)STACK_CELLS * CELL_BYTES)        // the size of one stack; STACK_CELLS is the machine's
 #define MAPPED      0x1000              // the unit the emulator maps memory in
+
+// A CPU a kernel runs on, and the registers the kernel keeps the machine
+// in.  `odd` is added to an address the emulator is started at: Thumb code
+// is started at its address plus one.
+typedef struct {
+    int cell_bits;                      // the cell of the kernels that run on it
+    const char* name;
+    uc_arch arch;
+    uc_mode mode;
+    int odd;
+    int pc;                             // the CPU's own program counter
+    int eip, t, r, ds, rs;              // the machine's program counter, the top of each stack, and the pointer to each
+} cpu;
+
+static const cpu CPUS[] = {
+    {64, "AArch64", UC_ARCH_ARM64, UC_MODE_ARM, 0, UC_ARM64_REG_PC,
+     UC_ARM64_REG_X21, UC_ARM64_REG_X22, UC_ARM64_REG_X23, UC_ARM64_REG_X24, UC_ARM64_REG_X25},
+    {16, "Thumb", UC_ARCH_ARM, UC_MODE_THUMB, 1, UC_ARM_REG_PC,
+     UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7, UC_ARM_REG_R8, UC_ARM_REG_R9},
+    {0}};
 
 static uc_engine* uc;
 static const uint8_t* rx;               // the input the case will read
@@ -101,17 +124,24 @@ static uint64_t reg(int which) {
     return(value);
 }
 
-// Reads a stack as the kernel keeps it.  The top cell is in a register,
-// and the cells under it are in memory, starting one cell past the stack's
-// base.  Returns the stack's depth.  `*cells` receives its cells, in
-// allocated memory.
-static int stack_of(uint64_t base, int pointer, int top, int64_t** cells) {
-    int depth = (int)((int64_t)(reg(pointer) - base) / (int64_t)sizeof(int64_t));
-    if (depth < 0) depth = 0;
-    *cells = more_room(NULL, depth, sizeof(int64_t));
-    if (depth > 1) uc_mem_read(uc, base + sizeof(int64_t), *cells, sizeof(int64_t) * (size_t)(depth - 1));
-    if (depth > 0) (*cells)[depth - 1] = (int64_t)reg(top);
-    return(depth);
+// Reads a stack as the kernel keeps it, and compares it with the cells it
+// is to have, which are 64 bits each in the file of cases.  The top cell is
+// in a register, and the cells under it are in memory, starting one cell
+// past the stack's base.  The bits of a register above a cell must be
+// zero.  Returns true if the two are the same.  `*depth` receives the
+// stack's depth.
+static bool stack_is(uint64_t base, int pointer, int top, const uint8_t* want, int want_depth, int* depth) {
+    *depth = (int)((int64_t)(reg(pointer) - base) / CELL_BYTES);
+    if (*depth < 0) *depth = 0;
+    if (*depth != want_depth) return(false);
+    for(int n=0; n < want_depth; n++) {
+        uint64_t is = 0, cell;
+        if (n == want_depth - 1) is = reg(top);
+        else must(uc_mem_read(uc, base + (uint64_t)(n + 1) * CELL_BYTES, &is, CELL_BYTES), "a cell of a stack");
+        memcpy(&cell, want + 8 * (size_t)n, 8);
+        if (is != (cell & (UINT64_MAX >> (64 - CELL_BITS)))) return(false);
+    }
+    return(true);
 }
 
 // Appends one fault of a case to the text of its faults.  The text grows
@@ -171,14 +201,21 @@ static uint8_t* file(const char* path, size_t* len) {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc != 4) {
-        fprintf(stderr, "Usage: %s KERNEL.bin CASES.bin KERNEL.symbols\n", argv[0]);
+    if (argc != 5) {
+        fprintf(stderr, "Usage: %s KERNEL.bin CASES.bin KERNEL.symbols IMAGE.hex\n", argv[0]);
+        return(1);
+    }
+    machine_from(argv[4]);
+    const cpu* on = CPUS;
+    while (on->cell_bits && on->cell_bits != CELL_BITS) on++;
+    if (!on->cell_bits) {
+        fprintf(stderr, "difftest: there is no kernel for %d-bit cells\n", CELL_BITS);
         return(1);
     }
     size_t code_len;
     uint8_t* code = file(argv[1], &code_len);
     cases = file(argv[2], &cases_len);
-    uint64_t stacks = sizeof(int64_t) << ADDR_BITS;     // the stacks follow the machine's memory
+    uint64_t stacks = MEM_BYTES;                        // the stacks follow the machine's memory
     uint64_t dstack = stacks, rstack = stacks + STACK_BYTES;    // first the data stack, and then the return stack
     uint64_t start = symbol_at(argv[3], "_start"), image = symbol_at(argv[3], "image");
     uint64_t next = symbol_at(argv[3], "next"), halt = symbol_at(argv[3], "halt");
@@ -189,7 +226,7 @@ int main(int argc, char *argv[]) {
     uint64_t end = image + stacks + 2 * STACK_BYTES;
     if (start + code_len > end) end = start + code_len;
     uint64_t mapped = (end - RAM + MAPPED - 1) / MAPPED * MAPPED;
-    must(uc_open(UC_ARCH_ARM64, UC_MODE_ARM, &uc), "no AArch64");
+    must(uc_open(on->arch, on->mode, &uc), on->name);
     must(uc_mem_map(uc, RAM, mapped, UC_PROT_ALL), "its memory");
     must(uc_mem_map(uc, UART, MAPPED, UC_PROT_ALL), "its UART");
     must(uc_mem_map(uc, DEVICES, DEVICES_BYTES, UC_PROT_ALL), "its device cells");
@@ -197,12 +234,14 @@ int main(int argc, char *argv[]) {
     uc_hook hook, devices;
     must(uc_hook_add(uc, &hook, UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, uart, NULL, UART, UART + MAPPED - 1), "its UART");
     must(uc_hook_add(uc, &devices, UC_HOOK_MEM_READ, no_device, NULL, DEVICES, DEVICES + DEVICES_BYTES - 1), "its device cells");
+    start |= on->odd;
     must(uc_emu_start(uc, start, next, 0, 0), "the kernel's start");       // run the boot stub once
     uc_context* booted;
     must(uc_context_alloc(uc, &booted), "the machine as it starts");
     must(uc_context_save(uc, booted), "the machine as it starts");
 
-    static uint8_t nothing[2 * STACK_BYTES];            // zeros to clear the two stacks with
+    uint8_t nothing[2 * STACK_BYTES];                   // zeros to clear the two stacks with
+    memset(nothing, 0, sizeof(nothing));
     int total = 0, failed = 0;
     while (at < cases_len) {
         uint32_t label_len = u32();
@@ -222,26 +261,22 @@ int main(int argc, char *argv[]) {
         uc_context_restore(uc, booted);
         uc_mem_write(uc, image, memory, mem_len);
         uc_mem_write(uc, image + stacks, nothing, sizeof(nothing));
-        uint64_t x21 = eip;
-        uc_reg_write(uc, UC_ARM64_REG_X21, &x21);
+        uint64_t from = eip;
+        uc_reg_write(uc, on->eip, &from);
         tx_len = 0;
-        uc_err ran = uc_emu_start(uc, next, halt, 0, STEPS);
-        bool halted = ran == UC_ERR_OK && reg(UC_ARM64_REG_PC) == halt;
+        uc_err ran = uc_emu_start(uc, next | on->odd, halt, 0, STEPS);
+        bool halted = ran == UC_ERR_OK && reg(on->pc) == halt;
 
-        int64_t* got;
         uint8_t* got_mem = more_room(NULL, mem_len, 1);
         char* why = NULL;
         if (!halted) also(&why, "did not halt%s%s; ", ran ? ": " : "", ran ? uc_strerror(ran) : "");
-        int depth = stack_of(image + dstack, UC_ARM64_REG_X24, UC_ARM64_REG_X22, &got);
-        if (depth != want_d || memcmp(got, d_cells, sizeof(int64_t) * (size_t)depth)) {
+        int depth;
+        if (!stack_is(image + dstack, on->ds, on->t, d_cells, want_d, &depth)) {
             also(&why, "the data stack is %d deep and is to be %d, or its cells differ; ", depth, want_d);
         }
-        free(got);
-        depth = stack_of(image + rstack, UC_ARM64_REG_X25, UC_ARM64_REG_X23, &got);
-        if (depth != want_r || memcmp(got, r_cells, sizeof(int64_t) * (size_t)depth)) {
+        if (!stack_is(image + rstack, on->rs, on->r, r_cells, want_r, &depth)) {
             also(&why, "the return stack is %d deep and is to be %d, or its cells differ; ", depth, want_r);
         }
-        free(got);
         uc_mem_read(uc, image, got_mem, mem_len);
         for(uint32_t idx=0; idx < mem_len; idx++) {
             if (got_mem[idx] != want_mem[idx]) {

@@ -166,7 +166,10 @@ void qemu_start(const char* elf, const char* on, const char* pictures, const cha
         dup2(nothing, 0);
         dup2(nothing, 2);
         // QEMU_AARCH64 is the path of the QEMU program, which the build defines.
-        execlp(QEMU_AARCH64, QEMU_AARCH64, "-M", "virt", "-cpu", "cortex-a53", "-m", "256",
+        // A machine that halts turns its power off.  With -no-shutdown QEMU
+        // then stops the machine and stays, so its screen and its memory can
+        // still be read.
+        execlp(QEMU_AARCH64, QEMU_AARCH64, "-M", "virt", "-cpu", "cortex-a53", "-m", "256", "-no-shutdown",
                "-display", "none", "-serial", "stdio", "-nic", "none", "-qmp", qmp_is, "-device", "ramfb",
                "-global", "virtio-mmio.force-legacy=false",
                "-drive", drive, "-device", "virtio-blk-device,drive=hd0,bus=virtio-mmio-bus.0",
