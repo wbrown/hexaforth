@@ -112,7 +112,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The drivers of a virtio keyboard and pointer | 23 | 600 |
 | Files on the disks, found by label, and the boot's console | 61 | 1,794 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,714 | 42,998 |
+| Everything | 1,715 | 43,024 |
 
 The dictionary holds 687 names in 6,470 bytes, at five bits per character.
 

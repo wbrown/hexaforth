@@ -749,8 +749,10 @@ static bool shown_in_front(int n) {
 // a window on the screen (winplace.fs, placed), and this does the same: a corner
 // is moved back until the window ends at the edge, a window wider than the
 // screen is centred, and one is never so high that no title shows between
-// it and the menu bar.  Returns false if the Forth window is not shown in
-// front there.
+// it and the menu bar.  The corner is then moved left until the window's
+// characters, 2 pixels inside a frame of 1, start at a multiple of 8, so
+// that a character of 8 pixels is in one cell.  Returns false if the Forth
+// window is not shown in front there.
 static bool windows_start(void) {
     enum { BAR = 20, ABOVE = 34, SMALL_SCREEN = 576 };
     static const struct { const char* file; const char* place; const char* small; } PLACES[WINDOWS] = {
@@ -764,6 +766,7 @@ static bool windows_start(void) {
         if (h > H - ABOVE) h = H - ABOVE;
         if (w > W) x = (W - w) / 2;
         else if (x + w > W) x = W - w;
+        while ((x + 1 + 2) % 8) x--;
         if (y + h > H) y = H - h;
         if (y < BAR) y = BAR;
         rect[n].x = x, rect[n].y = y, rect[n].w = w, rect[n].h = h;
