@@ -138,4 +138,4 @@ create calc-place #82 , #52 , #138 , #238 ,
     ['] calc-draw ['] calc-key ['] calc-click window drop
 ;
 
-app Calculator calc-open
+app" Calculator" calc-open

@@ -519,4 +519,4 @@ create paint-small #23 , #24 , #287 , #193 ,  \ a small screen's
     window drop
 ;
 
-app HexaPaint paint-open
+app" HexaPaint" paint-open

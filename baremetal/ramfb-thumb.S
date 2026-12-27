@@ -66,7 +66,7 @@ bridge_init:
         cmp     r3, r2
         blo     2b
         mrc     p15, 0, r1, c14, c0, 0          // the timer's ticks in a second
-        lsr     r1, r1, #5
+        lsr     r1, r1, #6
         str     r1, [r12, #INTERVAL]
 
         // Find the file etc/ramfb in the firmware's directory.  Everything

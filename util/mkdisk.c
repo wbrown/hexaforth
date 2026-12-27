@@ -287,19 +287,17 @@ static void entry(int n, const char* label, int type, long first, long blocks, l
 
 // Returns the title of the application a source is, in allocated memory, or
 // NULL if it is not one.  An application's source has a line that starts
-// with `app TITLE WORD` (forth/desk.fs).
+// with `app" TITLE" WORD` (forth/desk.fs).
 static char* app_title(const uint8_t* text, size_t len) {
-    static const char app[] = "app ";
+    static const char app[] = "app\" ";
     const char* end = (const char*)text + len;
     for(const char* line = (const char*)text; line < end; ) {
         const char* next = memchr(line, '\n', (size_t)(end - line));
         const char* stop = next ? next : end;
         if ((size_t)(stop - line) > strlen(app) && !strncmp(line, app, strlen(app))) {
             const char* title = line + strlen(app);
-            while (title < stop && *title == ' ') title++;
-            size_t wide = 0;
-            while (title + wide < stop && title[wide] != ' ') wide++;
-            if (wide) return(strndup(title, wide));
+            const char* quote = memchr(title, '"', (size_t)(stop - title));
+            if (quote && quote > title) return(strndup(title, (size_t)(quote - title)));
         }
         line = stop + 1;
     }

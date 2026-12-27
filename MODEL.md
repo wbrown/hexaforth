@@ -234,7 +234,7 @@ The Forth system takes the pixel order, the polarity and the row layout from the
 
 | Implementation | How the bitmap is shown | Limits |
 |---|---|---|
-| the kernels, on QEMU | a bridge, `baremetal/ramfb.S` for the AArch64 kernels and `baremetal/ramfb-thumb.S` for the 16-bit one, copies it into the true-colour buffer that `ramfb` expects whenever the machine asks for a key, at most 32 times a second | a program that draws for a long time is seen only when it next asks for a key, and the bridges handle only the hosted machine's pixel order, polarity and row layout |
+| the kernels, on QEMU | a bridge, `baremetal/ramfb.S` for the AArch64 kernels and `baremetal/ramfb-thumb.S` for the 16-bit one, copies it into the true-colour buffer that `ramfb` expects whenever the machine asks for a key, at most 64 times a second | a program that draws for a long time is seen only when it next asks for a key, and the bridges handle only the hosted machine's pixel order, polarity and row layout |
 | `vm.c` | it writes out its memory when it stops, and `util/screen.c` extracts the display from that | |
 | the Verilog | it only keeps the bitmap in its memory | |
 

@@ -43,7 +43,8 @@ header indexed?
 
 \ the cells a label is kept in, the most an entry has room for
 header LABEL-CELLS
-meta disk-entry-type cell-bytes / target constant LABEL-CELLS
+meta disk-entry-type cell-bytes 1- + cell-bytes /
+target constant LABEL-CELLS
 
 \ a cell at a time; of the last, only what is among the u
 : same-chars? ( a1 a2 u -- f ) \ the first u of each; u is not 0
@@ -62,15 +63,17 @@ header label?
 : label? ( label1 label2 -- f ) \ are they the same?
     over @ h# ff and 1+ same-chars? ;
 
-\ the name, as a label in the cells from a
-header label-at
-: label-at ( "name" a -- )
-    d# 0 over !  >r  parse-name bounds      ( end c-addr )
+header label-text
+: label-text ( c-addr u a -- ) \ as a label in the cells from a
+    d# 0 over !  >r  bounds                 ( end c-addr )
     begin 2dup xor while
         dup c@ r@ char-add  1+
     repeat
     2drop rdrop
 ;
+header label-at
+: label-at ( "name" a -- )
+    >r parse-name r> label-text ;
 
 header label
 : cw-label ( "name" -- label ) \ laid where data goes

@@ -95,10 +95,17 @@ create arrow  \ twelve rows of eight pixels, a cell each
     drop
 ;
 
+\ ( -- ), or 0: what a front window that has the whole screen
+\ runs each pass, once what is out of date has been painted.
+\ No pointer is drawn then, and no press is the bar's
+header 'whole create 'whole 0 ,
+
 header cursor-off : cursor-off  ( -- )
     cur-on @ if cursor-xor d# 0 cur-on ! then ;
 header cursor-show : cursor-show ( -- )
-    cur-on @ 0= if cursor-xor true cur-on ! then ;
+    cur-on @ 'whole @ or 0= if
+        cursor-xor true cur-on !
+    then ;
 
 \ ---- the outline of the front window while it is dragged
 
@@ -144,6 +151,7 @@ create drag-y 0 ,
     drag-off drag-show
 ;
 
+header pointer-in
 : pointer-in ( -- x y win ) \ in the front window's content
     top >r  mx @ r@ @ - 1-  my @ r@ CELL + @ - d# 19 -  r> ;
 
@@ -188,7 +196,8 @@ nearby-end
 \ the rectangle around it: left, top, past the right and bottom
 create dirty 0 , 0 , 0 , 0 ,
 create urect 0 , 0 , 0 , 0 ,  \ and around what is being painted
-create auto 0 ,    \ true if a key redraws the front window
+\ true if a key redraws the front window
+header auto create auto 0 ,
 
 create rd 0 ,      \ the region that is out of date
 create ru 0 ,      \ the region being painted
@@ -373,7 +382,7 @@ target
 \ ---- the status, left of the lights: the bytes free for code,
 \ or the application whose source did not compile
 
-create status-size #136 , #18 ,
+create status-size #168 , #18 ,
 create cp-seen 0 ,      \ cp when the loop last looked
 header app-failed create app-failed 0 ,     \ its record, or 0
 
@@ -622,6 +631,7 @@ header refresh : refresh ( -- ) \ paint what is out of date
     swap dup @ swap CELL2 + @ + mx @ - d# 13 u< and
 ;
 
+header win-i
 : win-i ( win -- i ) \ where it is in wins, or -1 if closed
     nwin @
     begin
@@ -682,6 +692,7 @@ create closing 0 ,  \ the window whose x was pressed, or 0
     top >r  redraw-top raise  r> front-changed
 ;
 
+header close-at
 : close-at ( i -- ) \ window i out of wins
     end-press
     top >r
@@ -709,7 +720,7 @@ create closing 0 ,  \ the window whose x was pressed, or 0
 ;
 
 : title-at ( -- x menu | 0 ) \ the bar title under the pointer
-    my @ d# 19 < 0= if d# 0 exit then
+    my @ d# 19 < 0=  'whole @ or if d# 0 exit then
     mx @ menu-tw @ < if d# 0 sysmenu exit then
     mx @ menu-tw @ - menu-tw2 @ u< if
         top-menu ?dup if menu-tw @ swap exit then
@@ -979,6 +990,7 @@ header event-loop : event-loop ( -- )
         drag-follow
         disk-light  status-follow
         refresh
+        'whole @ ?dup if execute then
         pause
         quitting @
     until

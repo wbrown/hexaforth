@@ -26,8 +26,8 @@ $60cc w, $1 w, hdr, rshift
 $6094 w, $1 w, hdr, true
 $64ac w, $1 w, hdr, <
 $6490 w, $2 w, hdr, over hdr, =
-$6b38 w, $1 w, hdr, +!
 $645c w, $1 w, hdr, or
+$6b38 w, $1 w, hdr, +!
 $6c17 w, $2 w, hdr, swap hdr, r>
 $6d08 w, $1 w, hdr, 2drop
 $6464 w, $2 w, hdr, 2dup hdr, xor

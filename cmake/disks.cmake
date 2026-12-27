@@ -66,6 +66,19 @@ pictures_disk(${PICTURES} ${PICTURE})
 add_custom_target(pictures DEPENDS ${PICTURES})
 owned(pictures ${PICTURES})
 
+# The games' disk: applications that are in no image and on no disk a
+# machine starts from.  A machine given it lists them in its desktop's menu,
+# and compiles one when it is picked (DESKTOP.md).
+set(GAMES ${BUILD}/games.img)
+set(GAMES_SOURCES ${CMAKE_SOURCE_DIR}/forth/shufflepuck.fs)
+add_custom_command(
+        OUTPUT            ${GAMES}
+        COMMAND           ${MKDIR} ${BUILD}
+        COMMAND           mkdisk --disk ${GAMES} ${GAMES_SOURCES} > ${BUILD}/games.log 2>&1
+        DEPENDS           mkdisk ${GAMES_SOURCES})
+add_custom_target(games DEPENDS ${GAMES})
+owned(games ${GAMES})
+
 # The Mandrill as one-sample gray TIFFs, using the dither's own grays: at
 # full size, and at half size.  bench/grays.c writes them; the benchmarks
 # have them on a disk of their own, and demo-time times the desktop with

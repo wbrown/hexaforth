@@ -15,7 +15,7 @@
 //
 // Here bridge_init tells QEMU where the pixels are, through the firmware
 // configuration device, and bridge_poll copies the bitmap into them, at
-// most 32 times a second.  It keeps a copy of the bitmap as it last saw
+// most 64 times a second.  It keeps a copy of the bitmap as it last saw
 // it, and only a cell that has changed is drawn again, so a screen that is
 // not changing costs a compare for each cell.
 //
@@ -78,7 +78,7 @@ bridge_init:
         cmp     x5, x7
         b.lo    2b
         mrs     x6, cntfrq_el0
-        lsr     x6, x6, #5
+        lsr     x6, x6, #6
         str     x6, [x2, #INTERVAL]
 
         // Find the file etc/ramfb in the firmware's directory.  Everything

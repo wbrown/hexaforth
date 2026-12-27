@@ -169,7 +169,7 @@ With no disk the two block words stay 0, and the editor and the picture stay clo
 
 ### Adding a program to the system
 
-- The program is a file that ends with a line `app TITLE WORD`, such as `app Calculator calc-open`. `TITLE` is one word: it is the window's title, the menu's line and the file's label on a disk. `WORD ( title -- )` makes the window.
+- The program is a file that ends with a line `app" TITLE" WORD`, such as `app" Calculator" calc-open`. `TITLE` is the window's title, the menu's line and the file's label on a disk. It may have spaces in it, and it is at most as long as a label (`doc/disk.md`): `mkdisk` stops at a longer one. `WORD ( title -- )` makes the window.
 - `mkdisk` gives a file with such a line the type `DISK_APP` in the disk's index. The desktop lists every file of that type, from every disk the machine has, so a program on a disk of its own is in the menu without a change to the system.
 - The file requires each file whose words it uses (`require winplace.fs`). A file that is loaded already is left alone.
 - A program that is to be built into the system's image is a file in `forth/` that `apps.fs` requires. The line that requires it also names the code page the file goes on: `small-page` for a 64K-cell machine and `big-page` for a larger one. The target `examine-16` shows how much room each page has left.
