@@ -516,6 +516,7 @@ The target `bench` runs the benchmarks, and `cmake/bench.cmake` describes each o
 | File | What it is |
 |---|---|
 | `draw.fs`, `dither.fs`, `gray.fs`, `view.fs` | the work, as it is typed. `dither.fs` dithers into memory, which is what the 68000 does. `view.fs` has the picture viewer make the picture, which writes its bitmap to the disk a block at a time |
+| `shufflepuck.fs` | a fixed game of Shufflepuck Cantina (`forth/shufflepuck.fs`), the same every time. The target `playing-64`, and the same target for each other machine, types it on the counting VM, and reports what opening the game, drawing its table and 400 frames take, with the pointer moving and with it still. `build/bench/playing-64/words.txt` has how often each instruction of the game ran |
 | `tb-disk.fs` | the words that read and write a block of a disk on the Verilog test bench, over the console's line (`rtl/tb.cpp`) |
 | `pictures.fs` | finds the pictures the work uses, by their labels on the machine's disks |
 | `grays.c` | writes the picture's grays as files. They are on a disk of their own beside the pictures' disk |

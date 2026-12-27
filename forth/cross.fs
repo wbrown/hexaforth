@@ -2145,7 +2145,7 @@ both:: LANESHIFT                                    \ and the shift that divides
 both:: PXMASK     cell-bits 1- literal ;            \ and: how far into its cell a pixel is
 both:: PXSHIFT    byte-shift 3 + literal ;          \ rshift: which cell of its row
 :: DISP-BASE      disp-base literal ;
-:: DISP-STRIDE    disp-stride literal ;
+both:: DISP-STRIDE disp-stride literal ;            \ cells from a row to the next of its bank
 :: DISP-BANKS     disp-banks literal ;
 :: DISP-BANK-STEP disp-bank-step literal ;
 both-flag:: BANKED?    disp-banks 1 > ;

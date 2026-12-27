@@ -150,7 +150,7 @@ Each task owns a range of return stack depths (`MODEL.md`), so whatever a task p
 
 ### A value fetched once onto R and used twice
 
-`bsrc` fetches the shift it needs twice only once, and keeps it on R (6ef65be). The search found the same thing in `gray1-pairs` (below).
+`gray1-pairs` keeps a value it needs twice on R, which the search found (below).
 
 ## Branches
 
@@ -188,7 +188,7 @@ A region's band is an even number of cells, and a region starts on an even cell,
 
 The display is one bit per pixel, and a cell holds as many pixels as it has bits (3cd68e6). A horizontal run is one store per cell, and only the two cells at its ends are fetched and merged under a mask. A pattern row is the pattern's byte repeated across a cell, so a filled row is just that cell stored (ed3ac8c). A copy builds each destination cell from two source cells, two shifts and an OR, with the shift worked out once for the whole copy (cd42183). When the source and destination are aligned, the copy is a plain move (7782b54).
 
-A cell entirely inside the area being drawn is stored outright, since all of its old contents are replaced (`whole?`, d2ed909; `fast-slab`, 251f5ea).
+A cell entirely inside the area being drawn is stored outright, since all of its old contents are replaced (`row-out`; `fast-slab`, 251f5ea).
 
 ### Text a cell at a time, a glyph into all its rows at once
 
@@ -270,7 +270,9 @@ A name is packed into cells at five bits per character, and the first cell holds
 ### Decide outside the loop
 
 - The transfer mode is a vector, which takes the test of the mode out of the drawing loops (ed3ac8c).
-- `slab` picks `fast-slab` or `slow-slab`; `tflush` picks `or-rows` or `put-rows`; `glyph-or` picks `or-plain`, `or-right` or `or-left` (a3aebd1, 88bceec).
+- `slab` picks `fast-slab` or `slow-slab`; `tflush` picks `rows-plain` or `rows-masked`; `glyph-or` picks `or-plain`, `or-right` or `or-left` (a3aebd1, 88bceec).
+- Gathered text with no region to mask it goes down its column of the screen by the display's stride (`rows-plain`, `display.fs`). Which pixels stay is one mask for all the rows (`tkeep`), and it covers both ways of drawing: text that replaces what is there and text that only adds its black.
+- `row-out` asks once for each row whether its whole cells are stored as they come. Where they are, the two shifts and the store are the whole loop (`SHIFTED`, `display.fs`), and the count of each shift is a variable of its own.
 - `CELL-DONE` is written out once per lane when the image is built, which spares every pixel a call and a loop (708238f).
 - The pixel at each end of a dither row is given, when the row is set up, what its missing neighbour would have passed it (`apreset`), so the end pixels are handled like every other.
 - Whether the combination of two regions fits is settled once, before their bands are merged (`sure-to-fit?`, `region.fs`). The result has at most half as many cells as the two counts multiplied, so where that product is less than twice `RGN-CELLS` the bands are merged with no check. Larger regions are checked at every band (`bands-fit?`). The bound: with p and q the most crossings in one band of each region, and x and y their numbers of bands, the result has at most `py + qx + 2x + 2y - 2` cells, the regions have at least `p + 2x` and `q + 2y`, and half the product of those is more than that by at least `pq/2 + 2(x-1)(y-1)`.
@@ -291,11 +293,37 @@ A name is packed into cells at five bits per character, and the first cell holds
 - The menu bar's text only adds its black (`text-or`), since the bar under it has just been made white (`bar-text`, `wm.fs`).
 - An application's window opens where its text starts at a multiple of 8 pixels (`lined-up`, `winplace.fs`). A character of 8 pixels is then inside one cell at every cell size, so no character has a part to draw in the next cell (`or-left`, `display.fs`), and the text covers the fewest cells of the screen.
 - The decompiler looks for a word among the names the boot kept before it looks in the image's table (`xt>hdr`, `see.fs`). Each block of the boot's names has the least and the most of its places in memory, so a block is searched, and read from the disk, only for a place in that range. The image's table has no such range for its last block, and a word the boot compiled was looked for through the whole of it, after a read of the disk if the block was not in the buffer. The headers made since the image still come first: they take no read of the disk, and `see` of a word just typed would otherwise read the image's table for it.
+- A copy puts a source row aside only where the row is copied within itself (`baside`, `row-found`, `display.fs`). Every other row is shifted straight from where it lies.
+- Gathering the glyphs of a text stops at the right side of the clip (`glyphs`, `display.fs`).
+- A text's lines outside the clip are not drawn: the ones above it are stepped over, and the loop ends at its bottom (`draw-lines`, `text.fs`). A line that is drawn gives the address of the next line, which spares a second search for its end (`line-drawn`), and a run's width is added up only where something follows the run or it is underlined (`text-step`).
+- The loops of `col!`, `move-row` and `cells-move` are left with one cell to a turn. Several cells to a turn would take fewer instructions, and the page of code that draws has no room for it on the 32-bit machine (`examine-32`).
 - Window visibility is recomputed only when a checksum of the layout changes, which costs a few instructions per window (a4f2219).
 - Scrolling moves the existing picture and draws only what comes into view (37819cf, e35dbe6); rows outside the region are left alone (d2ed909).
 - The picture's rows are marked out of date in fours (d31b990, c81146e).
 - A disk block that is wanted at a cell boundary is read straight into place (d31b990).
 - Text rows start on cell boundaries, so scrolling the Forth window moves and blanks whole cells (5f65f1a).
+
+## A game's frame
+
+Shufflepuck Cantina (`forth/shufflepuck.fs`) draws straight onto the screen: each frame it puts back what its three things covered, moves them, and draws them again. The target `playing-64`, and the same target for each other machine, gives what opening the game and a fixed game of it take.
+
+### A quotient from the one before
+
+`um/mod` takes a step for every bit of a cell, and the game's view needs a quotient for each place along the table. The divisor goes up by one from a place to the next, so the quotient is made from the last one. With `n = qd + r`, the remainder over `d + 1` is `r - q`, and while that is below zero the quotient goes down by one and the divisor is added to it (`shrinks`). The places the pointer's rows show (`aims-made`) and the half width of each row of the table (`table-rows`) are made the same way.
+
+The rows of the puck's oval need no division either. The most pixels for which a row is inside the oval is found from the row before, by keeping what the oval's equation leaves over (`reaches`, `narrowed`). A square goes up by an amount that itself goes up by a constant, so the next row takes an add for each.
+
+In a frame, the one division a time needs is made once, as its reciprocal (`rated`), and each speed is a multiply by it (`speed`). `parted` makes a quotient of 13 bits in 13 steps, whatever the cell.
+
+### What a thing covers, a column at a time
+
+A thing is narrow and tall, so it is drawn a column of cells at a time. The address goes down by the display's stride, and what was there is kept in order as it goes. A block is some columns side by side with one record after its cells, and all the blocks are one stack in memory. Putting everything back is reading that stack from its end, which is also the reverse of the order things were drawn in (`block-kept`, `block-back`, `all-off`). The cells are whole, so neither keeping nor putting back has a shift or a mask.
+
+The player's paddle is a pane with a thin edge, so only the edge is four boxes to keep and draw. Its middle is not touched.
+
+### Pictures made when the game opens
+
+The puck has a picture for each width it is seen at, and the rival, which is always as far away, has one. A picture is two bitmaps, its black and its outline filled, stored a column after a column. A cell of the screen is made of two of the picture's cells, and which two, and the two shifts, are settled once for the whole picture (`lies`, `pic-col`). A blank column before the first and after the last spares the ends a case of their own.
 
 ## The compilers
 

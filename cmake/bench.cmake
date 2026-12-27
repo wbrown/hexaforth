@@ -48,6 +48,14 @@
 #   bench           bench-draw, bench-dither, bench-gray, bench-view and
 #                   bench-m68k
 #
+# One is counted on the reference VM, in instructions:
+#
+#   playing-64      a fixed game of Shufflepuck Cantina (bench/shufflepuck.fs)
+#                   on the machine that boots from a disk: what opening it,
+#                   drawing its table and 400 frames take, with the pointer
+#                   moving and with it still.  The same target is there for
+#                   each other machine
+#
 # The dithers that a machine makes on its system with the picture alone are
 # tests as well (picture-NAME-PIC-SIZE): the same work typed at the
 # reference VM, which the targets `quick` and `check` run.
@@ -398,7 +406,27 @@ function(bench_on NAME)
             DEPENDS           ${K}/work
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+    # What a game costs (playing-NAME): the game's source typed at the
+    # machine that boots from a disk, and then a fixed game of it
+    # (bench/shufflepuck.fs), on the counting VM.  In build/bench/playing-NAME/
+    # are what the machine printed (typed.out), its memory, and each word the
+    # game's source defines, with how often every instruction of it ran
+    # (words.txt).
+    set(K ${BB}/playing-${NAME})
+    set(AT ${BUILD}/${NAME}/boot)
+    report(playing-${NAME}
+            COMMAND           ${MKDIR} ${K}
+            COMMAND           ${COPY} ${AT}/desk.img ${K}/desk.img
+            COMMAND           ${CAT} ${BB}/needs-desk ${GAMES_SOURCES} ${BENCH}/shufflepuck.fs > ${K}/typed.fs
+            COMMAND           ${WITH} RUN_WORK=${K}/work
+                                $<TARGET_FILE:counting> ${AT}/nuc.hex ${K}/desk.img ${K}/memory
+                                < ${K}/typed.fs > ${K}/typed.out 2>&1
+            COMMAND           disasm_hex ${AT}/nuc.hex --no-color --memory ${K}/memory --counts ${K}/work > ${K}/words.txt
+            COMMAND           ${CAT} ${K}/typed.out
+            COMMAND           ${KEEP} playing ${AT}/nuc.hex ${K}/typed.out ${K}/typed.fs ${K}/work ${K}/words.txt
+            VERBATIM)
 endfunction()
+file(WRITE ${BB}/needs-desk "find-disks require desk.fs\n")
 foreach(NAME ${MACHINES})
     bench_on(${NAME})
 endforeach()

@@ -557,6 +557,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `row` | `( y -- a )` | the first cell of row y |
 | `ink` | `( mask a -- )` |  |
 | `paper` | `( mask a -- )` |  |
+| `prow` | `( x y -- n a )` | a pixel's cell, how far in |
 | `'plot` | `( -- a )` | ( on? x y -- )  where plot goes |
 | `plot` | `( on? x y -- )` |  |
 | `copy-mode` | `( -- )` |  |
@@ -568,6 +569,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `p-gray` | `( -- a )` |  |
 | `p-ltgray` | `( -- a )` |  |
 | `p-dkgray` | `( -- a )` |  |
+| `leftn` | `( n -- mask )` |  |
 | `rgn-clip!` | `( rgn\|0 -- )` |  |
 | `slab` | `( x y n -- )` |  |
 | `solid` | `( on? -- )` |  |

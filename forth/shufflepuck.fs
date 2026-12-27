@@ -27,18 +27,14 @@
 
 create puck 0 , 0 , 0 , 0 ,     \ x, its speed, z, its speed
 
-\ a paddle is the same, and then what it covers
-create paddle 0 , 0 , 0 , 0 ,   0 , 0 ,  0 , 0 , 0 , 0 ,
-create rival  0 , 0 , 0 , 0 ,   0 , 0 ,  0 , 0 , 0 , 0 ,
+create paddle 0 , 0 , 0 , 0 ,   \ a paddle is the same
+create rival  0 , 0 , 0 , 0 ,
 
 create halves 0 ,   \ half the table's width at each z in pixels
 create rows 0 ,     \ and the row of the screen
 create aims 0 ,     \ the place each row of the near half shows
 create pucks 0 ,    \ a record for each width the puck has
 create puck-widest 0 ,  \ half its width at the near end
-
-\ what a thing covers: a bitmap, and where it is, x y w h
-create puck-under 0 , 0 ,  0 , 0 , 0 , 0 ,
 
 create rally-room 0 , 0 ,  \ its memory's start, or 0; its end
 create rally-then 0 ,   \ the time of the frame before
@@ -66,33 +62,48 @@ create rally-then 0 ,   \ the time of the frame before
 : half-at ( z -- n ) halves @ + @ ;    \ the same, from halves
 : row-at  ( z -- y ) rows @ + @ ;      \ and rows
 
+\ n pixels as they are seen at each z.  The quotient is taken
+\ from the remainder at each step of z, and mended.
+: shrinks ( n to -- )
+    EYE-BACK - >r  d# 0 swap EYE-BACK       ( r q d )
+    begin
+        2dup r@ + !
+        1+ -rot tuck -                      ( d q r )
+        begin dup 0< while  >r 1- over r> +  repeat
+        swap rot
+        dup TABLE-LONG EYE-BACK + =
+    until
+    drop 2drop rdrop
+;
+
+: raised ( n a -- ) \ n is added to each of such a table
+    swap >r TABLE-LONG bounds
+    begin 2dup xor while  r@ over +!  1+  repeat
+    2drop rdrop ;
+
 : depths ( -- ) \ halves and rows
     TABLE-LONG halloc halves !  TABLE-LONG halloc rows !
-    d# 0
-    begin dup TABLE-LONG xor while
-        dup eye-half  over halves @ + !
-        dup eye-row   over rows @ + !
-        1+
-    repeat
-    drop
-;
+    near-half halves @ shrinks
+    EYE-UP near-px rows @ shrinks  horizon rows @ raised ;
 
 : half-row ( -- y ) \ the row of the table's middle
     TABLE-LONG u2/ row-at ;
 
-: row-z ( y -- z ) \ the place that row shows
-    horizon - >r
-    EYE-BACK d# 5 lshift  near-row horizon -  um*
-    r> um/mod nip  EYE-BACK d# 5 lshift -
-;
-
+\ from the near row up: d is a row less the horizon's, and q is
+\ the place it shows, from the eye
 : aims-made ( -- )
-    near-row 1+ half-row -  dup halloc aims !
-    d# 0                                    ( n i )
-    begin 2dup xor while
-        dup half-row + row-z  over aims @ + !  1+
+    near-row 1+ half-row - halloc aims !
+    horizon half-row - aims @ + >r
+    d# 0  EYE-BACK d# 5 lshift  near-row horizon -  ( r q d )
+    begin
+        over EYE-BACK d# 5 lshift -  over r@ + !
+        dup r@ + aims @ xor
+    while
+        1- >r tuck + r> swap                    ( q d r )
+        begin 2dup > 0= while  over - rot 1+ -rot  repeat
+        -rot
     repeat
-    2drop
+    drop 2drop rdrop
 ;
 
 : seen ( n z -- n' ) \ n units at z in pixels
@@ -113,10 +124,21 @@ create rally-then 0 ,   \ the time of the frame before
 
 : railed ( half -- half' ) dup d# 5 rshift + ;
 
-: table-row ( y -- ) \ white between black rails
-    dup row-half                            ( y half )
-    2dup railed  false -rot centred
-    true -rot centred
+: table-row ( half y -- ) \ white between black rails
+    2dup swap railed  false -rot centred
+    swap true -rot centred
+;
+
+\ from the row above the near one up, half the width a row less
+: table-rows ( far -- )
+    >r  near-half EYE-UP near-px d# 0 near-row  ( q n r y )
+    begin
+        1- >r near-half -                       ( q n r )
+        begin dup 0< while  over + rot 1- -rot  repeat
+        r>  2over drop over table-row
+        dup r@ =
+    until
+    2drop 2drop rdrop
 ;
 
 : bar ( y h half -- ) \ black, h rows from y
@@ -135,114 +157,203 @@ create rally-then 0 ,   \ the time of the frame before
 : table-draw ( -- )
     p-gray pattern !  copy-mode
     d# 0 d# 0 fb-w @ fb-h @ pat-rect
-    near-row far-row
-    begin 2dup xor while  dup table-row 1+  repeat
-    2drop
+    far-row table-rows
     far-bar near-bar
     TABLE-LONG u2/ false  over eye-row  rot eye-half centred
 ;
 
-\ ---- what a thing on the table covers
+\ ---- what is drawn on the screen, and what it covers
 
-: cover-x ( cover -- n ) CELL2 + @ ;
-: cover-y ( cover -- n ) c# 3 + @ ;
-: cover-w ( cover -- n ) c# 4 + @ ;
-: cover-h ( cover -- n ) c# 5 + @ ;
-: cover-box ( cover -- x y w h )
-    >r  r@ cover-x  r@ cover-y  r@ cover-w  r> cover-h ;
+\ Things are drawn a column of cells at a time, and each cell is
+\ kept before it changes.  A block is some columns side by side:
+\ its cells are kept a column after a column, and after them the
+\ first cell of its first column, that of its last, from the
+\ first cell of a column to past its last, and where they are.
+create kept 0 ,         \ past the last block kept
+create kept-from 0 ,    \ the first is here
+create foot 0 ,         \ where the column being gone down ends
+create deep 0 ,         \ from a column's first cell to there
+create tall 0 ,         \ and how many cells it has
 
-: cover-made ( w h cover -- ) \ room for a box that size
-    >r  swap 1- PXSHIFT rshift CELL2 +      ( h cells )
-    tuck * halloc r@ !  r> 1+ !
+: block-tall ( h -- ) dup tall !  DISP-STRIDE * deep ! ;
+
+: block-kept ( a last start -- ) \ the cells from start to kept
+    kept @ >r
+    r@ c# 3 + !  r@ 1+ !  r@ !
+    deep @ r@ CELL2 + !  r> c# 4 + kept ! ;
+
+: column-back ( from a -- from' )
+    dup deep @ + foot !
+    swap >r  d# 1 swap                      ( 1 a ) ( R: from )
+    begin
+        r@ @ over !  over r> + >r
+        DISP-STRIDE +  dup foot @ =
+    until
+    2drop r>
 ;
 
-: covered ( x y w h cover -- ) \ what is there is kept
-    >r  r@ c# 5 + !  r@ c# 4 + !  r@ c# 3 + !  r@ CELL2 + !
-    r> dup cover-box keep-bits
+: block-back ( end -- start ) \ the block kept before end
+    c# 4 - >r
+    r@ CELL2 + @ deep !
+    r@ 1+ @  r@ c# 3 + @  r@ @              ( last from a )
+    begin
+        dup >r column-back r>
+        1+ >r over r@ u< r> swap
+    until
+    drop 2drop  r> c# 3 + @
 ;
 
-: uncovered ( cover -- ) dup cover-box put-bits ;
-: bare ( cover -- ) \ it covers nothing
-    d# 0 over c# 4 + !  d# 0 swap c# 5 + ! ;
+: all-off ( -- ) \ the last drawn first
+    kept @
+    begin dup kept-from @ xor while block-back repeat
+    kept ! ;
+: bare ( -- ) kept-from @ kept ! ;  \ nothing is drawn
 
-\ ---- the puck's pictures, made on the screen
+\ the pixels of a mask in each cell of a column, black
+create mark 0 ,
+: blacked ( mask a -- )
+    >r mark !  DISP-STRIDE kept @       ( stride to ) ( R: a )
+    dup tall @ + foot !
+    begin
+        r@ @ over !  1+
+        r@ @ RAW>SRC mark @ or RAW>SRC r@ !
+        over r> + >r  dup foot @ =
+    until
+    kept ! drop rdrop ;
 
-\ There is one for each width in pixels, and a record of it:
-\ half its width, half the height of its outline, all its rows,
-\ and two bitmaps: its outline filled, and its black.
-: puck-half  ( rec -- n ) @ ;
-: puck-flat  ( rec -- n ) 1+ @ ;
-: puck-rows  ( rec -- n ) CELL2 + @ ;
-: puck-mask  ( rec -- bitmap ) c# 3 + ;
-: puck-black ( rec -- bitmap ) c# 5 + ;
-: puck-edge  ( rec -- n ) \ how high its side is
-    dup puck-rows swap puck-flat 2* 1+ - ;
+\ w pixels from bit b of the cell at a: brush ( mask a -- ) is
+\ given each cell they are in, and beside is from one to the
+\ next
+create brush 0 ,
+create beside 0 ,
+: brushed ( w b a -- last ) \ the last cell
+    >r  dup leftn invert >r  +  r> r>       ( end mask a )
+    begin
+        rot dup PXCELL >
+    while
+        PXCELL - -rot                       ( end' mask a )
+        tuck brush @ execute
+        beside @ +  d# -1 swap
+    repeat
+    leftn rot and over  brush @ execute
+;
+
+: box ( x y w h -- ) \ black, on the screen
+    block-tall  ['] blacked brush !  d# 1 beside !
+    -rot prow  dup >r  kept @ >r  brushed   ( last )
+    r> r> -rot block-kept ;
+
+\ ---- pictures
+
+\ A record of one: half its width, its rows, its black, and from
+\ there to its outline filled.  It is as wide as two halves and
+\ the pixel in the middle, and each of the two bitmaps is a
+\ column of cells after a column, with a blank one before the
+\ first and after the last.
+: pic-half  ( rec -- n ) @ ;
+: pic-rows  ( rec -- n ) 1+ @ ;
+: pic-black ( rec -- a ) CELL2 + @ ;
+: pic-fill  ( rec -- n ) c# 3 + @ ;
+
+: pic-made ( half rows rec -- ) \ blank
+    >r  r@ 1+ !  dup r@ !
+    2* PXSHIFT rshift CELL2 +  r@ pic-rows *
+    dup r@ c# 3 + !
+    2* r@ pic-rows +  dup halloc            ( cells a )
+    dup r@ CELL2 + !  d# 0 swap rot cells-fill
+    r> pic-rows beside !
+;
+
+\ n pixels to each side of the picture's middle, in a row of the
+\ one whose blank column is first
+: run-set ( n row first rec -- )
+    >r  r@ pic-rows + +                     ( n a )
+    over r@ pic-half swap -                 ( n a x )
+    dup PXMASK and -rot
+    PXSHIFT rshift r> pic-rows * +          ( n b a )
+    rot 2* 1+ -rot  brushed drop
+;
+
+\ out pixels to each side are its outline, and in of them white,
+\ or none if that is below zero
+: row-set ( in out row rec -- )
+    >r  ['] or! brush !
+    2dup r@ pic-black r@ run-set
+    tuck r@ pic-black r@ pic-fill + r@ run-set
+    over 0< if 2drop rdrop exit then        ( in row )
+    ['] xor! brush !  r@ pic-black r> run-set
+;
+
+\ ---- the puck's: one for each width in pixels
+
+: puck-flat ( rec -- n ) c# 4 + @ ; \ half its outline's height
+: puck-edge ( rec -- n ) \ how high its side is
+    dup pic-rows swap puck-flat 2* 1+ - ;
 
 : width-at ( z -- n ) \ half the puck's width in pixels
     half-at RADIUS *  HALF-WIDE u2/ +  d# 7 rshift ;
 : widest    ( -- n ) puck-widest @ ;
 : narrowest ( -- n ) TABLE-LONG 1- width-at ;
 
-\ every picture is as wide as the widest, with its middle there
-: sprite-w ( -- n ) widest 2* 1+ ;
-: sprite-cells ( -- n ) \ the cells of a row
-    sprite-w 1- PXSHIFT rshift 1+ ;
-
 \ a circle on the table, n to each side, is this far up and down
 : flat ( n -- n' )
     dup *  EYE-UP 2* um*  widest EYE-BACK * um/mod nip
     1+ u2/ ;
 
-: root ( n -- r ) d# 0 begin 1+ 2dup dup * < until nip 1- ;
+\ Half an oval's width n at each row from its middle: the most
+\ for which (n/rx)^2 + (2dy/(2ry+1))^2 is no more than 1.  left
+\ is what that leaves, over both of the numbers divided by.
+create oval-h 0 ,       \ (2ry+1)^2
+create oval-dy 0 ,      \ what the next row takes from left,
+create oval-ddy 0 ,     \ and how much more the one after takes
 
-: reach ( rx ry dy -- n ) \ half an oval's width at row dy of it
-    2* dup * >r  2* 1+ dup *  swap dup *    ( h w ) ( R: d )
-    tuck r> um* rot um/mod nip  - root
-;
+: narrowed ( n a left -- n' a left' ) \ until left is above 0
+    begin dup 0> 0= while
+        >r swap dup 2* 1- oval-h @ *  r> +  ( a n left' )
+        >r 1- swap r>
+    repeat ;
 
-: oval-row ( y rx ry dy -- )
-    dup >r reach  swap r> + swap            ( y n )
-    widest over -  -rot  2* 1+ pat-hline
-;
-
-: oval ( y rx ry -- ) \ filled, its middle at row y
-    dup negate
+: reaches ( rx ry to -- ) \ for rows 0 to ry
+    over 1+ over + >r  >r
+    2* 1+ dup * oval-h !
+    dup dup * d# 2 lshift  dup oval-dy !  2* oval-ddy !
+    oval-h @ r>                             ( n left a )
     begin
-        2over 2over oval-row
-        1+ 2dup <
-    until
-    2drop 2drop
+        rot 2dup swap !                     ( left a n )
+        swap 1+ dup r@ xor
+    while                                   ( left n a )
+        rot oval-dy @ -  oval-ddy @ oval-dy +!
+        narrowed swap
+    repeat
+    drop 2drop rdrop
 ;
 
-: puck-ovals ( y rec -- ) dup puck-half swap puck-flat oval ;
+\ for each row from the middle, half the width
+create outer 0 ,    \ of the outline,
+create inner 0 ,    \ and of the white inside it
 
-: puck-side ( rec -- ) \ all of it, black
-    >r  false solid
-    r@ puck-flat r@ puck-ovals
-    r@ puck-flat r@ puck-edge +  r@ puck-ovals
-    widest r@ puck-half -  r@ puck-flat
-    r@ puck-half 2* 1+  r> puck-edge  pat-rect
-;
-
-: puck-top ( rec -- ) \ white inside a black edge
-    true solid
-    dup puck-flat  over puck-half d# 2 -
-    rot puck-flat 1- d# 0 max  oval
-;
-
-: kept ( bitmap rows -- ) \ what is at the screen's top left
-    sprite-cells over * halloc  rot tuck !  ( rows bitmap )
-    sprite-cells over 1+ !
-    swap >r  d# 0 d# 0 sprite-w r> keep-bits
-;
+: row-out ( row rec -- n ) \ half the outline's width there
+    >r  r@ puck-flat over -
+    swap r@ puck-flat - r> puck-edge -  max
+    d# 0 max  outer @ + @ ;
+: row-in ( row rec -- n ) \ and half the white's, or -1
+    puck-flat tuck - abs                    ( flat dy )
+    swap 1- d# 0 max  over < if drop d# -1 exit then
+    inner @ + @ ;
 
 : size-made ( n rec -- ) \ the puck n pixels to each side
-    >r  dup r@ !  dup flat r@ 1+ !
-    PUCK-UP * RADIUS u/mod nip  r@ puck-flat 2* 1+ +
-    r@ CELL2 + !
-    true d# 0 d# 0 sprite-w r@ puck-rows fill-rect
-    r@ puck-side  r@ puck-mask r@ puck-rows kept
-    r@ puck-top   r@ puck-black r> puck-rows kept
+    >r  dup flat dup r@ c# 4 + !            ( n flat )
+    2* 1+  over PUCK-UP * RADIUS u/mod nip +
+    r@ pic-made
+    r@ pic-half  r@ puck-flat  outer @ reaches
+    r@ pic-half d# 2 -  r@ puck-flat 1- d# 0 max
+    inner @ reaches
+    r@ pic-rows d# 0
+    begin 2dup xor while                    ( rows row )
+        dup r@ row-in  over r@ row-out      ( rows row in out )
+        2over nip r@ row-set  1+
+    repeat
+    2drop rdrop
 ;
 
 : size-rec ( n -- rec ) \ of the puck n pixels to each side
@@ -250,48 +361,86 @@ create rally-then 0 ,   \ the time of the frame before
 
 : pucks-made ( -- )
     d# 0 width-at puck-widest !
+    widest flat 1+ dup halloc outer !  halloc inner !
     widest 1+ narrowest - d# 3 lshift halloc pucks !
     widest 1+ narrowest
     begin 2dup xor while
         dup dup size-rec size-made  1+
     repeat
     2drop
-    sprite-w  widest size-rec puck-rows  puck-under cover-made
 ;
 
-\ ---- the puck on the screen
+\ ---- a picture on the screen
+
+\ A cell of the screen shows the end of a column of the picture
+\ and the start of the next.  from-left and from-right shift the
+\ two, and next-col is from one to the other.
+create from-left 0 ,
+create from-right 0 ,
+create next-col 0 ,
+create fill-at 0 ,      \ from the black to the outline filled,
+create keep-at 0 ,      \ and to where what it covers is kept
+
+: lies ( b rec -- a ) \ from bit b of a cell: its first column
+    over from-right !
+    swap ?dup if
+        PXCELL swap - from-left !
+        dup pic-rows next-col !  pic-black exit
+    then
+    d# 0 from-left !  d# 0 next-col !       \ all of one column
+    dup pic-black swap pic-rows + ;
+
+meta
+\ the pixels of the picture for the cell, R being the first
+:: shows ( -- x ) ( R: a -- a )
+    s" r@ @ from-left @ PIXL" evaluate
+    s" next-col @ r@ + @ from-right @ PIXR or" evaluate ;
+:: cut-out ( -- x ) ( R: a -- a )
+    s" fill-at @ r@ +  dup @ from-left @ PIXL" evaluate
+    s" swap next-col @ + @ from-right @ PIXR or" evaluate ;
+target
+
+: pic-col ( a from -- a from' ) \ a column of the screen
+    over deep @ + foot !
+    >r  d# 1 over                       ( a 1 a ) ( R: from )
+    begin
+        dup @  dup keep-at @ r@ + !
+        RAW>SRC dup if cut-out invert and then
+        shows or RAW>SRC over !
+        over r> + >r  DISP-STRIDE +  dup foot @ =
+    until
+    2drop r>
+;
+
+: pic-on ( x y rec -- )
+    >r  r@ pic-fill fill-at !  r@ pic-rows block-tall
+    prow over r@ lies                       ( b a from )
+    kept @ over - keep-at !
+    rot r> pic-half 2* +  PXSHIFT rshift    ( a from columns-1 )
+    3rd + >r  over swap                 ( a a from ) ( R: last )
+    begin
+        pic-col  over r@ xor
+    while
+        swap 1+ swap
+    repeat                                  ( a last from )
+    keep-at @ +  kept @ swap kept !
+    rdrop block-kept
+;
 
 : puck-z ( -- z ) puck CELL2 + @ d# 5 rshift ;
 
-: puck-box ( rec -- x y w h )
-    >r
-    puck @ puck-z across  r@ puck-half -
-    puck-z row-at  r@ puck-flat 1+ +  r@ puck-rows -
-    r@ puck-half 2* 1+  r> puck-rows
-;
-
-: puck-part ( rec bitmap -- )
-    widest rot puck-half -  d# 0  puck-under cover-box
-    copy-bits ;
-
-: puck-on ( -- ) \ what it covers is kept, and it is drawn
+: puck-on ( -- )
     puck-z width-at size-rec >r
-    r@ puck-box puck-under covered
-    bic-mode  r@ dup puck-mask puck-part
-    or-mode   r> dup puck-black puck-part
-    copy-mode
-;
+    puck @ puck-z across  r@ pic-half -
+    puck-z row-at  r@ puck-flat 1+ +  r@ pic-rows -
+    r> pic-on ;
 
 \ ---- a paddle on the screen: a pane of glass, on its edge
 
-: pad-z     ( pad -- z ) CELL2 + @ d# 5 rshift ;
-: pad-under ( pad -- cover ) c# 4 + ;
-
+: pad-z    ( pad -- z ) CELL2 + @ d# 5 rshift ;
 : pad-wide ( z -- n ) PADDLE-HALF swap seen 2* 1+ ;
 : pad-tall ( z -- n ) PADDLE-UP swap seen ;
-
-: pad-room ( z pad -- ) \ to keep what it covers there
-    >r  dup pad-wide  swap pad-tall  r> pad-under cover-made ;
+: pad-edge ( z -- n ) PADDLE-EDGE swap seen d# 1 max ;
 
 : pad-box ( pad -- x y w h )
     dup @ swap pad-z >r                     ( place ) ( R: z )
@@ -300,34 +449,47 @@ create rally-then 0 ,   \ the time of the frame before
     r@ row-at 1+  r@ pad-tall -  swap  r> pad-tall
 ;
 
-: edge-row ( y n cover -- ) \ black, n rows of it from y
-    >r  false r@ cover-x 2swap  r> cover-w swap  fill-rect ;
-
-: edge-side ( x n cover -- ) \ black, n columns of it from x
-    >r  false -rot  r@ cover-y swap  r> cover-h  fill-rect ;
-
-: edges ( n cover -- ) \ a black edge n pixels thick inside it
+: rows-edged ( x y w h n -- x y w h ) \ the top and the bottom
     >r
-    r@ cover-y  over r@ edge-row
-    r@ cover-y r@ cover-h + over -  over r@ edge-row
-    r@ cover-x  over r@ edge-side
-    r@ cover-x r@ cover-w + over -  swap r> edge-side
+    2over 2over drop r@ box                 ( x y w h )
+    2over 2over r@ - rot + swap r> box ;
+
+: side-edged ( h y x n -- h y )
+    2over swap rot swap  box ;
+
+: sides-edged ( x y w h n -- ) \ between those
+    dup >r 2* -  rot r@ +  2swap            ( h y x w ) ( R: n )
+    over + r@ -  r> swap                    ( h y x n x' )
+    over >r >r  side-edged  r> r> side-edged  2drop
 ;
 
-: pad-kept ( pad -- ) \ what it covers is kept
-    dup >r  pad-box r> pad-under covered ;
-: pad-edged ( pad -- )
-    >r  PADDLE-EDGE r@ pad-z seen d# 1 max  r> pad-under edges ;
+: pad-on ( pad -- )
+    >r  r@ pad-box  r> pad-z pad-edge
+    dup >r rows-edged  r> sides-edged ;
 
-: pad-on  ( pad -- ) dup pad-kept pad-edged ;
-: pad-off ( pad -- ) pad-under uncovered ;
+\ The rival's is white, to be seen against the gray.  It is
+\ always as far away, so there is one picture of it.
+: rival-z ( -- z ) TABLE-LONG PADDLE-BACK - ;
+create glass 0 , 0 , 0 , 0 ,
 
-: rival-on ( -- ) \ white, to be seen against the gray
-    rival pad-kept
-    true rival pad-under cover-box fill-rect
-    rival pad-edged ;
+: glass-in ( row -- n ) \ half the white's width there, or -1
+    rival-z pad-edge                        ( row n )
+    2dup < >r  tuck + glass pic-rows < 0= r> or
+    if drop d# -1 exit then
+    glass pic-half swap - ;
 
-: puck-off ( -- ) puck-under uncovered ;
+: glass-made ( -- )
+    PADDLE-HALF rival-z seen  rival-z pad-tall  glass pic-made
+    glass pic-rows d# 0
+    begin 2dup xor while
+        dup glass-in over  glass pic-half swap
+        glass row-set  1+
+    repeat
+    2drop ;
+
+: rival-on ( -- )
+    rival @ rival-z across  glass pic-half -
+    rival-z row-at 1+  glass pic-rows -  glass pic-on ;
 
 \ ---- the three of them, the farthest drawn first
 
@@ -340,15 +502,6 @@ create rally-then 0 ,   \ the time of the frame before
     rival-on
     past-player? if puck-on paddle pad-on exit then
     paddle pad-on puck-on
-;
-
-: all-off ( -- ) \ the last drawn first
-    past-rival? if
-        paddle pad-off rival pad-off puck-off exit
-    then
-    past-player? if paddle pad-off puck-off
-    else puck-off paddle pad-off then
-    rival pad-off
 ;
 
 \ ---- the puck's motion
@@ -417,20 +570,22 @@ create rally-then 0 ,   \ the time of the frame before
     pointer-in drop  aimed-z                ( column z )
     swap over d# 5 rshift aimed-x swap ;
 
-: speed ( ms d -- v ) \ of d places in that time
-    over FASTEST * d# 4 rshift held-in      ( ms d )
-    d# 1 rot parted d# 2 rshift             ( d 1024/ms )
-    over abs * d# 6 rshift
+\ A time is its milliseconds, and before them rate: 1024 over
+\ them.
+: rated ( ms -- rate ms ) d# 1 over parted d# 2 rshift swap ;
+
+: speed ( rate ms d -- v ) \ of d places in that time
+    swap FASTEST * d# 4 rshift held-in      ( rate d )
+    tuck abs * d# 6 rshift
     swap 0< if negate then
 ;
 
-: paddle-to ( ms p a -- ) \ a place, and the speed it takes
-    >r  tuck r@ @ - speed                   ( p v ) ( R: a )
-    r@ 1+ !  r> !
-;
+: paddle-to ( rate ms p a -- ) \ a place, and the speed it takes
+    >r  dup r@ @ -  over r@ !               ( rate ms p d )
+    nip speed  r> 1+ ! ;
 
-: paddle-moved ( ms -- )
-    aimed >r  over swap paddle paddle-to
+: paddle-moved ( rate ms -- )
+    2dup aimed >r  paddle paddle-to
     r> paddle CELL2 + paddle-to ;
 
 : paddle-placed ( -- ) \ there, and still
@@ -439,14 +594,12 @@ create rally-then 0 ,   \ the time of the frame before
 
 \ ---- the rival's: it goes across after the puck
 
-: rival-z ( -- z ) TABLE-LONG PADDLE-BACK - ;
-
 : rival-placed ( -- ) \ in the middle, and still
     HALF-WIDE d# 5 lshift rival !  d# 0 rival 1+ !
     rival-z d# 5 lshift rival CELL2 + !  d# 0 rival c# 3 + ! ;
 
-: rival-moved ( ms -- )
-    dup RIVAL-FASTEST * d# 4 rshift         ( ms most )
+: rival-moved ( rate ms -- )
+    dup RIVAL-FASTEST * d# 4 rshift         ( rate ms most )
     puck @ rival @ -  swap held-in
     rival @ + on-table  rival paddle-to
 ;
@@ -509,7 +662,7 @@ create rally-then 0 ,   \ the time of the frame before
 \ past it goes by again, from the far rail.
 : stepped ( ms -- )
     >r  rival apart  paddle apart  r>       ( dx dz dx dz ms )
-    dup puck-moved  dup rival-moved  paddle-moved
+    dup puck-moved  rated  2dup rival-moved  paddle-moved
     paddle hit
     dup 0< if rival hit else 2drop then
 ;
@@ -530,9 +683,20 @@ create rally-then 0 ,   \ the time of the frame before
     2dup hlast? if hgive  d# 0 rally-room ! else 2drop then
 ;
 
+: box-room ( w h -- n ) \ the cells to keep what a box covers
+    swap PXMASK + PXSHIFT rshift 1+  * c# 4 + ;
+: pad-room ( z -- n )
+    >r  r@ pad-wide  r@ pad-edge  box-room
+    r@ pad-edge  r> pad-tall  box-room  +  2* ;
+: pic-room ( rec -- n )
+    dup pic-half 2* 1+ swap pic-rows box-room ;
+: kept-made ( -- ) \ room for all that is ever drawn at once
+    d# 0 pad-room  glass pic-room +
+    widest size-rec pic-room +
+    halloc kept-from !  bare ;
+
 : pictures ( -- )
-    depths aims-made pucks-made
-    d# 0 paddle pad-room  rival-z rival pad-room ;
+    depths aims-made pucks-made glass-made kept-made ;
 
 : rally-ready ( -- ok? ) \ it has its memory, and its pictures
     rally-room @ if true exit then
@@ -548,17 +712,16 @@ create rally-then 0 ,   \ the time of the frame before
     cursor-off
     rally-ready 0= if win-close exit then
     drop
-    puck-under bare  paddle pad-under bare  rival pad-under bare
-    puck-served  paddle-placed  rival-placed
+    bare puck-served  paddle-placed  rival-placed
     msecs rally-then !  ['] rally-pass 'whole !
 ;
 
 : rally-back ( win -- ) \ and gives it back
-    d# 0 'whole !  room-back  win-close ;
+    d# 0 'whole !  bare room-back  win-close ;
 
 : rally-draw ( win -- )
-    drop  table-draw
-    rally-room @ if noclip all-off all-on then ;
+    drop  all-off table-draw
+    rally-room @ if all-on then ;
 
 : rally-key ( c win -- ) 2drop  d# 0 auto ! ;
 
