@@ -23,6 +23,7 @@
 //   0xf1 write   UART transmit            (emit)
 //   0xe0 read    UART receive, blocking   (key)
 //   0xe1 read    true if a character is waiting   (key?)
+//   0xe2 read    the milliseconds since the machine started
 //   0xc0 write   latch the number of a device cell
 //   0xc1         read or write the latched device cell
 //   0xc2 write   a cell address: that cell's physical address is stored to
@@ -56,6 +57,7 @@
         .equ    IO_EMIT,     0xf1
         .equ    IO_KEY,      0xe0
         .equ    IO_KEYQ,     0xe1
+        .equ    IO_MSECS,    0xe2
         .equ    IO_DEV,      0xc0            // the four device ports start here
         .equ    IO_SP,       0xd0
         .equ    IO_RSP,      0xd1
@@ -115,6 +117,9 @@ OLDT    .req    x15
         .text
         .globl  _start, next, halt
 _start:
+        mrs     x0, cntvct_el0                  // the clock counts from here
+        adr     x1, began
+        str     x0, [x1]
         adr     MEM, image
         mov     x0, #DSTACK_BASE
         add     STK, MEM, x0
@@ -293,6 +298,16 @@ io_read:
         mov     x16, #DEV_BASE
         ldr     IO, [x16, IOA, lsl #3]
         b       alu_done
+5:      cmp     IO, #IO_MSECS
+        b.ne    5f
+        mrs     x16, cntvct_el0                 // the timer's ticks since the machine started,
+        ldr     x17, began
+        sub     x16, x16, x17
+        mrs     x17, cntfrq_el0                 // by its ticks in a millisecond
+        mov     x12, #1000
+        udiv    x17, x17, x12
+        udiv    IO, x16, x17
+        b       alu_done
 5:      cmp     IO, #IO_SP
         b.eq    1f
         cmp     IO, #IO_RSP
@@ -429,6 +444,9 @@ govern: mrs     x0, cntfrq_el0                  // how long 256 instructions tak
         b       governed
         .ltorg
 #endif
+
+        .balign 8
+began:  .quad   0                               // the timer when the machine started: written once
 
         .balign 16
 native_end:

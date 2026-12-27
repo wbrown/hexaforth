@@ -33,6 +33,7 @@
         .equ    IO_EMIT,     0xf1
         .equ    IO_KEY,      0xe0
         .equ    IO_KEYQ,     0xe1
+        .equ    IO_MSECS,    0xe2
         .equ    IO_DEV,      0xc0            // the four device ports start here
         .equ    IO_SP,       0xd0
         .equ    IO_RSP,      0xd1
@@ -93,6 +94,9 @@ GOVT    .req    x17     // and the time before which the next of them may not st
         .text
         .globl  _start, next, halt
 _start:
+        mrs     x0, cntvct_el0                  // the clock counts from here
+        adr     x1, began
+        str     x0, [x1]
         adr     MEM, image
         mov     x0, #DSTACK_BASE
         add     STK, MEM, x0
@@ -345,7 +349,17 @@ io_read:                                        // port in OUT, result in OUT
         mov     x12, #DEV_BASE
         ldr     OUT, [x12, IOA, lsl #3]
         ret
-5:      cmp     OUT, #IO_SP                     // stack depths
+5:      cmp     OUT, #IO_MSECS
+        b.ne    5f
+        mrs     x12, cntvct_el0                 // the timer's ticks since the machine started,
+        ldr     x13, began
+        sub     x12, x12, x13
+        mrs     x13, cntfrq_el0                 // by its ticks in a millisecond
+        mov     x14, #1000
+        udiv    x13, x13, x14
+        udiv    OUT, x12, x13
+        ret
+5:      cmp     OUT, #IO_SP                    // stack depths
         b.eq    7f
         cmp     OUT, #IO_RSP
         mov     OUT, #0
@@ -420,6 +434,9 @@ govern: mrs     x0, cntfrq_el0                  // how long 256 instructions tak
         FETCH
         .ltorg
 #endif
+
+        .balign 8
+began:  .quad   0                               // the timer when the machine started: written once
 
 // ---------------------------------------------------------------- tables
 // tbl1 is indexed by instruction >> 4, whose bits are, high to low:

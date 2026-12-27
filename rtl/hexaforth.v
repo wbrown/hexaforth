@@ -38,6 +38,7 @@
 // IO ports, as in vm.c:
 //     0xf1 write   UART transmit         0xe0 read   UART receive (waits)
 //     0xe1 read    true if a byte is waiting
+//     0xe2 read    the milliseconds since the machine started (msecs)
 //     0xc0 write   latch the number of a device cell
 //     0xc1 read    the latched device cell, which is 0: there are no devices
 //     0xc1 0xc2 0xc3 write   dropped, for the same reason
@@ -76,6 +77,8 @@ module hexaforth #(
     input  wire        rx_valid,
     input  wire [7:0]  rx_data,
     output reg         rx_ready,
+
+    input  wire [W-1:0] msecs,      // milliseconds since rst: the counter is outside
 
     output wire        halted,
 
@@ -270,6 +273,7 @@ module hexaforth #(
         if (in_small) case (in_ctl[7:0])
             8'he0: io_in = {{(W-8){1'b0}}, rx_data};
             8'he1: io_in = {W{rx_valid}};
+            8'he2: io_in = msecs;
             8'hc1: io_in = b_now;
             8'hd0: io_in = {{(W-8){1'b0}}, dsp};
             8'hd1: io_in = {{(W-8){1'b0}}, rsp};

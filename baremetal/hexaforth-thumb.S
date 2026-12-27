@@ -9,8 +9,10 @@
 // It runs on QEMU's `virt` with a Cortex-A7.  Every instruction but the one
 // that turns the power off (halt) is one a Cortex-M3 also has: the build
 // assembles it for that, and the assembler refuses any other
-// (cmake/kernels.cmake).  A kernel held to a speed (-DIPS=n) also reads the
-// Cortex-A7's timer, which is a coprocessor's registers there.
+// (cmake/kernels.cmake).  The Cortex-A7's timer is a coprocessor's
+// registers, and a Cortex-M3 has none there: the clock (port 0xe2) reads it
+// through TICKS and TICKS_A_SECOND, and a kernel held to a speed (-DIPS=n)
+// reads it too.
 //
 // Built with -DBRIDGE it calls the bridge that shows the display
 // (ramfb-thumb.S).
@@ -57,6 +59,7 @@
         .equ    IO_EMIT,     0xf1
         .equ    IO_KEY,      0xe0
         .equ    IO_KEYQ,     0xe1
+        .equ    IO_MSECS,    0xe2
         .equ    IO_DEV,      0xc0            // the four device ports start here
         .equ    IO_SP,       0xd0
         .equ    IO_RSP,      0xd1
@@ -98,10 +101,22 @@ RUNNING .req    r13     // with -DSTRICT: four times the address of the current
 #endif
         .endm
 
+// The Cortex-A7's timer: its 64-bit count of ticks, and how many it makes in
+// a second.
+        .macro  TICKS low, high
+        mrrc    p15, 1, \low, \high, c14
+        .endm
+        .macro  TICKS_A_SECOND reg
+        mrc     p15, 0, \reg, c14, c0, 0
+        .endm
+
         .text
         .globl  _start, next, halt
         .thumb_func
 _start:
+        TICKS   r0, r1                          // the clock counts from here
+        adr     r2, began
+        strd    r0, r1, [r2]
         movw    MEM, #:lower16:image
         movt    MEM, #:upper16:image
 #ifdef BRIDGE
@@ -321,7 +336,7 @@ fix_r:  cmp     RD, #0
         ldrhlt  R, [RS]                         // popped: refill R
         b       next
 
-// The ports read.  May use r3, r12 and r14.
+// The ports read.  May use r2, r3, r12 and r14.
 io_read:
         cmp     IO, #IO_KEY
         bne     2f
@@ -358,7 +373,9 @@ io_read:
         uxtheq  IO, IO
         lsrne   IO, IO, #16
         b       alu_done
-4:      add     r12, MEM, #MEM_BYTES
+4:      cmp     IO, #IO_MSECS
+        beq     clock
+        add     r12, MEM, #MEM_BYTES
         cmp     IO, #IO_SP
         beq     5f
         cmp     IO, #IO_RSP
@@ -369,6 +386,31 @@ io_read:
         b       6f
 5:      sub     IO, DS, r12
 6:      asr     IO, IO, #1
+        b       to_cell
+
+// The clock: the timer's ticks since the machine started, by its ticks in a
+// millisecond.  The ticks are 64 bits and the divide is of 32, so what the
+// high half leaves is divided with the low half a bit at a time.  The
+// quotient's bits come into r1 as the low half's go out.
+clock:  adr     r3, began
+        ldrd    r12, r14, [r3]
+        TICKS   r1, r2
+        subs    r1, r1, r12
+        sbc     r2, r2, r14
+        TICKS_A_SECOND r12
+        mov     r3, #1000
+        udiv    r12, r12, r3
+        udiv    r3, r2, r12
+        mls     r2, r3, r12, r2
+        mov     r3, #32
+1:      adds    r1, r1, r1
+        adc     r2, r2, r2
+        cmp     r2, r12
+        itt     hs
+        subhs   r2, r2, r12
+        addhs   r1, r1, #1
+        subs    r3, r3, #1
+        bne     1b
         b       to_cell
 
 // The ports written: 2, ->io[T].  RD is still wanted.  May use r0, r2 and r3.
@@ -471,22 +513,22 @@ halt:   movw    r0, #:lower16:SYSTEM_OFF
 #ifdef IPS
 // Hold the machine to its speed, as hexaforth.S does.  May use r0-r3, r12
 // and r14.
-govern: mrc     p15, 0, r0, c14, c0, 0          // how long 256 instructions take, in
+govern: TICKS_A_SECOND r0                       // how long 256 instructions take, in
         lsl     r0, r0, #4                      // ticks of the timer: 16 of them over a
         ldr     r1, =(IPS / 16)                 // 16th of the speed, which fits 32 bits
         udiv    r0, r0, r1
         adr     r3, govt
         ldrd    r1, r2, [r3]                    // the time the next may not start before
-        mrrc    p15, 1, r12, r14, c14
+        TICKS   r12, r14
         cmp     r12, r1
         sbcs    r12, r14, r2
         bhs     2f                              // late already: carry on from now
-1:      mrrc    p15, 1, r12, r14, c14           // early: wait for the time
+1:      TICKS   r12, r14                        // early: wait for the time
         cmp     r12, r1
         sbcs    r12, r14, r2
         blo     1b
         b       3f
-2:      mrrc    p15, 1, r1, r2, c14
+2:      TICKS   r1, r2
 3:      adds    r1, r1, r0
         adc     r2, r2, #0
         strd    r1, r2, [r3]
@@ -497,8 +539,9 @@ govern: mrc     p15, 0, r0, c14, c0, 0          // how long 256 instructions tak
 govt:   .space  8                               // that time
 #endif
 
-        .balign 4
-held:   .word   0                               // the low half of a register, until its high half is written
+        .balign 8
+began:  .space  8                               // the timer when the machine started: written once
+held:   .word   0                             // the low half of a register, until its high half is written
 
         .balign 16
 native_end:

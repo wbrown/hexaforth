@@ -394,9 +394,11 @@ The target `check` runs every test CMake has (`ctest`). It prints one line for e
 | `console-hexaforth`, `console-hexaforth-fast`, `console-hexaforth-thumb`, `console-hexaforth-thumb-boot` | each kernel on QEMU, typed at over its serial line, prints what `vm.c` prints for the same text, and `bye` halts the machine and ends QEMU. The first three type `test/console.fs` at the image in memory. The last starts the 16-bit kernel from its ROM and a virtio disk, compiles the desktop's source, and types `test/disks.fs`, which writes a block, reads it back and reads a second disk |
 | `waits-hexaforth`, `waits-hexaforth-fast`, `waits-hexaforth-thumb` | each kernel on QEMU runs the machine's other tasks while it waits for a character (`MODEL.md`, The ports, `0xe1`). `test/waits.fs` starts a task that prints, and nothing more is typed until it has printed |
 | `traps-hexaforth`, `traps-hexaforth-thumb` | each small kernel, built with `STRICT`, stops at a store into the kernel's ROM, prints the address of the instruction that stored, and turns the power off. `test/traps.fs` has the word that stores and prints where it is |
+| `clock-hexaforth`, `clock-hexaforth-fast`, `clock-hexaforth-thumb` | each kernel's clock on QEMU against the host's (`MODEL.md`, The clock). `test/clock.fs` defines a word that prints a reading, and the time between two readings must be within what the host saw |
 | `qemu-hexaforth-display-strict` | the desktop on QEMU with the small kernel. The test drives the desktop and checks its screen, and the target `demo-test` does the same with the kernel selected in CMake |
 | `qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display`, `qemu-hexaforth-thumb-rom-display-strict` | the same checks on QEMU, with each kernel started with only its ROM in memory. The machine reads its image from the disk through the driver in that ROM, and compiles the desktop from its source there, and then each application as the checks pick it from the menu. This is the only test of the desktop on the fast kernel and on the 16-bit one |
 | `verilog-cases-c64` and `verilog-session-c64` (and `c32`, `c16`; each with `-lat2`, for two-cycle memory; and `c64-lat2-krom`, with the kernel in a ROM), and `verilog-memory` | the Verilog against `vm.c`, on the cases and on a session typed at the nucleus |
+| `verilog-clock-c64`, and the same test for each other way the CPU is built | the clock of `soc.v`: `rtl/clock.fs` reads it many times, and each reading is compared with the cycles run |
 | `builds` | compares the image with the image built with the peephole off. Every straight-line run must leave what the plain run leaves, and every call, jump and branch must go where the plain one goes. It fails if the two images have the same number of instructions, because then the plain build is incomplete. `check` runs it, and it is to be run after any change to a compiler or a peephole |
 
 Each machine in `util/machines`, with 64-bit, 32-bit and 16-bit cells and each with a display and `STRICT`, has tests of the prompt, comments and a block read as source, the machine started from its ROM and a disk, the desktop, the drawing words, regions, the dither and the TIFF reader (`prompt-32`, `boot-16`, `desktop-16`, `display-64-3`). The desktop's checks run a second time on the machine started from its ROM alone, which reads its image from the disk, starts with an empty desktop, and compiles each application from its source there as the checks pick it from the menu (`desktop-booted-16`). A test that uses random input runs once for each seed, the seed is the last part of its name, and the CMake option `SEEDS` selects the seeds. Code is cell-size safe only if these tests have run it.
@@ -505,7 +507,7 @@ The target `shorter-loops` is a separate step (`bench/shorter.c`). For each loop
 | `builds_test.c` | compares the two builds, run for run. It includes `fuse.h` and asks the machine |
 | `session_test.c` | compares what the Verilog sent in a session with what `vm.c` sent |
 | `session.h` | reads what a machine printed as lines, and compares two outputs. `session_test.c` and `baremetal/console.c` include it |
-| `console.fs`, `disks.fs`, `waits.fs`, `traps.fs` | what the tests of the kernels at QEMU's console type (`console-hexaforth`, `console-hexaforth-thumb-boot`, `waits-hexaforth`, `traps-hexaforth`) |
+| `console.fs`, `disks.fs`, `waits.fs`, `traps.fs`, `clock.fs` | what the tests of the kernels at QEMU's console type (`console-hexaforth`, `console-hexaforth-thumb-boot`, `waits-hexaforth`, `traps-hexaforth`, `clock-hexaforth`) |
 
 ### The benchmarks and reports, in `bench/`
 
@@ -605,7 +607,7 @@ Each compiler implements these in its own way:
 
 | File | What it is |
 |---|---|
-| `machine.fs` | a device's cells through the ports (`reg.fs`), and memory above the image (`halloc`, `hwork`, `hgive`; `DESKTOP.md`, Memory) |
+| `machine.fs` | a device's cells through the ports (`reg.fs`), the clock (`msecs`), and memory above the image (`halloc`, `hwork`, `hgive`; `DESKTOP.md`, Memory) |
 | `blocks.fs` | the block interface, built on the kernel's vectors `'blk-read` and `'blk-write`: `block`, `cblock`, `blk-read`, `load` (which reports where an error in a block happened), `thru` and `.(`. When a definition in a block runs off its page of code, `reading` compiles it a second time on another page, and zeroes what it compiled on the page it ran off, so a block's code fills a page almost to its end, where typed source keeps a kilobyte in reserve (`cpr`, `nuc.fs`) |
 | `files.fs` | finds what is on the disks by label, and has `header` (described below) |
 | `virtio-input.fs` | the driver for virtio keyboards and pointers, which QEMU has, one source for every cell size. Every machine compiles it. `input-init` throws -37 where there is none |
@@ -637,7 +639,7 @@ Each compiler implements these in its own way:
 |---|---|
 | `hexaforth.S`, `hexaforth-fast.S` | the small kernel and the kernel decoded by table, which behave the same |
 | `hexaforth-thumb.S` | the kernel for 16-bit cells, in Thumb-2. QEMU runs it on a Cortex-A7, and it is assembled for a Cortex-M3, so the assembler refuses an instruction that a Cortex-M3 lacks. The exception is the one that turns the power off when the machine halts, which makes QEMU exit. The target `run-16` boots it at its console, and `demo-boot-16` boots its desktop |
-| `console.c` | types a file at a machine on QEMU over its serial line and compares what it prints with what `vm.c` printed. With `--waits` and `--traps` it makes the checks of the tests of those names |
+| `console.c` | types a file at a machine on QEMU over its serial line and compares what it prints with what `vm.c` printed. With `--waits`, `--traps` and `--clock` it makes the checks of the tests of those names |
 | `ramfb.S`, `ramfb-thumb.S` | the bridge that shows the display on QEMU, for the AArch64 kernels and for the 16-bit one |
 | `difftest_dump.c`, `difftest.c` | `difftest_dump.c` writes the cases that the kernels and the Verilog are run against, and `difftest.c` runs a kernel on them |
 | `symbols.h` | finds the addresses of a kernel's own symbols, for the tools that include it |
@@ -651,9 +653,10 @@ Each compiler implements these in its own way:
 
 | File | What it is |
 |---|---|
-| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the two together. The test benches are here too |
+| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the two together with the clock's counter. The test benches are here too |
 | `tb.cpp` | the test bench, which also times a piece of work. Its top explains how marks are made and how it serves as a disk |
 | `session.fs` | the text typed at the nucleus on the Verilog and on `vm.c`. `test/session_test.c` compares the two outputs |
+| `clock.fs` | the text that reads the clock of the whole system (`tb_soc.cpp`) |
 | `synth.c` | reports the result of a synthesis |
 
 ### The documents, in `doc/`

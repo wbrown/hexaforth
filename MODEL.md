@@ -256,10 +256,23 @@ A port that a machine lacks reads as zero and ignores what is written to it. The
 | `0xd0`, `0xd1` | the depth of the data stack, of the return stack | sets it | all | Stacks, above |
 | `0xe0` | a character from the console, when there is one | a flag: non-zero starts the trace of instructions, and zero stops it | all for a read, VM for a write | the write is `trace-on` and `trace-off` in `vm_opcodes.h`, for debugging. While the trace is on, the reference VM reports each instruction that runs in code defined since the image was loaded, with the instruction's fields and both stacks |
 | `0xe1` | true if a character is waiting | | all | the reference VM reports that a character is always waiting, and then waits for one. The Forth system's `key` runs the other tasks for as long as this port reads false, so they run while a kernel waits for a character, and on the reference VM they run only when a program calls `pause`. How many turns a task has had by the time the next line is typed therefore differs between the two |
+| `0xe2` | the milliseconds since the machine started, as one cell | | all | The clock, below |
 | `0xf0` | | a cell written sends its low byte followed by stray bytes | VM | `8emit` in `vm_opcodes.h`, for debugging; it is still faulty |
 | `0xf1` | | a character to the console | all | |
 
 `0xc0` to `0xc3` are how a driver written in Forth operates a device at every cell size. A device appears to the machine as device cells: cells of the machine's own size, numbered from the machine's first device, which a driver reads and writes one at a time. A 16-bit machine reads and writes 16 bits to a 16-bit device cell, a 32-bit machine 32 bits to a 32-bit one, and a 64-bit machine 64 bits to a 64-bit one. What each device cell holds is the driver's knowledge. Where the device and the machine's memory are on the platform is the implementation's knowledge: a driver names memory by cell address, and the implementation makes the address the device takes. On a machine that lacks devices, every device cell reads zero and writes to these ports are ignored.
+
+### The clock
+
+Port `0xe2` counts milliseconds. The count is zero when the machine starts, goes up by one each millisecond, and wraps to zero after the largest cell, which with 16-bit cells is every 65.536 seconds. A program subtracts an earlier reading from a later one, which gives the right answer across a wrap for any time shorter than the whole count.
+
+| Implementation | A millisecond |
+|---|---|
+| the kernels | a millisecond of the processor's timer, whatever the machine is doing |
+| the Verilog | a number of clock cycles, the parameter `MSEC` of `soc.v`. The counter is outside the CPU, which has the count as an input |
+| `vm.c` | `VM_MSEC` instructions (`vm_constants.h`). No time passes while it waits for a key, so a run gives the same readings every time |
+
+Output that is compared between implementations must not depend on a reading. The Forth system's word for the port is `msecs` (`machine.fs`).
 
 ## Other devices
 

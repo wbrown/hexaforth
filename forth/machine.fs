@@ -2,6 +2,10 @@
 
 require reg.fs
 
+header msecs
+: msecs ( -- n ) \ milliseconds since the machine started
+    h# e2 io@ ;
+
 \ ---- memory above the display, used a cell at a time: on a
 \ machine of 64K cells no byte there has an address
 

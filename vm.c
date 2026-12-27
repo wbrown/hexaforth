@@ -321,6 +321,8 @@ static inline int64_t io_read_handler(context *ctx, uint64_t io_addr) {
             stops_key(ctx, key);
             return(key);
         }
+        case IO_MSECS:
+            return((int64_t)(ctx->NOW / VM_MSEC));
         default:
             return(false);
     }
@@ -377,8 +379,10 @@ void print_state(context *ctx, int16_t RSP, int16_t SP, int64_t EIP, int64_t R, 
 #define RETURN(r)       EIP = ucell(r)
 // A read of a port finds the depths of the two stacks in the context, as a
 // write does: STOPS.line_begins is called from the read of a key, and
-// looks at the data stack (main.c).
-#define IO_IN(port)     ((port) == IO_SP ? SP : (port) == IO_RSP ? RSP : (ctx->SP = SP, ctx->RSP = RSP, io_read_handler(ctx, port)))
+// looks at the data stack (main.c).  It finds the count of instructions
+// there too, which is the clock.
+#define IO_IN(port)     ((port) == IO_SP ? SP : (port) == IO_RSP ? RSP : \
+                         (ctx->SP = SP, ctx->RSP = RSP, ctx->NOW = cycles, io_read_handler(ctx, port)))
 #define IO_OUT() \
     if (T == IO_SP) { \
         if (ins.alu.dstack >= 0) ctx->DSTACK[SP - 1] = T; \

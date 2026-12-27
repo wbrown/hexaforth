@@ -53,7 +53,8 @@
 #include <vector>
 
 // Built once for each machine size: W is the cell width and AB the log2 of
-// the memory size in cells.
+// the memory size in cells.  MSEC is the cycles in a millisecond of its
+// clock (cmake/verilog.cmake).
 #ifndef W
 #define W 64
 #endif
@@ -80,6 +81,7 @@ struct Machine {
     size_t in_at = 0;
     uint64_t rdata = 0, rnext = 0;
     uint64_t cycles = 0, executed = 0;
+    uint64_t started = 0;           // the cycle the machine was last reset at, which its clock counts from
     // Counts of memory accesses, by kind: an instruction fetched (the
     // CPU's k1 says the read it made was for an instruction), a cell of
     // data read (the CPU wanted `a`, or it wanted `b` and the read really
@@ -145,6 +147,7 @@ struct Machine {
     void tick() {
         top.rdata = rdata;
         top.rpre = LAT == 2 ? rnext : rdata;
+        top.msecs = (cycles - started) / MSEC;      // as soc.v counts them
         top.tx_ready = 1;
         top.rx_valid = in_at < in.size();
         top.rx_data = in_at < in.size() ? in[in_at] : 0;
@@ -177,7 +180,9 @@ struct Machine {
         top.start_pc = pc;
         rdata = 0;
         rnext = 0;
+        started = cycles;
         tick();
+        started = cycles;
         top.rst = 0;
         out.clear();
         in_at = 0;

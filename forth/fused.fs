@@ -77,10 +77,10 @@ $632c w, $2 w, hdr, tuck hdr, !
 $6718 w, $2 w, hdr, swap hdr, !
 $6860 w, $3 w, hdr, @ hdr, over hdr, xor
 $600b w, $3 w, hdr, r> hdr, 2drop hdr, nip
+$64f0 w, $1 w, hdr, io@
 $68ac w, $2 w, hdr, @ hdr, <
 $6c14 w, $2 w, hdr, swap hdr, r@
 $6f0f w, $3 w, hdr, r> hdr, swap hdr, !
-$64f0 w, $1 w, hdr, io@
 $686c w, $2 w, hdr, @ hdr, xor
 $6c13 w, $2 w, hdr, nip hdr, r>
 $6cd3 w, $3 w, hdr, r> hdr, swap hdr, lshift
