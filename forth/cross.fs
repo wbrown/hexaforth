@@ -2087,14 +2087,14 @@ warnings on
 
 :: ['] ' >body dup name-used @ literal ;
 
-\ app TITLE WORD ends the source of an application.  Its record
+\ app" TITLE" WORD ends the source of an application.  Its record
 \ is the record before it, or 0; the word ( title -- ) that
 \ opens its window; three cells for its job; and its title, a
 \ counted string.  The cell apps (wm.fs) holds the newest.  The
 \ nucleus's is in desk.fs.
 variable app-last  0 app-last !
 : target-named ( c-addr u -- n ) \ where the program's word of that name is
-    target-wordlist search-wordlist 0= abort" app: the program has no such word"
+    target-wordlist search-wordlist 0= abort" an application: the program has no such word"
     >body dup name-used @ ;
 : app-laid { ta tu xt -- }
     tcalign  there taddr
@@ -2102,8 +2102,8 @@ variable app-last  0 app-last !
     tu tc,  ta tu bounds ?do i c@ tc, loop  tcalign
     dup app-last !  s" apps" target-named tvar!
 ;
-:: app ( "title" "word" -- )
-    parse-name save-mem  parse-name save-mem target-named  app-laid ;
+:: app" ( "title<quote>" "word" -- )
+    [char] " parse save-mem  parse-name save-mem target-named  app-laid ;
 
 \ n at: data name  is the address n cells past data, in line
 :: at: ( n "data" "name" -- )
@@ -2145,7 +2145,7 @@ both:: LANESHIFT                                    \ and the shift that divides
 both:: PXMASK     cell-bits 1- literal ;            \ and: how far into its cell a pixel is
 both:: PXSHIFT    byte-shift 3 + literal ;          \ rshift: which cell of its row
 :: DISP-BASE      disp-base literal ;
-:: DISP-STRIDE    disp-stride literal ;
+both:: DISP-STRIDE disp-stride literal ;            \ cells from a row to the next of its bank
 :: DISP-BANKS     disp-banks literal ;
 :: DISP-BANK-STEP disp-bank-step literal ;
 both-flag:: BANKED?    disp-banks 1 > ;

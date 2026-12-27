@@ -158,4 +158,4 @@ create forth-place #2 , #6 , #406 , #280 ,
     ['] term-draw ['] repl-key d# 0 window drop
 ;
 
-app Forth forth-open
+app" Forth" forth-open

@@ -27,9 +27,10 @@ create t-up   ," desktop"
 
 \ ends an application's source: word ( title -- ) opens its
 \ window
-header app
-: cw-app ( "title" "word" -- )
-    next-title dup label-at  app-named ?dup if
+header app"
+: cw-app ( "title<quote>" "word" -- )
+    d# 34 parse next-title label-text
+    next-title app-named ?dup if
         tick swap 1+ !  exit
     then
     tick app-new

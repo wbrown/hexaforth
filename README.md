@@ -53,7 +53,7 @@ Fetching is a choice of input and storing is a choice of output, so an operation
 
 The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 428 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 429 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -70,7 +70,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | hexaforth, 32-bit cells | 16,337 |
 | hexaforth, 64-bit cells | 42,017 |
 
-**Speed** (`bench-draw`). On the 16-bit Verilog CPU, with one-cycle memory, an instruction takes 1.36 clocks on average drawing text, 1.16 scrolling and 1.06 filling. An instruction is one clock, plus one for a memory read or a shift, and two more for a multiply.
+**Speed** (`bench-draw`). On the 16-bit Verilog CPU, with one-cycle memory, an instruction takes 1.35 clocks on average drawing text, 1.16 scrolling and 1.06 filling. An instruction is one clock, plus one for a memory read or a shift, and two more for a multiply.
 
 **Against a 68000** (`bench-dither`, `bench-m68k`). The Mandrill, 512 by 512, is read from disk a block at a time, as the system reads it, and dithered on the Verilog CPU with one-cycle memory. The 68000 runs the same dither, in code written for it, with the picture already in memory. Every bitmap is checked against a reference dither, done a pixel at a time, before its figure is printed. The figures are millions of clocks:
 
@@ -97,24 +97,24 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | | words | bytes of code |
 |---|---|---|
 | The kernel, in a 4,096-byte ROM | 273 | 3,522 |
-| All drawing: fills, copying, text | 152 | 5,152 |
+| All drawing: fills, copying, text | 151 | 5,144 |
 | Regions | 41 | 1,592 |
-| The window manager | 140 | 3,990 |
+| The window manager | 142 | 4,018 |
 | The TIFF reader and the dither | 123 | 3,882 |
-| Text kept as lines, which two windows scroll | 45 | 1,140 |
+| Text kept as lines, which two windows scroll | 46 | 1,202 |
 | The Forth window | 23 | 686 |
 | The block editor | 11 | 426 |
 | The picture viewer, and its picture kept as gray | 164 | 4,218 |
 | The calculator | 19 | 666 |
 | The paint program | 54 | 2,292 |
 | The decompiler and the Words window | 149 | 5,030 |
-| The menu's applications, compiled when they are picked | 29 | 658 |
+| The menu's applications, compiled when they are picked | 29 | 662 |
 | The drivers of a virtio keyboard and pointer | 23 | 600 |
-| Files on the disks, found by label, and the boot's console | 61 | 1,794 |
+| Files on the disks, found by label, and the boot's console | 62 | 1,800 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,716 | 43,028 |
+| Everything | 1,719 | 43,120 |
 
-The dictionary holds 688 names in 6,478 bytes, at five bits per character.
+The dictionary holds 696 names in 6,556 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 864 bytes:
 

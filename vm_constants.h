@@ -122,12 +122,12 @@
 // constants below are the byte offset of each field in an entry, and the
 // types.
 #define DISK_ENTRY          32      // the size of an entry, in bytes
-#define DISK_LABEL          16      // the size of the label, which comes first: a count, the characters, then zeros
-#define DISK_ENTRY_TYPE     16      // the type of its blocks, one of the types below
-#define DISK_ENTRY_FIRST    18      // its first block
-#define DISK_ENTRY_BLOCKS   20      // its number of blocks
-#define DISK_ENTRY_WHERE    22      // binary: where it goes in memory, counted in blocks; entry 0: the cell size in bits
-#define DISK_ENTRY_LENGTH   24      // binary and data: its length in bytes; source: in lines; entry 0: the disk's size in blocks
+#define DISK_LABEL          20      // the size of the label, which comes first: a count, the characters, then zeros
+#define DISK_ENTRY_TYPE     20      // the type of its blocks, one of the types below
+#define DISK_ENTRY_FIRST    22      // its first block
+#define DISK_ENTRY_BLOCKS   24      // its number of blocks
+#define DISK_ENTRY_WHERE    26      // binary: where it goes in memory, counted in blocks; entry 0: the cell size in bits
+#define DISK_ENTRY_LENGTH   28      // binary and data: its length in bytes; source: in lines; entry 0: the disk's size in blocks
 #define DISK_FREE           0       // type: a free slot
 #define DISK_BINARY         1       // type: memory, read into place when a machine starts
 #define DISK_SOURCE         2       // type: Forth source, as `load` reads it

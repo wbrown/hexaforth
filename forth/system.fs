@@ -25,23 +25,27 @@ include pixels.fs       \ pictures and rows of pixels in source
 include names.fs        \ names source uses that the kernel has not
 include image.fs        \ what the image says of itself
 
-\ ---- what draws
+\ ---- tables, which are data and which no page calls
 
-meta 0 sys-page target
+meta 1 sys-page target
 
 include mono.fs         \ the fonts: what the applications write in,
 include sans.fs         \ and what titles and the menu are in
 include spin.fs         \ the disk light in the menu bar
+include keymap.fs       \ key codes to ASCII
 meta
 :: SYSTEM-FONT s" mono" evaluate ;  \ plain-font, display.fs
 target
+
+\ ---- what draws
+
+meta 0 sys-page target
 
 include display.fs      \ the display: a bitmap in memory, and text on it
 nearby
 include region.fs       \ shapes that are not rectangles, to clip to
 include gfx.fs          \ rectangles, and text from the output words
 nearby-end
-include keymap.fs       \ key codes to ASCII
 include wm.fs           \ windows, pointer, event loop
 
 \ ---- the page after, where a boot's code goes on

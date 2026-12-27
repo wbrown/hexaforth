@@ -68,7 +68,7 @@ nearby-end
     dup >r @ swap invert and or r> ! ;
 
 nearby
-: prow ( x y -- n a ) \ a pixel's cell, and how far into it
+header prow : prow ( x y -- n a ) \ a pixel's cell, how far in
     row over PXSHIFT rshift + swap PXMASK and swap ;
 nearby-end
 
@@ -117,7 +117,7 @@ header p-dkgray create p-dkgray  $77 prow, $dd prow, $77 prow,
     $dd prow, $77 prow, $dd prow, $77 prow, $dd prow,
 
 create lefts  lefts,
-: leftn ( n -- mask ) lefts + @ ; \ n pixels at a cell's left
+header leftn : leftn ( n -- mask ) lefts + @ ; \ n at the left
 
 \ ---- clipping to a region (region.fs), a row at a time
 
@@ -518,9 +518,11 @@ create bdy 0 ,
 create bw 0 ,
 create bh 0 ,
 create boff 0 ,     \ pixels to shift the source left by
-create bi0 0 ,      \ the cell of rowbuf the first comes from
-create bstore 0 ,   \ true in copy mode
-create bp0 0 ,      \ where in rowbuf a row's first cell is
+create boffr 0 ,    \ and the next cell right by
+create bi0 0 ,      \ from a source row's first cell, less one
+create bstore 0 ,   \ true if whole cells are stored, shifted
+create bp0 0 ,      \ where what a row's first cell has is
+create baside 0 ,   \ true if a row is copied within itself
 create bdirect 0 ,  \ true if rows go straight across
 
 create rowbuf  meta disp-stride 4 + cell-bytes * target allot
@@ -530,31 +532,28 @@ header copy-end create copy-end
     sbm @ @ ?dup if swap sbm @ CELL + @ * + else row then
 ;
 
-: row-aside ( y -- ) \ a source row, into rowbuf from its second
-    src-row ssx @ PXSHIFT rshift +
-    rowbuf 1+
-    ssx @ PXMASK and bw @ + PXMASK + PXSHIFT rshift 1+
-    cells-move
-;
-
-: bsrc ( p -- raw ) \ from the cell of rowbuf at p and the next
-    boff @ ?dup if
-        >r  dup @ r@ PIXL  swap 1+ @ PXCELL r> - PIXR  or
-    else
-        @
+: row-found ( y -- ) \ a source row, for bp0: it is put aside if
+    src-row ssx @ PXSHIFT rshift +      \ it is written over
+    baside @ if
+        rowbuf 1+
+        ssx @ PXMASK and bw @ + PXMASK + PXSHIFT rshift 1+
+        cells-move  rowbuf 1+
     then
+    bi0 @ + bp0 !
 ;
 
-: copy-cell ( a mask dist -- a ) \ from rowbuf, dist from a
+meta
+:: SHIFTED ( p -- raw ) \ from the cell at p and the next
+    s" dup @ boff @ PIXL swap 1+ @ boffr @ PIXR or" evaluate ;
+target
+
+: bsrc ( p -- raw ) boff @ if SHIFTED else @ then ;
+
+: copy-cell ( a mask dist -- a ) \ from the cell dist from a
     >r over r> + bsrc RAW>SRC cell-mode
 ;
 
-: whole? ( a -- f ) \ is the cell at a stored as it comes?
-    bstore @ 0= if drop false exit then
-    mmask @ if mbase @ - mrow + @ 1+ 0= else drop true then
-;
-
-\ n pixels from bit b of the cell at a, from rowbuf dist on
+\ n pixels from bit b of the cell at a, from the cell dist on
 
 : row-out ( b n dist a -- )
     swap >r >r swap                     ( n b ) ( R: dist a )
@@ -565,10 +564,11 @@ header copy-end create copy-end
         r> swap r@ copy-cell 1+ >r
     then
     dup PXSHIFT rshift  r> swap bounds  ( n end a ) ( R: dist )
-    begin 2dup xor while
-        dup whole? if  dup r@ + bsrc over !
-        else  d# -1 r@ copy-cell  then  1+
-    repeat
+    bstore @ mmask @ 0= and if
+        begin 2dup xor while  dup r@ + SHIFTED over !  1+  repeat
+    else
+        begin 2dup xor while  d# -1 r@ copy-cell  1+  repeat
+    then
     drop  swap PXMASK and ?dup if leftn r@ copy-cell then
     drop rdrop
 ;
@@ -628,11 +628,11 @@ header copy-end create copy-end
 
 : copy-how ( -- ) \ how the source lies against the screen
     ssx @ PXMASK and  bdx @ PXMASK and -  PXCELL +
-    dup PXMASK and boff !  PXSHIFT rshift bi0 !
-    'mode @ ['] m-copy = bstore !
-    bi0 @ rowbuf + bp0 !
-    bstore @  boff @ 0=  and
-    sbm @ @ 0<>  ssy @ bdy @ <>  or  and  bdirect !
+    dup PXMASK and  dup boff !  PXCELL swap - boffr !
+    PXSHIFT rshift 1- bi0 !
+    sbm @ @ 0=  ssy @ bdy @ =  and  baside !
+    'mode @ ['] m-copy =  dup boff @ 0<> and  bstore !
+    boff @ 0= and  baside @ 0= and  bdirect !
 ;
 
 : one-run ( row -- ) \ what the region's one run has of a row
@@ -640,11 +640,11 @@ header copy-end create copy-end
     dup 0> 0= if 2drop drop exit then
     bdirect @ if row-direct exit then
     >r  ( row x ) ( R: n )
-    over ssy @ + row-aside
+    over ssy @ + row-found
     dup PXSHIFT rshift
     bdx @ PXSHIFT rshift -  bp0 @ +
     >r  swap bdy @ + prow
-    ( b a ) ( R: n, where in rowbuf )
+    ( b a ) ( R: n, where its first comes from )
     r> over -  swap  r> -rot
     row-out
 ;
@@ -653,13 +653,13 @@ header copy-end create copy-end
     dup bdy @ + rmask
     mnone @ if drop exit then
     mone @ if one-run exit then
-    dup ssy @ + row-aside  whole-row
+    dup ssy @ + row-found  whole-row
 ;
 
 : copy-row ( row -- )
     mrgn @ if masked-row exit then
     bdirect @ if bdx @ bw @ row-direct exit then
-    dup ssy @ + row-aside  whole-row
+    dup ssy @ + row-found  whole-row
 ;
 
 : (copy-bits) ( bitmap sx sy dx dy w h -- )
@@ -870,7 +870,7 @@ create ty 0 ,
 create pen 0 ,     \ where the next glyph goes
 create tr 0 ,      \ the row being drawn
 create styled 0 ,  \ true if the rows need more than copying
-create da 0 ,      \ the cell being stored
+create tkeep 0 ,   \ the pixels that stay, of the cells stored
 create tn 0 ,      \ how many rows are drawn
 create tend 0 ,    \ the end of those cells of tband
 create gd 0 ,      \ from a cell of tband to the glyph's row
@@ -935,18 +935,17 @@ W32+? [if]
 : glyphs ( -- ) \ notes each glyph that will be seen
     d# 0 gn !  tx @ pen !  ta @ >r
     tf @ d# 3 lshift  tu @ d# 3 lshift  bounds  ( end bit )
-    begin 2dup xor while
+    begin 2dup xor  pen @ clip CELL2 + @ <  and while
         dup PXSHIFT rshift r@ + @  over PXMASK and rshift
-        h# ff and  gnote                    ( end bit g )
-        pen @ gw @ + clip @ > 0=  pen @ 0<  or
-        pen @ clip CELL2 + @ < 0= or  gn @ MAX-GLYPHS = or
-        if drop else
+        h# ff and  gnote  pen @ gw @ +      ( end bit g x' )
+        dup clip @ >  pen @ 0< 0= and  gn @ MAX-GLYPHS < and
+        if
             gn @ 0= if pen @ tx ! then
-            gbuf gn @ + !  d# 1 gn +!  pen @ gw @ + vx1 !
+            over gbuf gn @ + !  d# 1 gn +!  dup vx1 !
         then
-        gw @ pen +!  d# 8 +
+        pen !  drop d# 8 +
     repeat
-    2drop  r> drop
+    2drop rdrop
 ;
 
 : font-rows ( -- ) \ what the port's font says of its rows
@@ -992,41 +991,42 @@ W32+? [if] [else]
     cx @ endmask
 ;
 
-: put-rows ( -- ) \ the cells gathered replace what is there
+\ The cells gathered replace what is there, or their black is
+\ added to it.
+
+: rows-masked ( -- ) \ through the region, a row at a time
     d# 0
     begin dup tn @ < while
         dup r0 @ + ty @ +  dup rmask  mnone @ if drop else
-            row cx @ PXSHIFT rshift + da !  tcm @ da @ rm drop
-            dup 1+ if ?dup if
-                over tband + @ over and swap da @ seg!
-            then else
-                drop dup tband + @ da @ !
-            then
+            row cx @ PXSHIFT rshift +  tcm @ swap rm
+            >r  over tband + @ over and     ( i mask bits ) ( R: a )
+            swap tor @ if drop d# 0 then  r> seg!
         then
         d# 0 over tband + !  1+
     repeat  drop
 ;
 
-: or-rows ( -- ) \ their black is added to what is there
-    d# 0
+BANKED? [if] [else]
+: rows-plain ( -- ) \ with nothing to mask
+    r0 @ ty @ + row  cx @ PXSHIFT rshift + >r
+    tend @ tband                            ( end t ) ( R: a )
     begin
-        dup tn @ <
-    while
-        dup r0 @ + ty @ +  dup rmask
-        mnone @ if
-            drop
-        else
-            row cx @ PXSHIFT rshift + da !
-            tcm @ da @ rm drop  over tband + @ and  da @ or!
-        then
-        d# 0 over tband + !  1+
-    repeat
-    drop
+        r@ @ tkeep @ and  over @ tcm @ and or  r@ !
+        false over !  r> DISP-STRIDE + >r
+        1+ 2dup =
+    until
+    2drop rdrop
 ;
+[then]
 
 : tflush ( -- ) \ store the cells gathered; start on the next
     colmask tcm !
-    tor @ if or-rows else put-rows then
+BANKED? [if]
+    rows-masked
+[else]
+    tor @ tcm @ invert or tkeep !
+    mrgn @ 0= ttrim @ or if rows-plain else rows-masked then
+[then]
     PXCELL cx +!  d# 0 hi !
 ;
 

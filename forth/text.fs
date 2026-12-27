@@ -179,10 +179,8 @@ header text-back
 
 create blank meta spaces-cell target ,
 
-: text-run ( a i k f -- ) \ from i to k, in face f
-    >r  over -  ?dup 0= if 2drop rdrop exit then
-    3dup d# 0 d# 0 draw-chars  chars-width
-    r> F-UNDER and if
+: text-past ( a i u f -- ) \ to the end of a run, in face f
+    >r  chars-width  r> F-UNDER and if
         dup >r false d# 0 font @ @ 1- r> hline
     then
     ox +!
@@ -199,16 +197,28 @@ create blank meta spaces-cell target ,
     true
 ;
 
+\ Where a run ends is wanted if there is more after it, or it is
+\ underlined.
 : text-step ( a i f -- a i' f' more? ) \ a run, and its code
-    >r  2dup code-at  3dup r@ text-run  nip
-    2dup d# 3 lshift char@  swap 1+ swap  r> swap text-do
+    >r  2dup code-at  3rd over d# 3 lshift char@ >r
+    3dup over -                       ( a i k a i u ) ( R: f c )
+    dup if 3dup d# 0 d# 0 draw-chars then
+    r> r@ F-UNDER and  over EOL <> or  swap >r
+    if r> r@ swap >r text-past else drop 2drop then
+    nip 1+  r> r> swap text-do
+;
+
+: line-drawn ( a -- a' ) \ at the origin, to the line after it
+    ox @ >r
+    d# 0 d# 0  begin text-step 0= until  drop
+    1- BYTESHIFT rshift + 1+
+    d# 0 bold !  d# 0 italic !  r> ox !
 ;
 
 header draw-line
 : draw-line ( a x y -- ) \ the line that starts at a
-    ox @ >r  oy @ >r  oy +!  ox +!
-    d# 0 d# 0  begin text-step 0= until  2drop drop
-    d# 0 bold !  d# 0 italic !  r> oy !  r> ox !
+    ox @ >r  oy @ >r  oy +!  ox +!  line-drawn drop
+    r> oy !  r> ox !
 ;
 
 \ [PGUP] and [PGDN], white on black, each ending at x
@@ -228,9 +238,10 @@ header draw-lines
 : draw-lines ( a n x y -- ) \ n lines from the one at a
     ox @ >r  oy @ >r  oy +!  ox +!
     d# 0 max negate
-    begin dup while
-        over d# 0 d# 0 draw-line  font @ @ oy +!
-        swap line-next swap  1+
+    begin dup  clip-rows nip 0> and while   \ none is seen below
+        swap  clip-rows drop font @ @ <
+        if line-drawn else line-next then
+        font @ @ oy +!  swap 1+
     repeat
     2drop  r> oy !  r> ox !
 ;

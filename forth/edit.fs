@@ -87,4 +87,4 @@ create edit-place #32 , #26 , #518 , #300 ,
     ['] edit-draw ['] edit-key d# 0 window drop
 ;
 
-app Editor edit-open
+app" Editor" edit-open

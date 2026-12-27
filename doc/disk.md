@@ -25,9 +25,8 @@ An entry is `DISK_ENTRY` bytes, and a block holds `DISK_BLOCK` divided by `DISK_
 | `DISK_ENTRY_BLOCKS` | the number of blocks |
 | `DISK_ENTRY_WHERE` | where it goes in memory, for binary; 0 for the other types |
 | `DISK_ENTRY_LENGTH`, four bytes | its length |
-| the rest | unused, and 0 |
 
-The label is a count followed by as many characters as the rest of its `DISK_LABEL` bytes hold, with zeros after them. `count type` shows it, and two labels are equal when their cells are equal. The longest file name in the system, `virtio-input.fs`, fills a label. A label is whatever its writer gives it, `display.fs` or `display`, because the type is what records what an entry holds.
+The label is a count followed by as many characters as the rest of its `DISK_LABEL` bytes hold, with zeros after them. `ctype` shows it, and `label?` compares two, a cell at a time, as far as their characters go. A label may have spaces in it: the longest there is, `Shufflepuck Cantina`, has one, and fills a label. A label is whatever its writer gives it, `display.fs` or `display`, because the type is what records what an entry holds.
 
 A block number is two bytes, so a disk has at most 65,536 blocks.
 
@@ -38,7 +37,7 @@ A block number is two bytes, so a disk has at most 65,536 blocks.
 | `DISK_FREE` | nothing: the slot is free | |
 | `DISK_BINARY` | binary, which is memory, read into place when the machine starts (The boot, below) | bytes |
 | `DISK_SOURCE` | source, which is Forth in the form `load` reads and the editor shows: lines of `DISK_LINE` characters, one block's worth to a block | lines |
-| `DISK_APP` | an application, which is source that ends by naming the word that opens its window (`app`, `desk.fs`). Its label is the application's title, and the desktop's menu lists it | lines |
+| `DISK_APP` | an application, which is source that ends by naming the word that opens its window (`app"`, `desk.fs`). Its label is the application's title, and the desktop's menu lists it | lines |
 | `DISK_DATA` | data, which belongs to an application that defines what its bytes mean: a TIFF, the names that go with the image, HexaPaint's canvas, the threshold masks, the viewer's bitmap | bytes |
 | `DISK_INDEX` | index, which is more of the table: its blocks are index blocks | |
 

@@ -8,13 +8,13 @@ The target `screenshot` makes that picture, from a screen saved by the desktop's
 
 ## Starting it
 
-`cmake --build build/cmake --target demo` boots the small AArch64 kernel on QEMU with a display, two disks, a keyboard and a pointer. The kernel runs the word `cold` when it starts, and `cold` runs `desktop`, which brings up QEMU's devices and runs `windows`, which opens the windows and runs the event loop. Whatever is typed at QEMU's serial console also goes to the window in front.
+`cmake --build build/cmake --target demo` boots the small AArch64 kernel on QEMU with a display, three disks, a keyboard and a pointer. The kernel runs the word `cold` when it starts, and `cold` runs `desktop`, which brings up QEMU's devices and runs `windows`, which opens the windows and runs the event loop. Whatever is typed at QEMU's serial console also goes to the window in front.
 
 `cmake --build build/cmake --target demo-boot` starts the same machine with only the kernel's ROM in memory. The machine reads the system from its first disk and compiles the desktop from its source there, printing each file's label on the screen as it reads the file. It then runs the desktop, which starts with no window: the menu lists the applications on the disks, and each is compiled the first time it is picked.
 
 `demo-16` and `demo-boot-16` are the same two for the machine with 16-bit cells, on its own kernel.
 
-A disk has at most 1,024 blocks, the capacity of an 8-inch floppy. The first disk is the one the machine starts from, or the one it is given when its image is already in memory, and it holds source, the names, HexaPaint's canvas, and the viewer's bitmap and gray. The second disk holds the pictures.
+A disk has at most 1,024 blocks, the capacity of an 8-inch floppy. The first disk is the one the machine starts from, or the one it is given when its image is already in memory, and it holds source, the names, HexaPaint's canvas, and the viewer's bitmap and gray. The second disk holds the pictures, and the third the games.
 
 A machine with other devices brings them up itself and then runs `windows`. A machine with only a console uses the console's keys.
 
@@ -43,6 +43,7 @@ The windows:
 - **Calculator** takes digits to make a number. Enter or the space bar pushes it, or duplicates the top when the entry is empty. `+ - * /` work on the top two, `n` negates, `x` swaps, `d` drops, and Backspace removes a digit. The buttons send the same keys.
 - **Words** has the dictionary on the left and a decompiled definition on the right. The dictionary is listed a chain after a chain, as it is searched (`doc/dictionary.md`), and when the window comes to the front after a word has been defined, the list goes to that word, with it at the top. Up and Down move through the dictionary, and Left and Right move by a page. Clicking a name shows it, clicking an underlined word follows it, and Backspace goes back. PgUp and PgDn scroll a long definition, with `[PGUP]` and `[PGDN]` as in the Forth window. With the pointer on a word, a box shows which instruction it is, by its fields.
 - **HexaPaint** has its tools down the left (pencil and brush, eraser and line, rectangle and filled rectangle, oval and filled oval) and its patterns along the bottom. The drawing is saved on the disk.
+- **Shufflepuck Cantina** is a game: a puck on a table, seen from its near end, between your paddle and a rival's. It is on the games' disk, and is compiled when it is picked. It has the whole screen, without the menu bar and the pointer. Your paddle stands where the pointer is, in the near half of the table, and a paddle that is moving when it meets the puck gives it some of its speed. `^Q` closes the game, and `^W` closes it and goes to the next window. The machine with 16-bit cells has room for it when it has booted from its disk (`demo-boot-16`), and not when every application is in its image (`demo-16`).
 
 The editor and the picture are only opened if the machine has a disk.
 
@@ -99,6 +100,7 @@ When a `key` or `click` word returns, its whole window is marked out of date, un
 - To be told whenever the pointer moves, a program stores a word of `( x y win -- )` in `'moved`. The word is run with the pointer's position in the front window, in the coordinates a click uses, and with that window, which may belong to another program. The Words window shows its box this way.
 - To draw over its window straight onto the screen, as the pointer is drawn, a program stores a word of `( on? -- )` in `'overlay`. The word is run with false before anything is painted, to remove what it drew, and with true afterwards, to draw it again. To change what the overlay shows, the program calls `overlays-off`, makes the change, and calls `overlays-on`. The program draws in its window with `win-port ( win -- )`, which clips to the visible part of the window, and returns to the screen's port with `screen-port @ port!`. `keep-bits ( bitmap x y w h -- )` saves the screen's cells under a rectangle and `put-bits` restores them. The Words window's box is drawn this way, so the window is painted once and the box moves over it.
 - To be told when its window comes to the front, a program stores a word of `( win -- )` in the window's `win-front ( win -- a )`. To be told when another window comes in front of it, it stores one in `win-back ( win -- a )`. Each is 0 until a word is stored there. HexaPaint uses both: it reads its canvas from the disk when it comes to the front, and saves the canvas and frees its memory when it goes behind.
+- To have the whole screen, a program opens a window whose frame and title are just outside it: at -1 -19, 2 pixels wider than the screen and 20 higher, so that the inside of the window is the screen. Its `win-front` word calls `cursor-off` and stores a word of `( -- )` in `'whole`, and its `win-back` word stores 0 there. The event loop runs the word in `'whole` on each pass, once everything out of date has been painted. While one is there, no pointer is drawn and a click does not open the menu, so the program may draw straight onto the screen from that word. Its `draw` word must still paint all of the window. The word is run as often as the event loop comes round, so a program that moves things reads the clock (`msecs`). Shufflepuck Cantina works this way (`forth/shufflepuck.fs`).
 - `win-data ( win -- a )` is a cell of the window's record for the program's own use. The picture viewer keeps its record there.
 
 ### Long-running work
@@ -169,8 +171,8 @@ With no disk the two block words stay 0, and the editor and the picture stay clo
 
 ### Adding a program to the system
 
-- The program is a file that ends with a line `app TITLE WORD`, such as `app Calculator calc-open`. `TITLE` is one word: it is the window's title, the menu's line and the file's label on a disk. `WORD ( title -- )` makes the window.
-- `mkdisk` gives a file with such a line the type `DISK_APP` in the disk's index. The desktop lists every file of that type, from every disk the machine has, so a program on a disk of its own is in the menu without a change to the system.
+- The program is a file that ends with a line `app" TITLE" WORD`, such as `app" Calculator" calc-open`. `TITLE` is the window's title, the menu's line and the file's label on a disk. It may have spaces in it, and it is at most as long as a label (`doc/disk.md`): `mkdisk` stops at a longer one. `WORD ( title -- )` makes the window.
+- `mkdisk` gives a file with such a line the type `DISK_APP` in the disk's index. The desktop lists every file of that type, from every disk the machine has, so a program on a disk of its own is in the menu without a change to the system. The games' disk is one (`build/games.img`, the target `games`), and `GAMES_SOURCES` in `cmake/disks.cmake` lists the files that go on it.
 - The file requires each file whose words it uses (`require winplace.fs`). A file that is loaded already is left alone.
 - A program that is to be built into the system's image is a file in `forth/` that `apps.fs` requires. The line that requires it also names the code page the file goes on: `small-page` for a 64K-cell machine and `big-page` for a larger one. The target `examine-16` shows how much room each page has left.
 - A word that another file uses needs a header (`header name : name`). Every other word belongs to its file only, and where the machine compiles the file from its disk, the word's name leaves the dictionary when the file has been read.
@@ -178,4 +180,4 @@ With no disk the two block words stay 0, and the editor and the picture stay clo
 - A variable must be within the 4,096 cells one instruction can reach. A table or a buffer goes between `bulk` and `unbulk`.
 - `check` runs the desktop's test on every machine. To have a window tested, give it a line in the table in `test/deskcheck.c`.
 
-`calc.fs` is the shortest program that has keys, a click and its own rectangle marked out of date. `view.fs` has a task and `win-data`. `paint.fs` has `'track`, `win-front`, `win-back` and the disk.
+`calc.fs` is the shortest program that has keys, a click and its own rectangle marked out of date. `view.fs` has a task and `win-data`. `paint.fs` has `'track`, `win-front`, `win-back` and the disk. `shufflepuck.fs` has the whole screen and the clock.

@@ -530,6 +530,12 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 |---|---|---|
 | `spin` | `( -- a )` |  |
 
+## keymap.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `keymap` | `( -- a )` |  |
+
 ## display.fs
 
 | Word | Stack | Description |
@@ -551,6 +557,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `row` | `( y -- a )` | the first cell of row y |
 | `ink` | `( mask a -- )` |  |
 | `paper` | `( mask a -- )` |  |
+| `prow` | `( x y -- n a )` | a pixel's cell, how far in |
 | `'plot` | `( -- a )` | ( on? x y -- )  where plot goes |
 | `plot` | `( on? x y -- )` |  |
 | `copy-mode` | `( -- )` |  |
@@ -562,6 +569,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `p-gray` | `( -- a )` |  |
 | `p-ltgray` | `( -- a )` |  |
 | `p-dkgray` | `( -- a )` |  |
+| `leftn` | `( n -- mask )` |  |
 | `rgn-clip!` | `( rgn\|0 -- )` |  |
 | `slab` | `( x y n -- )` |  |
 | `solid` | `( on? -- )` |  |
@@ -623,12 +631,6 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `sb-draw` | `( x y -- )` |  |
 | `char-xy` | `( col row -- x y )` |  |
 
-## keymap.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `keymap` | `( -- a )` |  |
-
 ## wm.fs
 
 | Word | Stack | Description |
@@ -648,10 +650,13 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `window` | `( x y w h title draw key click -- win )` |  |
 | `ignore-key` | `( c win -- )` |  |
 | `content` | `( win -- x y )` | inside the frame |
+| `'whole` | `( -- a )` |  |
 | `cursor-off` | `( -- )` |  |
 | `cursor-show` | `( -- )` |  |
+| `pointer-in` | `( -- x y win )` | in the front window's content |
 | `'moved` | `( -- a )` |  |
 | `menu-open` | `( -- a )` |  |
+| `auto` | `( -- a )` |  |
 | `wm-regions` | `( -- )` |  |
 | `inval-rect` | `( x y w h -- )` | on the screen |
 | `inval-rgn` | `( rgn -- )` | on the screen |
@@ -665,8 +670,10 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `win-port` | `( win -- )` |  |
 | `win-inval` | `( x y w h win -- )` | in its content |
 | `refresh` | `( -- )` | paint what is out of date |
+| `win-i` | `( win -- i )` | where it is in wins, or -1 if closed |
 | `held` | `( -- a )` | true while the button is down |
 | `'track` | `( -- a )` |  |
+| `close-at` | `( i -- )` | window i out of wins |
 | `launching` | `( -- )` |  |
 | `launched` | `( -- )` |  |
 | `on-event` | `( type code value -- )` |  |
@@ -694,6 +701,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `indexed?` | `( n -- f )` | has the disk entry n is of an index? |
 | `LABEL-CELLS` | `( -- x )` |  |
 | `label?` | `( label1 label2 -- f )` | are they the same? |
+| `label-text` | `( c-addr u a -- )` | as a label in the cells from a |
 | `label-at` | `( "name" a -- )` |  |
 | `label` | `( "name" -- label )` | laid where data goes |
 | `labelled` | `( label -- first blocks )` |  |
@@ -901,7 +909,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 
 | Word | Stack | Description |
 |---|---|---|
-| `app` | `( "title" "word" -- )` |  |
+| `app"` | `( "title<quote>" "word" -- )` |  |
 | `apps-compiled` | `( -- )` | every application the disks have |
 | `windows` | `( -- )` | ^Q with no window open ends it |
 | `desktop` | `( -- )` | windows, worked by the machine's devices |

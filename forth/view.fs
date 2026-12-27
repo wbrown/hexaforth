@@ -520,4 +520,4 @@ create view-small #48 , #7 , #258 , #276 ,  \ a small screen's
     fb-h @ d# 576 < if view-small else view-place then placed
     r> view-window view-picture ;
 
-app Mandrill view-open
+app" Mandrill" view-open

@@ -40,10 +40,10 @@
 #128 constant disk-gray-blocks
 #32 constant disk-own-blocks
 #32 constant disk-entry
-#16 constant disk-entry-type
-#18 constant disk-entry-first
-#20 constant disk-entry-blocks
-#22 constant disk-entry-where
+#20 constant disk-entry-type
+#22 constant disk-entry-first
+#24 constant disk-entry-blocks
+#26 constant disk-entry-where
 #1 constant disk-binary
 #2 constant disk-source
 #4 constant disk-index

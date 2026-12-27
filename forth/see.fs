@@ -1164,4 +1164,4 @@ create words-place #18 , #32 , #482 , #388 ,
     ['] words-draw ['] words-key ['] words-click window drop
 ;
 
-app Words words-open
+app" Words" words-open
