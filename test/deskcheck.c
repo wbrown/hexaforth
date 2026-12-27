@@ -77,7 +77,7 @@ static bool came_up(char* why), saved(char* why), dithered(char* why), moved(cha
 static bool fused_told(char* why), a_number(char* why), word_told(char* why), box_gone(char* why);
 static bool scrolled_down(char* why), words_marked(char* why), more_above(char* why), more_both(char* why);
 static bool one_cursor(char* why), prints_behind(char* why), keep(char* why), others_same(char* why);
-static bool remember(char* why), lights_right(char* why);
+static bool remember(char* why), lights_right(char* why), free_shown(char* why);
 static bool last_dragged(char* why), free_shown(char* why), not_compiled(char* why);
 static bool sees_all(char* why), memory(char* why), menu_down(char* why), line_shown(char* why);
 static bool sees_label(char* why), sees_shared(char* why), data_place(char* why), see_blocks(char* why), see_none(char* why);
@@ -212,13 +212,15 @@ static check CHECKS[] = {
     // The Forth window is a task of its own.  The check starts a word in
     // it that waits, yielding its turns, until another window comes to the
     // front, and then prints twenty lines.  Then the viewer is brought to
-    // the front.  Because the viewer was dragged earlier, it covers the
+    // the front, by its line in the menu, because the Words window covers
+    // all of its title on the small screen.  Because the viewer was dragged
+    // earlier, it covers the
     // right side of the Forth window, which now scrolls behind it.  The
     // part of the picture that lies over the Forth window must not change.
     // (The word has no name, so that the Words window's list stays as it
     // is.)
     {"a window behind can print and scroll",
-     "':noname top begin pause dup top <> until drop 20 0 do i . cr loop ;\r' 'execute\r' front:viewer away",
+     "':noname top begin pause dup top <> until drop 20 0 do i . cr loop ;\r' 'execute\r' menu pick:viewer away",
      "11-behind", .also = prints_behind},
     {"the Forth window runs as a task", "front:forth", "11-task",
      {{"forth", 12, '=', "18"}, {"forth", 13, '=', "19"}, {"forth", 14, '=', " ok"}}, keep},
@@ -238,8 +240,9 @@ static check CHECKS[] = {
     // The whole screen is invalidated from the prompt.  Every window is
     // repainted, each only where it is visible, so nothing outside the
     // Forth window may change except the right end of the bar, which must
-    // show the bytes free for code and the disk lights.
-    {"a full repaint leaves the other windows as they were", "'0 0 %W %H inval-rect\r'", "12-repainted",
+    // show the bytes free for code, as the machine then prints them, and the
+    // disk lights.
+    {"a full repaint leaves the other windows as they were", "'0 0 %W %H inval-rect\r' 'code-free (.)\r'", "12-repainted",
      .also = others_same},
 
     // The decompiler's tables of names are on the disk.  They are read
@@ -408,7 +411,7 @@ static check CHECKS[] = {
     // dragged over the canvas and back, so that part of the canvas is
     // repainted behind it.  The repaint must come from the disk, because
     // the canvas is no longer in memory.
-    {"the canvas is written to the disk when another window comes to the front", "front:calc", NULL,
+    {"the canvas is written to the disk when another window comes to the front", "menu pick:calc", NULL,
      .also = on_disk},
     {"behind another window it is painted from the disk", "", "16-behind", .also = from_disk},
     {"what was drawn is there when the window has been under another", "menu pick:paint away", "16-again",
@@ -607,10 +610,12 @@ static bool bar_end_is(const char* status, char* why) {
     return(!wrong && compared);
 }
 
-// Checks the end of the bar when the number of free bytes is not known.
-// The digits are read from the bar, from the right, and the whole must
-// then be exactly that number, " code free" and the lights.  (The check
-// 13-free compares the number with the machine's own.)
+// Checks the end of the bar as the desktop comes up, before anything can be
+// typed that would print the number of free bytes.  The digits are read
+// from the bar, from the right, and the whole must then be exactly a
+// number, " code free" and the lights: the number itself is not checked
+// here.  test/boot_test.c compares the number a desktop comes up with, and
+// free_shown() the later ones, with the machine's own.
 static bool lights_right(char* why) {
     char status[COLS] = " code free";
     int end = W - DISKS * the_bar()->light;
@@ -1766,7 +1771,7 @@ static bool prints_behind(char* why) {
 // definition is compiled, so it is checked against what it must show now.
 // Every other pixel outside the Forth window must be as it was kept.
 static bool others_same(char* why) {
-    if (!lights_right(why)) return(false);
+    if (!free_shown(why)) return(false);
     int end = W - DISKS * the_bar()->light - the_bar()->status;
     int changed = 0;
     for(int y=0; y < H; y++) {

@@ -835,23 +835,9 @@ W32+? [if]
 ;
 nearby-end
 
-\ Text is a cell and which character from there is its first.
+\ Text is in cells (chars.fs).
 
 nearby
-header char@ : char@ ( a bit -- c )
-    dup PXSHIFT rshift rot + @
-    swap PXMASK and rshift
-    h# ff and
-;
-
-header ctext : ctext ( cstr -- a i u ) \ of a counted string
-    d# 1 over @ h# ff and
-;
-
-header >chars : >chars ( addr -- a i ) \ of a byte's address
-    dup c> swap OFFSET-MASK and
-;
-
 header chars-width : chars-width ( a i u -- n ) \ in pixels
     rot >r                            ( i u ) ( R: a )
     d# 3 lshift swap d# 3 lshift swap
@@ -866,11 +852,9 @@ header chars-width : chars-width ( a i u -- n ) \ in pixels
     2drop
     r> drop
 ;
-nearby-end
 
-header text-width : text-width ( addr u -- n )
-    >r >chars r> chars-width
-;
+: char-width ( c -- n ) glyph# ginfo h# 1f and ;
+nearby-end
 
 $20 constant MAX-ROWS    \ the highest a font may be
 $80 constant MAX-GLYPHS  \ the most that one call will draw
@@ -1448,10 +1432,6 @@ header draw-chars : draw-chars ( a i u x y -- )
         exit
     then
     true text-busy !  (draw-chars)  d# 0 text-busy !
-;
-
-header draw-text : draw-text ( addr u x y -- )
-    >r >r >r >chars r> r> r> draw-chars
 ;
 
 header draw-char : draw-char ( c x y -- )

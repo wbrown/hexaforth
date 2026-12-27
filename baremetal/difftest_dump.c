@@ -1,6 +1,6 @@
 // difftest_dump.c - runs test programs on the reference VM (vm.c) and dumps
 // each program's image together with the machine state it halts in.
-// difftest.c replays the cases on the AArch64 kernels, and rtl/tb.cpp
+// difftest.c replays the cases on the kernels, and rtl/tb.cpp
 // replays them on the Verilog.
 //
 // The sets of cases:

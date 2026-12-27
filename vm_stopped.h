@@ -114,6 +114,10 @@ typedef struct {
     // and `line_text` are still those of the line that is done, and `line`
     // is 0 before the first line.  NULL for no such call.
     void (*line_begins)(context *ctx);
+    // Called when the machine asks whether there is a key (port 0xe1).
+    // What it has drawn and printed is then there to look at.  NULL for no
+    // such call.
+    void (*key_asked)(context *ctx);
 } vm_stops;
 
 extern vm_stops STOPS;

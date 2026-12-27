@@ -77,7 +77,7 @@ include(cmake/disks.cmake)              # what makes a disk, the source that goe
 include(cmake/machines.cmake)           # the machines of util/machines: the images, disks, tests and reports of each
 include(cmake/reports.cmake)            # the reports of the first machine
 include(cmake/glossary.cmake)           # the glossary of the words, generated from the source
-include(cmake/kernels.cmake)            # the AArch64 kernels, and the desktop on QEMU
+include(cmake/kernels.cmake)            # the kernels, and the desktop on QEMU
 include(cmake/verilog.cmake)            # the Verilog, its tests, and synthesis
 include(cmake/bench.cmake)              # the benchmarks
 include(cmake/gates.cmake)              # how big the CPU is beside two others

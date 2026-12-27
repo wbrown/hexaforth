@@ -8,7 +8,7 @@ require text.fs  require winplace.fs
 
 create wi 0 ,           \ a loop counter
 
-create 'tok 0 ,        \ ( addr u xt|-1 -- )  what a token
+create 'tok 0 ,        \ ( a i u xt|-1 -- )  what a token
                        \ goes to
 create 'nl 0 ,         \ and a new line
 create sind 0 ,        \ how far lines are indented
@@ -54,11 +54,11 @@ create k-tick   ," [']"
 create k-fetch  ," @"
 create k-store  ," !"
 
-: tok ( addr u xt -- )
-    squiet @ if drop 2drop exit then
+: tok ( a i u xt -- )
+    squiet @ if 2drop 2drop exit then
     'tok @ execute  d# 0 sfresh !
 ;
-: wt  ( cstr -- ) >c count d# -1 tok ;
+: wt  ( cstr -- ) ctext d# -1 tok ;
 : snl ( -- )
     squiet @ sfresh @ or if exit then 'nl @ execute
     true sfresh ! ;
@@ -266,16 +266,18 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 : sraw ( w -- )
     dup smach !  d# -1 sgap !
     sb-begin [char] [ emit h4 [char] ] emit sb-end
-    sb sbn @ d# -1 tok
+    sb d# -1 tok
     d# 0 smach !
 ;
-: hname ( hdr -- addr u ) CELL2 + name> ;
+: hname ( hdr -- a i u ) CELL2 + name> ;
+
+: stores? ( a i u -- f ) \ does it end with a !
+    + 1- d# 3 lshift char@ [char] ! = ;
 
 : sname ( hdr -- ) \ and a new line after one that stores
-    dup hname rot hxt
-    >r 2dup + 1- c@ r> swap >r
+    dup hxt >r  hname 3dup stores?  r> swap >r
     tok
-    r> [char] ! = if snl then
+    r> if snl then
 ;
 
 \ the record of a word the boot compiled that only pushed n
@@ -351,13 +353,13 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
     dup xt? if
         dup xt>hdr ?dup if nip k-tick wt sxname exit then
     then
-    sb-begin . sb-end  sb sbn @ 1- d# -1 tok
+    sb-begin . sb-end  sb 1- d# -1 tok
 ;
 
 : slink ( xt -- ) \ a word by name, or by address
     dup xt>hdr ?dup if nip sxname exit then
     sb-begin [char] $ emit dup h4 sb-end
-    >r sb sbn @ r> tok
+    >r sb r> tok
 ;
 
 \ fused.fs's table is fields of sixteen bits, the first of a
@@ -619,9 +621,9 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
     drop
 ;
 
-: ttok ( addr u xt -- )
+: ttok ( a i u xt -- )
     drop  sfresh @ if sind @ INDENT-COLS * sspaces then
-    type space
+    type-chars space
 ;
 
 : names-done ( were-in -- ) 0= if names-unload then ;
@@ -869,25 +871,27 @@ create hovw 0 ,
     d# 1 nmt +!
 ;
 
-: gtok ( addr u xt -- )
+: gtok ( a i u xt -- )
     >r  dup lku !  gwrap  sfresh @ 0= if gsep then
     r@ 0< 0= F-UNDER and  sbold @ F-BOLD and or
     sital @ F-LEAN and or  gface
-    swap >chars rot wtext text-add
+    wtext text-add
     r> glink  smach @ if ginstr  srow @ sgap ! then
     lku @ 1+ scol +!
 ;
 
 \ ---- the box that says an instruction's number and fields
 
-: nth-name ( n table -- addr u ) \ of counted strings end to end
-    >c swap negate
+\ of counted strings end to end: the first's count is at
+\ character 0 of the table
+: nth-name ( n table -- a i u )
+    d# 0 rot negate                         ( a i -n )
     begin
         dup
     while
-        swap count + swap 1+
+        >r  2dup d# 3 lshift char@ + 1+  r> 1+
     repeat
-    drop count
+    drop  2dup d# 3 lshift char@  swap 1+ swap
 ;
 
 : .delta ( n c -- ) \ how a stack moves, after its letter
@@ -900,16 +904,16 @@ create hovw 0 ,
 
 : .mach ( w -- )
     dup h4 space
-    dup d# 10 rshift d# 3 and f-in nth-name type space
-    dup d# 4 rshift d# 15 and f-op nth-name type space
-    dup d# 8 rshift d# 3 and f-out nth-name type
+    dup d# 10 rshift d# 3 and f-in nth-name type-chars space
+    dup d# 4 rshift d# 15 and f-op nth-name type-chars space
+    dup d# 8 rshift d# 3 and f-out nth-name type-chars
     dup d# 2 rshift d# 3 and [char] d .delta
     d# 3 and [char] r .delta
 ;
 
 : hov-box ( -- ) \ under the words, or over the last lines
     hov @ sb-begin .mach sb-end
-    sbn @ d# 3 lshift d# 6 + hovw !
+    sb nip nip d# 3 lshift d# 6 + hovw !
     hovp @ 1+ @ h# 3f and d# 3 lshift d# 110 +
     wwin @ CELL2 + @ d# 2 - hovw @ - min  d# 108 max  hovx !
     hovp @ @ wsrc @ -
@@ -1028,7 +1032,7 @@ create wmade 0 ,  \ the header laid last when the list went
     while
         wi @ wtop @ + wsel @ = inverse !
         dup hname d# 13 min
-        d# 2  wi @ d# 4 lshift  draw-text
+        d# 2  wi @ d# 4 lshift  draw-chars
         d# 0 inverse !
         next-hdr
         d# 1 wi +!
@@ -1142,7 +1146,7 @@ header words-click : words-click ( x y win -- )
     drop
 ;
 
-create words-place #1 , #32 , #482 , #388 ,
+create words-place #18 , #32 , #482 , #388 ,
 
 : words-open ( title -- ) \ makes its window
     words-cells halloc words-at

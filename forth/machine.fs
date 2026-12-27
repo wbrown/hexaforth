@@ -49,26 +49,3 @@ header with-room
     ['] (with-room) catch if 2drop drop false else true then
     r> himem !
 ;
-
-\ ---- fields, at the address of a byte
-
-header l@ : l@ ( a -- x ) h# ffffffff field@ ;
-header l! : l! ( x a -- ) h# ffffffff field! ;
-
-header be16@ : be16@ ( a -- x )
-    dup c@ d# 8 lshift swap 1+ c@ or ;
-header be32@ : be32@ ( a -- x )
-    dup be16@ d# 16 lshift swap d# 2 + be16@ or ;
-
-header be32! : be32! ( x a -- )
-    >r
-    dup d# 24 rshift r@ c!
-    dup d# 16 rshift r@ 1+ c!
-    dup d# 8 rshift r@ d# 2 + c!
-    r> d# 3 + c!
-;
-
-header be64! : be64! ( x a -- )
-    over d# 32 rshift over be32!
-    d# 4 + be32!
-;

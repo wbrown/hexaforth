@@ -27,6 +27,14 @@ void tables_are(const char* dir);
 // allocated array at `*numbers`, which the caller frees.
 int table(const char* file, const char* name, int64_t** numbers, int count);
 
+// Returns the number a source file gives with `NUMBER constant NAME`.  The
+// program exits if the file has no such line.
+int64_t constant(const char* file, const char* name);
+
+// Returns true if a source file defines a word with `: NAME` and gives it
+// no header, so that the word is the file's own.
+bool own_word(const char* file, const char* name);
+
 // A font in the layout mono.fs describes, read from the file named after
 // it (mono.fs, sans.fs, spin.fs).  The table is:
 //

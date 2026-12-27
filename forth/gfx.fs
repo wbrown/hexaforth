@@ -26,22 +26,23 @@ header frame-rect : frame-rect ( on? x y w h -- )
 ;
 
 \ sb-begin sends emit to a buffer, sb-end puts it back, and
-\ sb-draw draws the buffer
+\ sb-draw draws the buffer: a counted string
 
 create sbuf #64 allot
-header sb : sb ( -- a ) sbuf >c ;
-header sbn create sbn 0 ,
 create sb-old 0 ,
 
+header sb : sb ( -- a i u ) \ what was sent
+    sbuf ctext ;
+
 : sb-emit ( c -- )
-    sbn @ d# 63 < if sb sbn @ + c! d# 1 sbn +! else drop then
+    sbuf @ h# ff and d# 63 < if sbuf char-add else drop then
 ;
 
 header sb-begin : sb-begin ( -- )
-    d# 0 sbn !  'emit @ sb-old !  ['] sb-emit 'emit ! ;
+    d# 0 sbuf !  'emit @ sb-old !  ['] sb-emit 'emit ! ;
 header sb-end : sb-end   ( -- ) sb-old @ 'emit ! ;
 header sb-draw : sb-draw  ( x y -- )
-    >r >r sbuf d# 0 sbn @ r> r> draw-chars ;
+    >r >r sb r> r> draw-chars ;
 
 \ characters of 8 by 16 pixels, from 2 in from the corner
 header char-xy : char-xy ( col row -- x y )

@@ -4,8 +4,8 @@
 create indexed 0 ,  \ bit d: disk d's first block is an index
 
 : index? ( d -- f )
-    DISK-SHIFT lshift ['] block catch if drop false exit then
-    ENTRY-TYPE + uw@ TYPE-INDEX =
+    DISK-SHIFT lshift ['] cblock catch if drop false exit then
+    ENTRY-TYPE ifield TYPE-INDEX =
 ;
 
 \ the word a machine has if its other disks are reached another
@@ -31,52 +31,72 @@ header find-disks
 
 \ An entry's number counts through the disks, ENTRIES to a disk.
 header entry@
-: entry@ ( n -- e ) \ as a byte's address
-    ENTRIES u/mod DISK-SHIFT lshift block
-    swap ENTRY-BYTES * + ;
+: entry@ ( n -- e ) \ its first cell, in the block's buffer
+    ENTRIES u/mod DISK-SHIFT lshift cblock
+    swap ENTRY-BYTES BYTESHIFT rshift * + ;
 
 header indexed?
 : indexed? ( n -- f ) \ has the disk entry n is of an index?
     ENTRIES u/mod nip  indexed @ swap rshift d# 1 and ;
 
-: same-chars? ( a1 a2 u -- f )
-    >r over - r> swap >r bounds  ( end a1 ) ( R: a2 less a1 )
+\ A label is a counted string: an entry starts with its own.
+
+\ the cells a label is kept in, the most an entry has room for
+header LABEL-CELLS
+meta disk-entry-type cell-bytes / target constant LABEL-CELLS
+
+\ a cell at a time; of the last, only what is among the u
+: same-chars? ( a1 a2 u -- f ) \ the first u of each; u is not 0
+    >r over - r> swap >r                ( a u ) ( R: a2 less a1 )
     begin
-        2dup xor
+        over dup @ swap r@ + @ xor      ( a u x ) \ 0 if the same
+        over CELLB >
     while
-        dup c@ over r@ + c@ <> if 2drop rdrop false exit then
-        1+
+        if 2drop rdrop false exit then
+        CELLB -  swap 1+ swap
     repeat
-    2drop rdrop true
+    rdrop  swap CELLB swap - d# 3 lshift lshift  nip 0=
 ;
 
 header label?
-: label? ( c-addr u e -- f ) \ has the entry at e that label?
-    2dup c@ = if 1+ swap same-chars? exit then
-    drop 2drop false
+: label? ( label1 label2 -- f ) \ are they the same?
+    over @ h# ff and 1+ same-chars? ;
+
+\ the name, as a label in the cells from a
+header label-at
+: label-at ( "name" a -- )
+    d# 0 over !  >r  parse-name bounds      ( end c-addr )
+    begin 2dup xor while
+        dup c@ r@ char-add  1+
+    repeat
+    2drop rdrop
 ;
 
+header label
+: cw-label ( "name" -- label ) \ laid where data goes
+    align here dup label-at  LABEL-CELLS >c tallot ;
+
 \ from entry n on; a disk's first entry is the disk's own
-: find-label ( c-addr u n -- n'|0 )
-    dup ENTRIES DRIVES * = if drop 2drop d# 0 exit then
+: find-label ( label n -- n'|0 )
+    dup ENTRIES DRIVES * = if 2drop d# 0 exit then
     dup ENTRIES 1- and 0= if
         dup indexed? if 1+ else ENTRIES + then
         find-label exit
     then
-    >r  2dup r@ entry@ label? if 2drop r> exit then
-    r> 1+ find-label
+    2dup entry@ label? if nip exit then
+    1+ find-label
 ;
 
 : its-blocks ( n -- first blocks ) \ of entry n
     dup entry@ >r
-    ENTRIES u/mod nip DISK-SHIFT lshift  r@ ENTRY-FIRST + uw@ +
-    r> ENTRY-BLOCKS + uw@
+    ENTRIES u/mod nip DISK-SHIFT lshift  r@ ENTRY-FIRST ifield +
+    r> ENTRY-BLOCKS ifield
 ;
 
 \ On the first disk that has the label; no blocks if none has.
 \ The label is not to be in the block's buffer.
 header labelled
-: labelled ( c-addr u -- first blocks )
+: labelled ( label -- first blocks )
     d# 0 find-label dup if its-blocks exit then d# 0
 ;
 
@@ -156,13 +176,11 @@ bulk
 create own-ix
     meta disk-own-blocks 4 * cell-bytes * target allot
 unbulk
-create "own-names"
-    'o' c, 'w' c, 'n' c, '-' c, 'n' c, 'a' c, 'm' c, 'e' c,
-    's' c,
+create t-own ," own-names"
 
 : own-where ( -- f ) \ is there anywhere to keep them?
     own-kept @ if true exit then
-    "own-names" >c d# 9 labelled  dup 0= if nip exit then
+    t-own labelled  dup 0= if nip exit then
     OWN-BLKS min own-kept CELL2 + !  own-kept !
     BLKCELLS own-fill !  true
 ;
@@ -365,8 +383,7 @@ header dotted
     swap if 2drop [char] . emit else nip . then ;
 
 \ ( label i n -- ): says that block i of the n that a file has
-\ starts, or with 0 for i that the file does.  The label is a
-\ counted string's cell.
+\ starts, or with 0 for i that the file does.
 header 'block-said create 'block-said 0 ,
 meta t' dotted t' 'block-said tvar! target
 
@@ -386,22 +403,24 @@ meta t' dotted t' 'block-said tvar! target
     rdrop 2drop drop
 ;
 
-\ the cells a label is kept in, the most an entry has room for
-meta disk-entry-type cell-bytes / target constant LABEL-CELLS
-
 : source? ( type -- f ) dup TYPE-SOURCE = swap TYPE-APP = or ;
 
-header include-named
-: include-named ( c-addr u -- ) \ the source of that label
-    line-ends  align
-    2dup type space  true line-said !
-    here >c 2dup c!  1+ swap  dup >r  cmove \ out of the buffer
-    here >c 1+ r>  d# 0 find-label
+: source-blocks ( label -- first end ) \ it throws if none has it
+    d# 0 find-label
     dup 0= d# 38 -throw
-    dup entry@ ENTRY-TYPE + uw@ source? 0= d# 38 -throw
-    its-blocks over +  LABEL-CELLS halloc   ( first end label )
-    here over LABEL-CELLS cells-move  dup >r
-    own-names >r >r >r >r >r >r
+    dup entry@ ENTRY-TYPE ifield source? 0= d# 38 -throw
+    its-blocks over +
+;
+
+\ Drawing borrows the cells at here, so the label is copied
+\ before it is typed.
+header include-named
+: include-named ( label -- ) \ the source of that label
+    LABEL-CELLS halloc  tuck LABEL-CELLS cells-move  dup >r
+    line-ends  dup ctype space  true line-said !
+    dup ['] source-blocks catch
+    ?dup if r> LABEL-CELLS hgive throw then
+    rot own-names                           ( first end label' ) >r >r >r >r >r >r
     ['] file-blocks catch  dup if nip nip nip then
     r> r> r> r> r> r> own-done  r> LABEL-CELLS hgive
     cp @ SCRATCH0 u< 0= if drop d# -8 then  \ in the scratch
@@ -409,7 +428,8 @@ header include-named
 ;
 
 header include
-: include-label ( "label" -- ) parse-name include-named ;
+: include-label ( "label" -- )
+    align here dup label-at include-named ;
 
 \ A file that has been required has a word of its name, which
 \ does nothing.

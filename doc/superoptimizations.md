@@ -138,7 +138,7 @@ Fetching a variable is one instruction, just like using a stack cell; what the s
 
 ### Many values: variables, saved only on re-entry
 
-`copy-bits` and `draw-text` each have a great many values in play. A record reached through a pointer would cost a fetch of the pointer, an add and a fetch for each value, against one instruction for a variable; that was tried, and cost the drawing benchmark a fifth of its cycles (6ef65be). So they are variables in one contiguous block, with a busy flag that says whether the word is already running. If it is, the block is copied aside with `cells-move` (`borrow`) and copied back afterwards. The copying is paid for only on re-entry (056331f).
+`copy-bits` and `draw-chars` each have a great many values in play. A record reached through a pointer would cost a fetch of the pointer, an add and a fetch for each value, against one instruction for a variable; that was tried, and cost the drawing benchmark a fifth of its cycles (6ef65be). So they are variables in one contiguous block, with a busy flag that says whether the word is already running. If it is, the block is copied aside with `cells-move` (`borrow`) and copied back afterwards. The copying is paid for only on re-entry (056331f).
 
 ### A task saves its state on its own return stack
 
@@ -689,7 +689,7 @@ The general rule: two shifts by the same count need one push of the count, with 
 
 ### A value computed from another goes to R before the other is consumed
 
-Found in `field@`, which is `c@` and `uw@`. It takes the address of a byte and returns the field of the cell from that byte up. The address is needed twice: for the cell it is in, and for the byte's place in that cell. `ca` is the address, and R holds the mask. As it was (10, between `>r` and `r> and`):
+Found in `field@`, which `c@` runs on into. It takes the address of a byte and returns the field of the cell from that byte up. The address is needed twice: for the cell it is in, and for the byte's place in that cell. `ca` is the address, and R holds the mask. As it was (10, between `>r` and `r> and`):
 
     3                           ca 3
     (N->IN IN>>T ->T d+0)       ca c              the cell's address; ca kept
@@ -1002,11 +1002,11 @@ That saves one instruction where the word is, and one jump every time it runs. W
 
 Such a word names the word it falls through into (`;into field@`, `cross.fs`), and the build stops if another definition comes between the two. A definition whose last word returns for it (`inline;`), which makes an exit redundant, still ends with `;fallthru`.
 
-Only one word can be directly before another. Of the words that end in `field@`, that word is `c@`, which runs most often, and `uw@` jumps. These words are placed this way in the kernel: `0>` before `>`, `0<>` before `<>`, `space` before `emit`, `hi16` before `lo16`, `count`, `c@` and `field@`, `c!` before `field!`, `depth` before `-`, `d2*` before `d+`, `samename?` before `same-cells?`, `,` before `allot`, `parse-name` before `parsed`, `-throw` before `throw`, `landing` before `near`, `mkheader` before `sync`, `:` before `]`, `else` before `then`, `loop` before `resolveleaves`, `main` before `quit`; and in the virtio disk's driver `vstatus` before `v!` and `vwrite` before `vio`.
+Only one word can be directly before another. These words are placed this way in the kernel: `0>` before `>`, `0<>` before `<>`, `space` before `emit`, `hi16` before `lo16`, `count`, `c@` and `field@`, `c!` before `field!`, `type` before `type-chars`, `depth` before `-`, `d2*` before `d+`, `samename?` before `same-cells?`, `,` before `allot`, `parse-name` before `parsed`, `-throw` before `throw`, `landing` before `near`, `mkheader` before `sync`, `:` before `]`, `else` before `then`, `loop` before `resolveleaves`, `main` before `quit`; and in the virtio disk's driver `vstatus` before `vreg!`, `vdisk?` before `vkind?` and `vwrite` before `vio`.
 
-Twelve more are placed away from their neighbours in the source, because the word each one ends in is defined elsewhere: `prev` before `1-`; `i@` before `uw@` and `i!` before `w!`, on machines where a cell is wider than an instruction; `source` before `2@`; `unparsed` before `/string`; `isvoid` before `-throw`, which is before `throw`; `inline;` before `code,`; `recurse` before `compile,`, which is before `execute`; `create` before `constant`, which is before `exit,`; and `afresh` before `prompting`.
+Others are placed away from their neighbours in the source, because the word each one ends in is defined elsewhere: `prev` before `1-`; `i!` before `w!`, on machines where a cell is wider than an instruction; `source` before `2@`; `unparsed` before `/string`; `isvoid` before `-throw`, which is before `throw`; `inline;` before `code,`; `recurse` before `compile,`, which is before `execute`; `create` before `constant`, which is before `exit,`; and `afresh` before `prompting`.
 
-Where several words end in the same word, the one that runs most often during a boot is placed before it. `disasm_hex IMAGE.hex NAME... --counts WORK` reports how often each is entered, from the work that `compiling-32`, and the same target for each other machine, writes. So `prev` is before `1-` and `adepth` jumps; `isvoid` is before `-throw` and `newpage?` jumps; `inline;` is before `code,` and `if` jumps. `i@` matters most: the nucleus's peephole enters it for every instruction it examines, and each entry now saves a jump.
+Where several words end in the same word, the one that runs most often during a boot is placed before it. `disasm_hex IMAGE.hex NAME... --counts WORK` reports how often each is entered, from the work that `compiling-32`, and the same target for each other machine, writes. So `prev` is before `1-` and `adepth` jumps; `isvoid` is before `-throw` and `newpage?` jumps; `inline;` is before `code,` and `if` jumps.
 
 ### A word that is another word's instructions
 

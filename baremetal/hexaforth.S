@@ -103,6 +103,7 @@ STK     .req    x27     // host address of the data stack; the return stack foll
 PROF    .req    x28     // with -DPROFILE: a count for each instruction address
 GOVN    .req    x29     // with -DIPS: instructions left before the time is looked at
 GOVT    .req    x18     // and the time before which the next of them may not start
+RUNNING .req    x8      // with -DSTRICT: the address of the current instruction
 INS     .req    x9      // current instruction
 INSw    .req    w9
 IO      .req    x10     // IN on the way into the ALU, OUT on the way out
@@ -152,6 +153,10 @@ governed:
         ldr     x16, [PROF, PC, lsl #3]         // count this instruction
         add     x16, x16, #1
         str     x16, [PROF, PC, lsl #3]
+#endif
+#ifdef STRICT
+        mov     RUNNING, PC                     // PC is the return address by the time an
+                                                // instruction that also returns can trap
 #endif
         ldrh    INSw, [MEM, PC, lsl #1]
         add     PC, PC, #1
@@ -385,7 +390,7 @@ fix_r:  tbz     RD, #63, next
 trap:                                      // '!' and the address of the instruction
         mov     w10, #'!'
         str     w10, [UART]
-        sub     PC, PC, #1
+        mov     PC, RUNNING
         mov     w11, #28
 1:      lsr     x10, PC, x11
         and     w10, w10, #15

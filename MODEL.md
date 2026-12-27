@@ -57,7 +57,7 @@ A machine with 16-bit cells can have 65,536 of them, which is 128KB.
 
 Text is a convention of the Forth system. Characters are packed into cells starting from the low end. Words that handle whole strings can work a cell at a time, as the dictionary search, the glyphs and the image viewer do, and words that handle single characters fetch a cell and shift.
 
-`c@`, `c!`, `char+` and the rest of standard Forth's character words are ordinary Forth words, outside the machine, so how they represent a character's address is up to them. In the Forth system a character's address is its cell's address times the number of bytes in a cell, plus its position in the cell. Such an address reaches all of memory when cells are 64 or 32 bits and only the first 32,768 cells when they are 16 bits, so the kernel keeps its text in those cells. A program that wanted text anywhere in memory would use segments instead, with a variable per task holding the cell where character addresses start and `c@` working out the cell and the shift from it.
+`c@`, `c!`, `char+` and the rest of standard Forth's character words are ordinary Forth words, outside the machine, so how they represent a character's address is up to them. In the Forth system a character's address is its cell's address times the number of bytes in a cell, plus its position in the cell. Such an address reaches all of memory when cells are 64 or 32 bits and only the first 32,768 cells when they are 16 bits, so the text the interpreter reads, which is the line typed and the block's buffer, is in those cells. Everywhere else the system has text by the cell: a cell, which character from there is the first, and how many there are (`forth/chars.fs`). Such text may be anywhere in memory on every machine.
 
 ## Variables
 
@@ -83,7 +83,7 @@ A machine's layout is in whole pages, because code must start on a page boundary
 
 A header in the Forth system's dictionary holds a word's execution token in one cell and uses the top bit of that cell to flag an immediate word. With 16-bit cells a token then has fifteen bits, so the Forth system executes only in the first 32,768 instructions, although the machine can execute anywhere in its memory (rule 5).
 
-The Forth system's character words take a byte address. With 16-bit cells a byte address is twice the cell address and must fit in a cell, so those words reach only the first 32,768 cells, although the machine itself addresses cells and fetches or stores any of them (Memory, above).
+The standard's character words, which the interpreter reads its input with, take a byte address. With 16-bit cells a byte address is twice the cell address and must fit in a cell, so those words reach only the first 32,768 cells, although the machine itself addresses cells and fetches or stores any of them (Memory, above).
 
 The Forth system's layout of the 16-bit machine that is built and tested, which has 65,536 cells, therefore has its code and everything it reaches by a byte address in the lower half of memory:
 
@@ -234,7 +234,7 @@ The Forth system takes the pixel order, the polarity and the row layout from the
 
 | Implementation | How the bitmap is shown | Limits |
 |---|---|---|
-| the AArch64 kernels, on QEMU | a bridge, `baremetal/ramfb.S`, copies it into the true-colour buffer that `ramfb` expects whenever the machine asks for a key, at most 32 times a second | a program that draws for a long time is seen only when it next asks for a key, and the bridge handles only the hosted machine's pixel order, polarity and row layout |
+| the kernels, on QEMU | a bridge, `baremetal/ramfb.S` for the AArch64 kernels and `baremetal/ramfb-thumb.S` for the 16-bit one, copies it into the true-colour buffer that `ramfb` expects whenever the machine asks for a key, at most 32 times a second | a program that draws for a long time is seen only when it next asks for a key, and the bridges handle only the hosted machine's pixel order, polarity and row layout |
 | `vm.c` | it writes out its memory when it stops, and `util/screen.c` extracts the display from that | |
 | the Verilog | it only keeps the bitmap in its memory | |
 
@@ -255,7 +255,7 @@ A port that a machine lacks reads as zero and ignores what is written to it. The
 | `0xc3` | | the address of a memory cell that holds a cell address: the address it holds is replaced by the form the device takes | all | the same |
 | `0xd0`, `0xd1` | the depth of the data stack, of the return stack | sets it | all | Stacks, above |
 | `0xe0` | a character from the console, when there is one | a flag: non-zero starts the trace of instructions, and zero stops it | all for a read, VM for a write | the write is `trace-on` and `trace-off` in `vm_opcodes.h`, for debugging. While the trace is on, the reference VM reports each instruction that runs in code defined since the image was loaded, with the instruction's fields and both stacks |
-| `0xe1` | true if a character is waiting | | all | the reference VM reports that a character is always waiting, and then waits for one |
+| `0xe1` | true if a character is waiting | | all | the reference VM reports that a character is always waiting, and then waits for one. The Forth system's `key` runs the other tasks for as long as this port reads false, so they run while a kernel waits for a character, and on the reference VM they run only when a program calls `pause`. How many turns a task has had by the time the next line is typed therefore differs between the two |
 | `0xf0` | | a cell written sends its low byte followed by stray bytes | VM | `8emit` in `vm_opcodes.h`, for debugging; it is still faulty |
 | `0xf1` | | a character to the console | all | |
 
@@ -270,9 +270,9 @@ A device is outside the machine: a driver written in Forth reaches it through po
 | keyboard and pointer | a word that passes their events to `on-event` (`wm.fs`) | |
 | disk | two words: one to read a 1,024-byte block and one to write it | the kernel's vectors `'blk-read` and `'blk-write` (`nuc.fs`), which `blocks.fs` builds on |
 
-The machine the AArch64 kernels run on has QEMU's virtio keyboard, pointer and disk, reached through `0xc0` to `0xc3` (`virtio-disk.fs`, which is in that machine's ROM, and `virtio.fs` and `virtio-input.fs`). Its device cells are QEMU's 32 virtio-mmio slots in order, 512 bytes each, and the address a device takes there is the cell's 64-bit physical address.
+The machine the kernels run on has QEMU's virtio keyboard, pointer and disk, reached through `0xc0` to `0xc3` (`virtio-disk.fs`, which is in that machine's ROM, `virtio-input.fs`, and `virtio.fs`, which both use). Its device cells are QEMU's 32 virtio-mmio slots in order, 512 bytes each, and the address a device takes there is the cell's 64-bit physical address.
 
-The 16-bit kernel, `baremetal/hexaforth-thumb.S`, runs on the same devices, and its system has the disks so far. QEMU's registers there are 32 bits and take no access of another size, so a register is two of that machine's device cells, the low half first. A read of either half reads the register and returns that half. A write of the low half is held, and a write of the high half then writes the whole register, so a driver writes the low half first and always writes both. The 64-bit address a device takes fills four cells, whether they are device cells (`0xc2`) or cells of memory (`0xc3`).
+The 16-bit kernel, `baremetal/hexaforth-thumb.S`, runs on the same devices with the same drivers. QEMU's registers there are 32 bits and take no access of another size, so a register is two of that machine's device cells, the low half first. A read of either half reads the register and returns that half. A write of the low half is held, and a write of the high half then writes the whole register, so a driver writes the low half first and always writes both. The 64-bit address a device takes fills four cells, whether they are device cells (`0xc2`) or cells of memory (`0xc3`).
 
 ### Disk
 

@@ -313,7 +313,7 @@ static check CHECKS[] = {
     {"the halves of 32 bits", "305419896 hi16 305419896 lo16", 2, {4660, 22136}, NULL, 32},
     // Sixteen-bit fields compiled into the data, and read by the cell they
     // start in and a byte offset.
-    {"fields of sixteen bits, laid and read", "create q 4660 w, 22136 w, 4369 w,  q >c uw@  q 2 ifield  q 4 ifield",
+    {"fields of sixteen bits, laid and read", "create q 4660 w, 22136 w, 4369 w,  q 0 ifield  q 2 ifield  q 4 ifield",
      3, {4660, 22136, 4369}},
     {"three cells turned", "1 2 3 rot  1 2 3 -rot", 6, {2, 3, 1, 3, 1, 2}},
     {"two pairs changed over, and one copied", "1 2 3 4 2swap", 4, {3, 4, 1, 2}},
@@ -325,7 +325,24 @@ static check CHECKS[] = {
      8, {-4, -1, -5, -1, 5, 0, 5, 0}},
     {"characters stored and fetched",
      "create buf 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,  buf >c 16 65 fill  66 buf >c c!\n"
-     "buf >c c@  buf >c 5 + c@  buf >c count nip  4660 buf >c 2 + w!  buf >c 2 + uw@", 4, {66, 65, 66, 4660}},
+     "buf >c c@  buf >c 5 + c@  buf >c count nip  4660 buf >c 2 + w!  buf 2 ifield", 4, {66, 65, 66, 4660}},
+    // Text in cells (chars.fs): a character is stored and fetched by its
+    // cell and how many bits from there it is.  The cell stored in is all
+    // ones, so that a store that changed its neighbours would show.
+    {"characters by the cell",
+     "create w -1 , -1 , -1 , -1 , -1 , -1 , -1 , -1 ,\n"
+     "65 w 40 char!  66 w 0 char!  w 40 char@  w 0 char@  w 8 char@  w 32 char@  w 48 char@", 5, {65, 66, 255, 255, 255}},
+    {"a counted string, added to and typed",
+     "create w 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,  97 w char-add  98 w char-add  99 w char-add  100 w char-add\n"
+     "w ctext nip nip  w 32 char@  w ctype", 2, {4, 100}, "w ctype abcd ok"},
+    // Labels are compared a cell at a time.  What follows a label in its
+    // last cell is not part of it, so it may be anything.
+    {"labels that are the same, that differ, and that differ in length",
+     "create p 16 >c allot  create q 16 >c allot\n"
+     "p label-at calc  q label-at calc  122 q 40 char!  p q label?\n"
+     "q label-at calm  p q label?  q label-at cal  p q label?  q label-at calcs  p q label?\n"
+     "p label-at files-in-a-row  q label-at files-in-a-row  p q label?  q label-at filed-in-a-row  p q label?",
+     6, {-1, 0, 0, 0, -1, 0}},
     {"characters moved, and moved over themselves",
      "create buf 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,  66 buf >c c!  67 buf >c 1+ c!  68 buf >c 2 + c!\n"
      "buf >c buf >c 8 + 3 cmove  buf >c 8 + c@  buf >c 10 + c@\n"
@@ -504,9 +521,9 @@ static check CHECKS[] = {
      5, {1, 2, 3, 4, 5}},
     {"every character a name can have", ": " EVERY " 5 ; " EVERY, 1, {5}},
     {"and they come back as they were",
-     NEWEST ": " EVERY " 5 ; newest 2 + name> type", 0, {0}, "type " EVERY " ok"},
+     NEWEST ": " EVERY " 5 ; newest 2 + name> type-chars", 0, {0}, "type-chars " EVERY " ok"},
     {"a name of every letter",
-     NEWEST ": abcdefghijklmnopqrstuvwxyz 6 ; newest 2 + name> type", 0, {0}, "type abcdefghijklmnopqrstuvwxyz ok"},
+     NEWEST ": abcdefghijklmnopqrstuvwxyz 6 ; newest 2 + name> type-chars", 0, {0}, "type-chars abcdefghijklmnopqrstuvwxyz ok"},
 
     // Text is read a name at a time (parse-name) and up to a delimiter
     // (parse).  Blanks before a name are passed over, however many there

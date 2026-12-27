@@ -5,9 +5,6 @@ create con-y 0 ,                \ in pixels
 
 : con-h ( -- n ) font @ @ ;
 
-create con-c 0 ,
-: con-w ( c -- n ) con-c !  con-c >c d# 1 text-width ;
-
 : con-nl ( -- ) \ the screen goes up, if the last line is full
     d# 0 con-x !
     con-y @ con-h +  dup con-h + fb-h @ > if
@@ -19,16 +16,16 @@ create con-c 0 ,
 ;
 
 : con-char ( c -- )
-    dup con-w  con-x @ +  fb-w @ > if con-nl then
+    dup char-width  con-x @ +  fb-w @ > if con-nl then
     dup con-x @ con-y @ draw-char
-    con-w con-x +!
+    char-width con-x +!
 ;
 
 : con-draw ( c -- )
     dup d# 10 = if drop con-nl exit then
     dup d# 13 = if drop d# 0 con-x ! exit then
     dup d# 8 = if
-        drop  con-x @ bl con-w -  d# 0 max  con-x !  exit
+        drop  con-x @ bl char-width -  d# 0 max  con-x !  exit
     then
     dup bl < if drop exit then
     con-char

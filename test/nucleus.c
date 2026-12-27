@@ -126,6 +126,11 @@ static void read_it(void) {
     exit(EXIT_FAILURE);
 }
 
+const char* saying(void) {
+    fflush(machine.OUT);                                // was_said and its end are set by this
+    return(was_said);
+}
+
 // After type(), the machine's data stack holds what the lines left there.
 // A machine that has already run is restarted at its prompt, because the
 // address where it stopped is not a place to continue from.

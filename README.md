@@ -28,7 +28,7 @@ As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-
 - What could have been: a desktop on a machine of that size and speed.
 - A Forth operating system with a desktop: overlapping windows, regions, a menu, a pointer, proportional text, and programs. There is a Forth prompt in a window, a block editor, a viewer that reads a TIFF and dithers it, a calculator, a paint program and a decompiler.
 - The instruction set, in which an instruction is a control word: where the ALU's input comes from, the operation, where the result goes, and how each stack moves.
-- How little code it takes. The kernel is 3,632 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
+- How little code it takes. The kernel is 3,522 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
 
 It is meant to be built from TTL, on an FPGA, or through TinyTapeout.
 
@@ -96,24 +96,25 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | words | bytes of code |
 |---|---|---|
-| The kernel, in a 4,096-byte ROM | 272 | 3,632 |
-| All drawing: fills, copying, text | 156 | 5,208 |
+| The kernel, in a 4,096-byte ROM | 273 | 3,522 |
+| All drawing: fills, copying, text | 152 | 5,152 |
 | Regions | 40 | 1,550 |
-| The window manager | 136 | 3,990 |
+| The window manager | 137 | 3,976 |
 | The TIFF reader and the dither | 123 | 3,882 |
 | Text kept as lines, which two windows scroll | 45 | 1,140 |
-| The Forth window | 23 | 706 |
+| The Forth window | 23 | 686 |
 | The block editor | 11 | 426 |
-| The picture viewer, and its picture kept as gray | 164 | 4,220 |
+| The picture viewer, and its picture kept as gray | 164 | 4,218 |
 | The calculator | 19 | 666 |
 | The paint program | 54 | 2,292 |
-| The decompiler and the Words window | 147 | 4,984 |
-| The menu's applications, compiled when they are picked | 25 | 608 |
-| Files on the disks, found by label, and the boot's console | 58 | 1,760 |
+| The decompiler and the Words window | 148 | 5,004 |
+| The menu's applications, compiled when they are picked | 29 | 658 |
+| The drivers of a virtio keyboard and pointer | 23 | 600 |
+| Files on the disks, found by label, and the boot's console | 61 | 1,794 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,682 | 42,292 |
+| Everything | 1,709 | 42,916 |
 
-The dictionary holds 679 names in 6,378 bytes, at five bits per character.
+The dictionary holds 687 names in 6,470 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 800 bytes:
 
@@ -142,16 +143,16 @@ The kernel is the first 4KB of page 0, the part that sits in ROM, and it is ever
 | Bits | `and or xor invert lshift rshift` |
 | Comparison | `= <> < > u< u> 0= 0<> 0< 0> true false` |
 | Double-cell numbers | `d+ dnegate s>d d2* 2@ 2!` |
-| Memory | `@ ! +! or! and! xor! *! not! c@ c! uw@ w! field@ field! ifield >c c> hi32 lo32 hi16 lo16 count cell+ cells aligned align cmove cells-move cells-fill /string bounds i@ i!` |
-| The console and the ports | `key key? emit uart-emit 'emit 'console cr space bl type . .x .x2 hex1 accept io@ io!` |
+| Memory | `@ ! +! or! and! xor! *! not! char@ c@ c! w! field@ field! ifield >c c> hi32 lo32 hi16 lo16 count cell+ cells aligned align cmove cells-move cells-fill /string bounds i@ i!` |
+| The console and the ports | `key key? emit uart-emit 'emit 'console cr space bl type type-chars . .x .x2 hex1 accept io@ io!` |
 | The interpreter | `source source-id sourceid >in parse parse-name isspace? isnotspace? isnotdelim >number base decimal hex state interpret1 numbered refill evaluate quit execute \ (` |
 | The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole, which comes straight after the kernel, and so does `[']` on a machine with a display |
-| The dictionary | `forth chain its-chain sfind >key samename? name> words here allot dp cp` |
+| The dictionary | `forth chain its-chain sfind >key samename? here allot dp cp` |
 | Errors | `catch throw -throw` |
 | Tasks | `up sbase spawn pause` |
 | Blocks | `blk 'blk-read 'blk-write` |
 
-Twelve more words of the nucleus are in the other half of the kernel's page, outside the ROM, because the machine first uses them once the system is in memory: `2rot`, `fill`, `cmove>`, and the double-cell `dabs d>s d= d< du< d- d0< d0= d2/`. Moving them out left room in the ROM for the driver of the disk a machine starts from, and each kind of machine has its own driver file.
+More words of the nucleus are in the other half of the kernel's page, outside the ROM, because the machine first uses them once the system is in memory: `words`, `name>`, `2rot`, `fill`, `cmove>`, and the double-cell `dabs d>s d= d< du< d- d0< d0= d2/`. Moving them out left room in the ROM for the driver of the disk a machine starts from, and each kind of machine has its own driver file.
 
 ## Running it
 
@@ -160,6 +161,7 @@ You need CMake and either Homebrew or apt. Configuring installs the rest: it run
     cmake -S . -B build/cmake
     cmake --build build/cmake --target demo      # the desktop, on QEMU
     cmake --build build/cmake --target demo-boot # from its ROM and a disk: each application is compiled when it is picked from the menu
+    cmake --build build/cmake --target demo-boot-16 # the same, on the 16-bit machine
     cmake --build build/cmake --target quick     # the tests on the reference VM alone; the default target runs them too
     cmake --build build/cmake --target check     # every test
     cmake --build build/cmake --target bench     # the benchmarks, on the Verilog CPU
@@ -203,10 +205,10 @@ The machine is implemented three times, and the second and third are tested agai
 | Where | What it is |
 |---|---|
 | `vm.c` | the reference: a virtual machine in C |
-| `baremetal/` | the machine twice in AArch64 assembler for QEMU, where the desktop is shown: the small one above, and a faster one that decodes by table |
+| `baremetal/` | the machine in assembler for QEMU, where the desktop is shown: two in AArch64 for 64-bit cells, the small one above and a faster one that decodes by table, and one in Thumb-2 for 16-bit cells |
 | `rtl/` | the CPU in Verilog, which runs the system in simulation and which the target `synth` places and routes for an FPGA |
 
-The tree also calls the two AArch64 programs kernels (`KERNEL`, `kernel_size`, `build/kernel/`), since they are what QEMU boots. Everywhere else, "the kernel" means the first 4KB of the Forth.
+The tree also calls those three programs kernels (`KERNEL`, `kernel_size`, `build/kernel/`), since they are what QEMU boots. Everywhere else, "the kernel" means the first 4KB of the Forth.
 
 The system is written in Forth (`forth/`) and built by a cross-compiler that is also Forth. The image it builds is called the nucleus, after `nuc.fs`: the kernel, which is the part in ROM, plus the system that file includes. The tests, tools and benchmarks are in C. All of it, at 64, 32 and 16-bit cells, is built by CMake.
 
@@ -214,7 +216,7 @@ The system is written in Forth (`forth/`) and built by a cross-compiler that is 
 
 **The nucleus** is a Forth system at its prompt: an interpreter and a compiler, `create` and `does>`, `catch` and `throw`, comments, blocks loaded as Forth source, and names stored at five bits per character. It has cooperative tasks, each with its own part of the two stacks, and the Forth window and the picture's dither run as tasks. Code typed at the prompt is compiled through its own peephole optimizer (`forth/join.fs`), which works out constant arithmetic by running it, and keeps only the rules that proved worth their space when measured.
 
-**The desktop** is drawn in the style of QuickDraw, on a one-bit-per-pixel display in the machine's memory: transfer modes and patterns, `copy-bits`, a port for each window, fonts stored as strikes with proportional text, and regions. Each window is repainted only where it is visible, and only where it is out of date. Words keep their working values on the stacks rather than in variables. The two that need too many values for that, `copy-bits` and `draw-text`, save their state if they are called again while running, so drawing can be restarted partway through. The programs on the desktop are the Forth window, a block editor, the Words window and a decompiler that shows each instruction as the words that make it up, a calculator, a viewer that reads a TIFF from disk and dithers it a row at a time, and HexaPaint, whose canvas is stored on disk.
+**The desktop** is drawn in the style of QuickDraw, on a one-bit-per-pixel display in the machine's memory: transfer modes and patterns, `copy-bits`, a port for each window, fonts stored as strikes with proportional text, and regions. Each window is repainted only where it is visible, and only where it is out of date. Words keep their working values on the stacks rather than in variables. The two that need too many values for that, `copy-bits` and `draw-chars`, save their state if they are called again while running, so drawing can be restarted partway through. The programs on the desktop are the Forth window, a block editor, the Words window and a decompiler that shows each instruction as the words that make it up, a calculator, a viewer that reads a TIFF from disk and dithers it a row at a time, and HexaPaint, whose canvas is stored on disk.
 
 **The CPU** follows the design of the J1a: one memory read port, the top cells of each stack in registers and the rest in two small memories, and the expensive operations taking extra cycles rather than slowing the clock. Its memory can answer in one cycle or two, and the kernel can be in a ROM, which spares a jump the extra cycle that two-cycle memory adds.
 
@@ -225,7 +227,7 @@ The system is written in Forth (`forth/`) and built by a cross-compiler that is 
 - Each instruction test is compiled by a small Forth compiler written in C and by `cross.fs`. The two results are compared instruction for instruction, and then the test is run.
 - The image built with the peephole optimizer is compared with the image built without it: every straight-line sequence must leave the same result, and every call, jump and branch must go to the same place.
 - On the 64, 32 and 16-bit machines, the tests cover the nucleus at its prompt, comments and blocks read as source, regions against their pixels, every drawing word against a model that draws a pixel at a time, the dither and the TIFF reader against a reference dither, and the desktop driven with keys and a pointer and its screen checked.
-- Each AArch64 kernel is run against `vm.c` on eight thousand cases. The desktop is run on QEMU with the small kernel and its screens are checked, and it is run again with each kernel started with only its ROM in memory, where the machine reads the system from the disk, compiles the desktop from source, and compiles each application when it is picked from the menu.
+- Each of the three kernels is run against `vm.c` on eight thousand cases. The desktop is run on QEMU with the small kernel and its screens are checked, and it is run again with each kernel started with only its ROM in memory, where the machine reads the system from the disk, compiles the desktop from source, and compiles each application when it is picked from the menu.
 - The Verilog is run against `vm.c` at every cell size, with one-cycle and two-cycle memory, and with the kernel in ROM, on the same cases and on a session typed at the nucleus.
 - Every word in the kernel must be reachable.
 

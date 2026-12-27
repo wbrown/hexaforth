@@ -381,7 +381,7 @@ header status-box
 
 : status-text ( -- )
     app-failed @ ?dup if
-        app-title >c count type  say"  failed"  exit
+        app-title ctype  say"  failed"  exit
     then
     code-free (.)  say"  code free"
 ;
@@ -392,7 +392,7 @@ header status-draw
     base @ >r decimal  sb-begin execute sb-end  r> base !
     sans font !
     status-box 2drop drop  status-size @ +
-    sbuf d# 0 sbn @ chars-width -  d# 2 sb-draw
+    sb chars-width -  d# 2 sb-draw
     plain-font font !
 ;
 : draw-status ( -- ) ['] status-text status-draw ;
@@ -403,7 +403,9 @@ header status-draw
 ;
 
 : status-seen ( -- ) \ a press or a key: the bytes free again
-    app-failed @ if d# 0 app-failed !  status-box inval-rect then
+    app-failed @ if
+        d# 0 app-failed !  status-box inval-rect
+    then
 ;
 
 : draw-titles ( -- ) \ the menus' titles
@@ -417,11 +419,14 @@ header status-draw
     rwin @ rect-rgn  ru @ rwin @ rtmp @ rgn-and
     rtmp @ rgn-empty? 0= ;
 
-: draw-bar ( -- ) \ the menu bar, or only its lights
+: titles-box ( -- x y w h ) \ the bar as far as the status
+    d# 0 d# 0  status-box 2drop drop  d# 19 ;
+
+: draw-bar ( -- ) \ the menu bar: its lights, and what is stale
     true d# 0 d# 0 fb-w @ d# 19 fill-rect
     false d# 0 d# 19 fb-w @ hline
-    d# 0 d# 0 lights 1- disk-x d# 19 stale?
-    if draw-titles draw-status then
+    titles-box stale? if draw-titles then
+    status-box stale? if draw-status then
     draw-disk
     plain-font font !
 ;
@@ -657,7 +662,7 @@ create closing 0 ,  \ the window whose x was pressed, or 0
 \ old front window and the new are told
 : front-changed ( old -- )
     redraw-top
-    d# 0 d# 0 fb-w @ d# 19 inval-rect  \ the bar has its menu
+    titles-box inval-rect  \ the bar has its menu
     ?dup if dup win-back told then
     top ?dup if dup win-front told then
 ;
@@ -684,8 +689,8 @@ create closing 0 ,  \ the window whose x was pressed, or 0
 
 \ ---- the menu
 
-: menu-inval ( -- ) \ the menu and the bar
-    menu-box inval-rect  d# 0 d# 0 fb-w @ d# 19 inval-rect ;
+: menu-inval ( -- ) \ the menu and the titles
+    menu-box inval-rect  titles-box inval-rect ;
 
 : menu-line ( -- i ) \ the line of it the pointer is on, or -1
     mx @ menu-x @ - d# 4 - menu-w @ u<

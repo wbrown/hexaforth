@@ -67,10 +67,11 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `c!` | `( c c-addr -- )` |  |
 | `field!` | `( x c-addr mask -- )` |  |
 | `i@` | `( ia -- w )` | shifted to the top of its cell, and down |
-| `uw@` | `( c-addr -- w )` |  |
 | `i!` | `( w ia -- )` |  |
 | `w!` | `( w c-addr -- )` |  |
+| `char@` | `( a bit -- c )` | the character that many bits into a's cells |
 | `type` | `( c-addr u -- )` |  |
+| `type-chars` | `( a i u -- )` |  |
 | `blk` | `( -- a )` | the block being read as source, or 0 |
 | `'console` | `( -- a )` | where output goes when the prompt starts again |
 | `'blk-read` | `( -- a )` |  |
@@ -112,8 +113,6 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `its-chain` | `( hdr -- a )` | the cell that holds its chain's first |
 | `chain` | `( x -- a )` | and that of a name whose first cell is x |
 | `sfind` | `( c-addr u -- c-addr u 0 \| xt flag )` | flag: 1 immediate, -1 not |
-| `name>` | `( a -- c-addr u )` | the name whose cells start at a |
-| `words` | `( -- )` |  |
 | `>number` | `( ud1 c-addr1 u1 -- ud2 c-addr2 u2 )` |  |
 | `cmove` | `( addr1 addr2 u -- )` |  |
 | `recurse` | `( -- )` | immediate |
@@ -196,6 +195,8 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `evaluate` | `( c-addr u -- )` |  |
 | `ifield` | `( a offset -- u )` | two bytes that far into the cells from a |
 | `quit` | `( -- )` | the prompt: reads a line and interprets it, for ever |
+| `name>` | `( a -- a' i u )` | the name whose cells start at a, as text |
+| `words` | `( -- )` |  |
 | `.s` | `( -- )` | prints the data stack, the top last, and keeps it |
 | `dabs` | `( d -- ud )` |  |
 | `2rot` | `( x1 x2 x3 x4 x5 x6 -- x3 x4 x5 x6 x1 x2 )` |  |
@@ -223,6 +224,15 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `;` |  | immediate |
 | `in-place` |  | immediate |
 
+## chars.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `char!` | `( c a bit -- )` | that many bits into a's cells |
+| `ctext` | `( cstr -- a i u )` | of a counted string |
+| `char-add` | `( c cstr -- )` | onto the end of a counted string |
+| `ctype` | `( cstr -- )` | a counted string, typed |
+
 ## machine.fs
 
 | Word | Stack | Description |
@@ -234,12 +244,6 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `hlast?` | `( a n -- f )` | are they the last that halloc gave? |
 | `hgive` | `( a n -- )` |  |
 | `with-room` | `( x n xt -- ok? )` |  |
-| `l@` | `( a -- x )` |  |
-| `l!` | `( x a -- )` |  |
-| `be16@` | `( a -- x )` |  |
-| `be32@` | `( a -- x )` |  |
-| `be32!` | `( x a -- )` |  |
-| `be64!` | `( x a -- )` |  |
 
 ## reg.fs
 
@@ -357,6 +361,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `tcell,` | `( x -- )` |  |
 | `tc,` | `( c -- )` |  |
 | `t,` | `( x -- )` |  |
+| `tallot` | `( n -- )` |  |
 | `tick` | `( "name" -- xt )` |  |
 | `2variable` | `( "name" -- )` |  |
 | `cell-bytes` |  |  |
@@ -575,16 +580,11 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `put-bits` | `( bitmap x y w h -- )` | and back |
 | `xor8` | `( bits x y -- )` | invert the pixels where bits are set |
 | `xor-column` | `( x y n -- )` |  |
-| `char@` | `( a bit -- c )` |  |
-| `ctext` | `( cstr -- a i u )` | of a counted string |
-| `>chars` | `( addr -- a i )` | of a byte's address |
 | `chars-width` | `( a i u -- n )` | in pixels |
-| `text-width` | `( addr u -- n )` |  |
 | `text-busy` | `( -- a )` |  |
 | `text-state` | `( -- a )` | a string, up to text-end |
 | `text-end` | `( -- a )` |  |
 | `draw-chars` | `( a i u x y -- )` |  |
-| `draw-text` | `( addr u x y -- )` |  |
 | `draw-char` | `( c x y -- )` |  |
 | `port` | `( -- a )` |  |
 | `screen-port` | `( -- a )` |  |
@@ -616,8 +616,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `hline` | `( on? x y n -- )` |  |
 | `fill-rect` | `( on? x y w h -- )` |  |
 | `frame-rect` | `( on? x y w h -- )` |  |
-| `sb` | `( -- a )` |  |
-| `sbn` | `( -- a )` |  |
+| `sb` | `( -- a i u )` | what was sent |
 | `sb-begin` | `( -- )` |  |
 | `sb-end` | `( -- )` |  |
 | `sb-draw` | `( x y -- )` |  |
@@ -674,15 +673,29 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `uart-poll` | `( -- )` |  |
 | `event-loop` | `( -- )` |  |
 
+## virtio.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `vtold` | `( n -- )` | its queue has something new in it |
+| `vkind?` | `( n kind -- f )` |  |
+| `vstarted` | `( desc avail used count n -- )` |  |
+| `vdevs` | `( -- end n )` |  |
+| `vdev-next` | `( n -- n' )` |  |
+| `virtio.fs` |  |  |
+
 ## files.fs
 
 | Word | Stack | Description |
 |---|---|---|
 | `find-disks` | `( -- )` |  |
-| `entry@` | `( n -- e )` | as a byte's address |
+| `entry@` | `( n -- e )` | its first cell, in the block's buffer |
 | `indexed?` | `( n -- f )` | has the disk entry n is of an index? |
-| `label?` | `( c-addr u e -- f )` | has the entry at e that label? |
-| `labelled` | `( c-addr u -- first blocks )` |  |
+| `LABEL-CELLS` | `( -- x )` |  |
+| `label?` | `( label1 label2 -- f )` | are they the same? |
+| `label-at` | `( "name" a -- )` |  |
+| `label` | `( "name" -- label )` | laid where data goes |
+| `labelled` | `( label -- first blocks )` |  |
 | `own-kept` | `( -- a )` |  |
 | `own-ix-of` | `( b -- a )` |  |
 | `data?` | `( x -- f )` | is it where data is? |
@@ -693,7 +706,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `variable` | `( "name" -- )` | immediate |
 | `dotted` | `( label i n -- )` |  |
 | `'block-said` | `( -- a )` |  |
-| `include-named` | `( c-addr u -- )` | the source of that label |
+| `include-named` | `( label -- )` | the source of that label |
 | `include` | `( "label" -- )` |  |
 | `require` | `( "label" -- )` | included, if it has no such word |
 
@@ -869,34 +882,19 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `mandrill` | `( -- )` |  |
 | `mandrill.fs` |  |  |
 
+## virtio-input.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `input-init` | `( -- )` | every input device there is |
+| `input-poll` | `( -- )` | each event the devices have, to on-event |
+| `virtio-input.fs` |  |  |
+
 ## start.fs
 
 | Word | Stack | Description |
 |---|---|---|
 | `start.fs` |  |  |
-
-## virtio.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `vdev` | `( -- a )` |  |
-| `vcell@` | `( n -- x )` |  |
-| `vcell!` | `( x n -- )` |  |
-| `vprobe` | `( id slot -- slot true \| false )` |  |
-| `vhello` | `( -- )` | reset; VERSION_1 and no more |
-| `vqueue` | `( n -- desc avail used )` |  |
-| `vgo` | `( -- )` |  |
-| `virtio.fs` |  |  |
-
-## virtio-input.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `'event` | `( -- a )` | ( type code value -- ) |
-| `nidev` | `( -- a )` | how many devices there are |
-| `input-init` | `( -- )` | every input device there is, up to four |
-| `input-poll` | `( -- )` |  |
-| `virtio-input.fs` |  |  |
 
 ## desk.fs
 
@@ -905,8 +903,8 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `app` | `( "title" "word" -- )` |  |
 | `apps-compiled` | `( -- )` | every application the disks have |
 | `windows` | `( -- )` | ^Q with no window open ends it |
-| `desktop` | `( -- )` | runs until ^Q with no window open |
-| `cold` | `( -- )` |  |
+| `desktop` | `( -- )` | windows, worked by the machine's devices |
+| `cold` | `( -- )` | the prompt follows, at once if it has no devices |
 | `desk.fs` |  |  |
 
 ## Forth-2012 core words that this system lacks

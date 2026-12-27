@@ -574,7 +574,7 @@ static void variables(const char* hex, const char* tables, char** files, int cou
     //   - the port's cells, which are the settings drawing is done with
     //   - the variables a word keeps together between ...-state and
     //     ...-end, which the word saves if it is run while it is already
-    //     running (draw-text, copy-bits)
+    //     running (draw-chars, copy-bits)
     //   - the ...-busy flag that says the word is running
     //   - a cell that no instruction in these files stores to, which is a
     //     constant

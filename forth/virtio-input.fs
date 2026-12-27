@@ -1,98 +1,119 @@
 \ virtio-input.fs - keyboards and pointers as virtio
 \ input devices
 
-\ An event is 8 bytes: type and code of 16 bits and a value of
-\ 32, in Linux's input codes.
+require virtio.fs
 
-header 'event create 'event 0 ,       \ ( type code value -- )
-create idevs  0 , 0 , 0 , 0 ,
-header nidev create nidev  0 ,     \ how many devices there are
+\ A device (virtio.fs) has a queue of 64 buffers of 8
+\ bytes, and writes an event in each: its type and its code, of
+\ 16 bits, and a value of 32, in Linux's input codes.
 
-\ A device's record: its first device cell, descriptors,
-\ available ring, used ring, how far the used ring is read, and
-\ 64 buffers.
+\ A queue is 16-bit fields, and where its parts start is counted
+\ in them:
+\   0     the descriptors, 8 fields each: where (4), how many
+\         bytes (2), flags (2: the device writes it), and which
+\         follows
+\   512   the buffers, 4 fields each
+\   768   offered: unused, how many, and which each is
+\   836   done: unused, how many, and 4 fields for each: which
+\         it is (2), and how long (2)
+#64 constant EVENTS
+#512 constant Q-BUFFERS
+#768 constant Q-OFFERED
+#836 constant Q-DONE
+#1096 constant Q-FIELDS         \ and all of them
 
-: ring ( n a -- ia ) \ 16-bit field n of the ring at cell a
-    CELLB 2/ * + ;
+: f>cell ( n -- a ) BYTESHIFT 1- rshift ;
+: cell>f ( a -- n ) BYTESHIFT 1- lshift ;
 
-: idev-buffer ( i rec -- i ) \ buffer i: described, and offered
-    >r
-    dup cells r@ c# 5 + @ +                 ( i buffer )
-    over 2* cells r@ CELL + @ +             ( i buffer desc )
-    tuck cell-addr!
-    d# 2 d# 32 lshift d# 8 or swap CELL + ! \ 8 bytes, written
-    dup dup d# 2 + r@ CELL2 + @ ring i!
-    rdrop
+\ A device's record: the record before it or 0, the device's
+\ first cell, its queue's first field, and how many events have
+\ been taken.
+create idevs 0 ,    \ the newest record
+
+: qfield ( n rec -- ia ) \ field n of its queue
+    CELL2 + @ + ;
+: qcell ( n rec -- a ) qfield f>cell ;  \ the cell it starts
+
+: queue-room ( -- ia ) \ all 0, from a multiple of 16 bytes
+    Q-FIELDS d# 7 + f>cell  dup halloc      ( n a )
+    2dup swap d# 0 -rot cells-fill
+    nip cell>f  d# 7 + d# 7 invert and
 ;
 
-: idev-init ( -- ) \ vdev is at an input device
-    vhello
-    d# 64 vqueue                            ( desc avail used )
-    d# 6 halloc >r
-    r@ c# 3 + !  r@ CELL2 + !  r@ CELL + !
-    vdev @ r@ !
-    d# 0 r@ c# 4 + !
-    d# 64 halloc r@ c# 5 + !
-    d# 0 begin dup d# 64 < while r@ idev-buffer 1+ repeat drop
-    d# 64 d# 1 r@ CELL2 + @ ring i!
-    vgo
-    d# 0 d# 10 vcell!
-    r> nidev @ cells idevs + !
-    d# 1 nidev +!
+\ descriptor i is buffer i, which the device is offered
+: offered-first ( i rec -- i )
+    >r
+    dup d# 2 lshift Q-BUFFERS + r@ qcell
+    over d# 3 lshift r@ qcell  cell-addr!
+    dup d# 3 lshift r@ qfield               ( i ia )
+    d# 8 over d# 4 + i!  d# 2 swap d# 6 + i!
+    dup dup Q-OFFERED + d# 2 + r> qfield i!
+;
+
+: idev-init ( n -- ) \ the input device at device cell n
+    c# 4 halloc >r
+    idevs @ r@ !  r@ 1+ !
+    queue-room r@ CELL2 + !  d# 0 r@ c# 3 + !
+    d# 0 r@ qcell  Q-OFFERED r@ qcell  Q-DONE r@ qcell
+    EVENTS r@ 1+ @ vstarted
+    d# 0 begin
+        dup EVENTS xor
+    while
+        r@ offered-first 1+
+    repeat
+    Q-OFFERED 1+ r@ qfield i!               \ all of them
+    r@ 1+ @ vtold
+    r> idevs !
 ;
 
 header input-init
-: input-init ( -- ) \ every input device there is, up to four
-    d# 0 nidev !
-    d# 0
-    begin
-        d# 18 swap vprobe  \ device id 18: input
+: input-init ( -- ) \ every input device there is
+    vdevs begin
+        2dup xor
     while
-        idev-init
-        1+
-        nidev @ d# 4 = if drop exit then
+        dup d# 18 vkind? if dup idev-init then
+        vdev-next
     repeat
+    2drop
+    idevs @ 0= d# 37 -throw
 ;
 
-: idev-take ( dev -- id type code value ) \ the event used next
+\ the next event: its buffer, and what is in it.  The value is
+\ its low 16 bits
+: idev-take ( rec -- i type code value )
     >r
-    r@ c# 4 + @ d# 63 and
-    r@ c# 3 + @ + @ d# 32 rshift             ( id )
-    dup cells r> c# 5 + @ + @                ( id event )
-    dup h# ffff and
-    over d# 16 rshift h# ffff and
-    rot d# 32 rshift
+    r@ c# 3 + @ EVENTS 1- and d# 2 lshift
+    Q-DONE + d# 2 + r@ qfield i@            ( i )
+    dup d# 2 lshift Q-BUFFERS + r> qfield   ( i ia )
+    dup i@ swap 1+  dup i@ swap 1+  i@
 ;
 
-: idev-give ( id dev -- ) \ its buffer given back
+: idev-give ( i rec -- ) \ buffer i is offered again
     >r
-    d# 1 r@ CELL2 + @ ring i@ d# 63 and
-    d# 2 + r@ CELL2 + @ ring i!
-    d# 1 r@ CELL2 + @ ring dup i@ 1+ swap i!
-    r@ c# 4 + @ 1+ h# ffff and r@ c# 4 + !
-    r> @ vdev !
-    d# 0 d# 10 vcell!
+    Q-OFFERED 1+ r@ qfield  dup i@          ( i ia n )
+    rot over EVENTS 1- and
+    Q-OFFERED + d# 2 + r@ qfield i!         ( ia n )
+    1+ swap i!
+    r@ c# 3 + dup @ 1+ h# ffff and swap !
+    r> 1+ @ vtold
 ;
 
-: idev-poll ( dev -- ) \ the events it has now, and none after
-    dup >r  c# 3 + @ d# 1 swap ring i@      ( end ) ( R: dev )
+: idev-poll ( rec -- ) \ the events it has now, and none after
+    >r  Q-DONE 1+ r@ qfield i@              ( end )
     begin
-        dup r@ c# 4 + @ <>
+        dup r@ c# 3 + @ xor
     while
-        r@ idev-take 'event @ execute
+        r@ idev-take on-event
         r@ idev-give
     repeat
     drop rdrop
 ;
 
 header input-poll
-: input-poll ( -- )
-    d# 0
-    begin
-        dup nidev @ <
-    while
-        dup cells idevs + @ idev-poll
-        1+
+: input-poll ( -- ) \ each event the devices have, to on-event
+    idevs @
+    begin dup while
+        dup >r idev-poll r> @
     repeat
     drop
 ;

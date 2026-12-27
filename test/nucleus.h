@@ -81,6 +81,11 @@ void keys(const void* bytes, size_t count);
 void set_off(void);
 void go_on(void);
 
+// Returns what the machine has printed so far in this run.  It is for a
+// function the VM calls while the machine runs (STOPS.key_asked).  The text
+// is valid until the machine prints more.
+const char* saying(void);
+
 // Returns the nth cell from the top of the data stack as the machine left
 // it.  The top is 0.
 uint64_t left(int n);

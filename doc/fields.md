@@ -8,24 +8,23 @@ A field is a part of a cell: an instruction, which is sixteen bits, or a charact
 
 - On the 16-bit machine an instruction is a cell, and `i@` is `@`. Only a character is a field there.
 - On a machine with wider cells, two or four instructions share a cell, and four or eight characters do.
-- An instruction's address is its number, and a character's is a byte address (`MODEL.md`).
+- An instruction's address is its number. A character of the text the interpreter reads has a byte address, and any other is found by its cell and how many bits from there it is (`char@`; `MODEL.md`).
 - Two tables are sixteen-bit fields packed into cells, to save memory (`w,`): the rules of the nucleus's peephole (`forth/folds.fs`), which `i@` reads, and the decompiler's table (`forth/fused.fs`), which `ffield` reads.
 
 ## How one is fetched and stored
 
-`nuc.fs` has one code for every field but one. It goes by way of a byte address and a mask:
+`nuc.fs` has one code for a field that is found by a byte address. It takes that address and a mask:
 
 | Word | What it is |
 |---|---|
 | `c@` | `h# ff`, and runs on into `field@` |
-| `uw@` | `h# ffff field@` |
 | `field@ ( c-addr mask -- x )` | finds the cell and the byte's place in it, fetches the cell, and runs on into `(field)` |
 | `(field)` | shifts the cell down to the field and masks it |
 | `c!`, `w!`, `i!` | the same way, through `field!`, which fetches the cell, puts the field in it and stores the cell. `i!` is `2*`, which makes the instruction's number a byte address, and runs on into `w!` |
 
-That is the least code, and the kernel favours size. `disasm_hex build/32/nuc.hex "c@" "uw@" "field@" "(field)"` shows the instructions.
+That is the least code, and the kernel favours size. `disasm_hex build/32/nuc.hex "c@" "field@" "(field)"` shows the instructions. `char@` has its own code, because it is given the cell and the bits.
 
-The fetch of an instruction is the one field with code of its own, because the compiler fetches instructions more than it does anything else with a field. `i@` fetches the cell the instruction is in (`(i>)`), shifts the instruction up to the top of the cell, and shifts it down again. The count of the shift up is the inverse of the instruction's number, times sixteen: a shift takes the low six bits of its count (`MODEL.md`), so on the 64-bit machine that is the right count as it stands, and the 32-bit machine keeps one bit of the number first.
+The fetch of an instruction has code of its own too, because the compiler fetches instructions more than it does anything else with a field. `i@` fetches the cell the instruction is in (`(i>)`), shifts the instruction up to the top of the cell, and shifts it down again. The count of the shift up is the inverse of the instruction's number, times sixteen: a shift takes the low six bits of its count (`MODEL.md`), so on the 64-bit machine that is the right count as it stands, and the 32-bit machine keeps one bit of the number first.
 
 ## What a boot spends on fields, and which targets report it
 
@@ -62,5 +61,5 @@ The commit that made each change records what it saved.
 - **The table of a character's code is a cell to an entry** (the first way again). `>key` reads `kcode` (`nuc.fs`) once for every character of a name it packs, which was a second fetch of a field for each character. `codes-of-chars,` (`cross.fs`) lays it, between `high` and `unhigh`: above the display on the 16-bit machine and in the bulk on the 32-bit. The 64-bit machine has neither place, so there the table is among the variables and takes their room: `memory-table-64` prints what is left.
 - **The instructions set aside while a word is tried are moved as cells** (the second way). `keep` and `fits` (`join.fs`) copied the eight instructions before the code pointer one at a time, an `i@` and an `i!` each, and most trials end with them copied back. They now move the cells those instructions are in with `cells-move`. `(i>)` (`cross.fs`) is the cell an instruction is in.
 - **Code is made zero a cell at a time** (the second way). `uncoded` (`placement.fs`) stored a zero into every instruction of the scratch when a file had been read. It now fills the whole cells, and stores into the instructions before the first whole cell and after the last. A check types ranges that begin and end at each place in a cell (`test/prompt_test.c`).
-- **An instruction is fetched by code of its own** (the fourth way). `i@` (`nuc.fs`) no longer goes by way of a byte address, `uw@`, `field@` and `(field)`. It is longer in the ROM of each machine with wider cells, and `examine-virt` prints what room that leaves. A check stores eight instructions and fetches each back (`test/prompt_test.c`). `i!` still goes through `field!`.
-- **`costs` charges a word that runs on into another for that word.** Before, the cost of `uw@`, `field@` and `(field)` reached no caller, and a boot's phases on the wide machines added up to much less than the boot.
+- **An instruction is fetched by code of its own** (the fourth way). `i@` (`nuc.fs`) no longer goes by way of a byte address, `field@` and `(field)`. It is longer in the ROM of each machine with wider cells, and `examine-virt` prints what room that leaves. A check stores eight instructions and fetches each back (`test/prompt_test.c`). `i!` still goes through `field!`.
+- **`costs` charges a word that runs on into another for that word.** Before, the cost of `field@` and `(field)` reached no caller, and a boot's phases on the wide machines added up to much less than the boot.

@@ -12,6 +12,8 @@ The target `screenshot` makes that picture, from a screen saved by the desktop's
 
 `cmake --build build/cmake --target demo-boot` starts the same machine with only the kernel's ROM in memory. The machine reads the system from its first disk and compiles the desktop from its source there, printing each file's label on the screen as it reads the file. It then runs the desktop, which starts with no window: the menu lists the applications on the disks, and each is compiled the first time it is picked.
 
+`demo-16` and `demo-boot-16` are the same two for the machine with 16-bit cells, on its own kernel.
+
 A disk has at most 1,024 blocks, the capacity of an 8-inch floppy. The first disk is the one the machine starts from, or the one it is given when its image is already in memory, and it holds source, the names, HexaPaint's canvas, and the viewer's bitmap and gray. The second disk holds the pictures.
 
 A machine with other devices brings them up itself and then runs `windows`. A machine with only a console uses the console's keys.
@@ -71,14 +73,15 @@ The drawing words are all in `display.fs` and `gfx.fs`. Where one takes a flag, 
     hline       ( flag x y n -- )
     pat-rect    ( x y w h -- )          in the current pattern: p-gray pattern !
     draw-char   ( c x y -- )
-    draw-text   ( addr u x y -- )       text at a byte address
     draw-chars  ( a i u x y -- )        u characters starting at character i of the cells at a
     copy-bits   ( bitmap sx sy dx dy w h -- )
     plot        ( flag x y -- )
 
 `fill-rect`, `frame-rect` and `hline` leave plain white or black as the pattern, so set the pattern again before the next `pat-rect`. The patterns are `p-white`, `p-black`, `p-gray`, `p-ltgray` and `p-dkgray`. `pat-rect` draws in the current mode: `copy-mode`, which a window's port starts in, `or-mode`, `xor-mode` or `bic-mode`.
 
-`mono font !` and `sans font !` choose the font. A port starts with the system's plain font, which on the desktop is `mono`, so that is what `draw` gets. Both fonts are 16 pixels high. A `mono` character is 8 pixels wide, and in `sans` each character has its own width, so `chars-width ( a i u -- n )` and `text-width ( addr u -- n )` give the width of some text. The `x y` of text is its top left. In `draw`, `text-or` is true, so text adds its black to what is already there and leaves the rest alone, which is enough because the window has just been made white. `0 text-or !` makes text paint its white as well, which is what text over a pattern needs.
+`mono font !` and `sans font !` choose the font. A port starts with the system's plain font, which on the desktop is `mono`, so that is what `draw` gets. Both fonts are 16 pixels high. A `mono` character is 8 pixels wide, and in `sans` each character has its own width, so `chars-width ( a i u -- n )` gives the width of some text. The `x y` of text is its top left. In `draw`, `text-or` is true, so text adds its black to what is already there and leaves the rest alone, which is enough because the window has just been made white. `0 text-or !` makes text paint its white as well, which is what text over a pattern needs.
+
+Text is three values, `a i u`: a cell, which character from there is the first, and how many there are. A string that `,"` lays is a counted string, which starts at a cell with its length in the lowest byte. `ctext ( cstr -- a i u )` gives its text, `ctype ( cstr -- )` prints it, and `char-add ( c cstr -- )` puts a character on its end. `char@ ( a bit -- c )` and `char! ( c a bit -- )` fetch and store one character, a number of bits from the start of the cell.
 
 What `.` and `emit` print can be drawn by sending it to a buffer first: `sb-begin`, the printing words, `sb-end`, and then `sb-draw ( x y -- )`. The buffer holds 63 characters, and any more are dropped.
 
@@ -148,7 +151,7 @@ The VM's arguments are the image, a disk, and the file to write its memory to wh
 
 ### A machine's devices
 
-The desktop needs three things from a machine, each a word that a driver stores in a cell. The kernel stores the two disk words when the machine starts, from the driver of the disk controller it finds (`MODEL.md`, Other devices). The driver of the keyboard and the pointer stores `'poll`. `desktop`, in `desk.fs`, does that for QEMU's devices, and a machine with other devices does the same and then runs `windows`.
+The desktop needs three things from a machine, each a word that a driver stores in a cell. The kernel stores the two disk words when the machine starts, from the driver of the disk controller it finds (`MODEL.md`, Other devices). The driver of the keyboard and the pointer stores `'poll`. `desktop`, in `desk.fs`, does that for virtio devices, which are QEMU's, and a machine with other devices does the same and then runs `windows`.
 
     'blk-read   ( buf blk# -- )    read block blk#, 1,024 bytes, into the cell buf
     'blk-write  ( buf blk# -- )    write it from there

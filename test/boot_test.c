@@ -108,6 +108,7 @@ typedef struct {
     int lights;                 // the number of disk lights the bar must show when the desktop is left; 0 if the desktop is not run
     int arrow;                  // the arrow one light must have, READ_ARROW or WRITE_ARROW; 0 if either or none will do
     int arrow_on;               // the disk whose light has the arrow; no other light may have one
+    const char* own_of;         // the source file that must define the typed word with no header, or NULL
 } check;
 
 static check CHECKS[] = {
@@ -186,8 +187,10 @@ static check CHECKS[] = {
     {"the desktop with two disks: a write of the first has its arrow at the first's light", true, APPS_DISK,
      NOTHING, FORTH_FIRST "1 block drop update flush\r  \x11\x11" "nawin @", true, 1, "desktop", 0, NULL, true, 2,
      WRITE_ARROW, 0},
+    // The word must be one desk.fs has: a name that no file has is never
+    // found, whatever the machine does with a file's own names.
     {"the ROM alone, and the disk of the boot image: a word of desk.fs with no header", true, APPS_DISK,
-     NOTHING, "4 place", false, 0, NULL, 0, NULL},
+     NOTHING, "app-named", false, 0, NULL, 0, NULL, .own_of = "desk.fs"},
     // A machine with two disks.  A block's number says which disk it is
     // on: 4097 is block 1 of disk 1, which is the second disk's first
     // source, and that source starts with the \ of its first line.
@@ -348,6 +351,10 @@ static void run(const check* test) {
     // there.  A boot that reports one did not compile what follows the
     // error, even if the words a check types were all defined before it.
     if (times_said(IN_A_BLOCK) != (test->says && strstr(test->says, IN_A_BLOCK) ? 1 : 0)) differ++;
+    if (test->own_of && !own_word(test->own_of, test->typed)) {
+        printf("     %s has no word %s that is its own\n", test->own_of, test->typed);
+        differ++;
+    }
     int wrong = test->shows ? not_shown(test->shows) : 0;
     if (wrong) differ++;
     checks++;

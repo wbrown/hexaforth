@@ -305,7 +305,8 @@ static inline int64_t io_write_handler(context *ctx, uint64_t io_addr, int64_t i
 
 static inline int64_t io_read_handler(context *ctx, uint64_t io_addr) {
     if (io_addr == 0xe1) {
-        return TRUE;        // key?: reading stdin just blocks until there is one
+        if (STOPS.key_asked) STOPS.key_asked(ctx);
+        return TRUE;       // key?: reading stdin just blocks until there is one
     }
     if (io_addr == IO_DISK_BLOCK) {
         int drive = DISK_DRIVE_OF(ucell(ctx->DISKBLK));

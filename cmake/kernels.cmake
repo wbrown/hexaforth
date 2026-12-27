@@ -19,6 +19,10 @@
 #               pointer.  It wants a QEMU with a display; the serial
 #               console types into the front window too, and ^Q leaves the
 #               desktop for the serial prompt, where `bye` ends it
+#   demo-boot   the same, started with only the kernel's ROM in memory
+#   run-16, demo-16, demo-boot-16
+#               the same three of the 16-bit kernel, run-16 from its ROM.
+#               The two demos take STRICT, SCALE, MIPS and DISK
 #   demo-test   drives that desktop with no display and checks its screen,
 #               as check does, on the kernel that is said here
 #   demo-time   says when the desktop is ready and when its picture is made,
@@ -26,8 +30,9 @@
 #               half its size
 #   size        how big the kernel is
 #
-# and what those five are of is said when CMake is run, and kept until it
-# is said otherwise (cmake -DMIPS=5 -DKERNEL=hexaforth-fast build/cmake):
+# and what those without a 16 in their names are of is said when CMake is
+# run, and kept until it is said otherwise
+# (cmake -DMIPS=5 -DKERNEL=hexaforth-fast build/cmake):
 #
 #   KERNEL      which kernel: hexaforth, or hexaforth-fast
 #   STRICT      the kernel halts on a fetch or a store outside memory
@@ -139,7 +144,6 @@ foreach(CELL 64 16)
     add_custom_target(kernel-parts-${CELL} DEPENDS ${KB}/image-${CELL}.bin ${KB}/rom-${CELL}.bin)
     add_custom_target(kernel-cases-${CELL} DEPENDS ${KB}/cases-${CELL}.bin)
 endforeach()
-set(VIRT machine-virt boot-system-virt)
 
 # A number that may have a fraction, times a whole number, as a whole
 # number: CMake's own arithmetic is of whole numbers.
@@ -165,16 +169,19 @@ function(times RESULT NUMBER BY)
     set(${RESULT} ${IS} PARENT_SCOPE)
 endfunction()
 
-# The bridge that shows the display on QEMU (baremetal/ramfb.S), which a
-# kernel with a display is linked after, since the machine's memory runs on
-# from the end of the kernel.  It is AArch64, and is the 64-bit kernels'.  A
-# bridge that draws each pixel more than once across and down is another
-# bridge, named for how many.
-function(bridge SCALED)
-    set(BRIDGE ${KB}/ramfb.o)
+# The bridge that shows the display on QEMU, which a kernel with a display is
+# linked after, since the machine's memory runs on from the end of the
+# kernel.  Each instruction set has its own (BRIDGE_OF_CELL): bridge(CELL
+# SCALED) is the one for the kernels of that cell.  A bridge that draws each
+# pixel more than once across and down is another bridge, named for how many.
+set(BRIDGE_OF_64 ramfb)
+set(BRIDGE_OF_16 ramfb-thumb)
+function(bridge CELL SCALED)
+    set(WHICH ${BRIDGE_OF_${CELL}})
+    set(BRIDGE ${KB}/${WHICH}.o)
     set(TOLD)
     if(NOT SCALED EQUAL 1)
-        set(BRIDGE ${KB}/ramfb-x${SCALED}.o)
+        set(BRIDGE ${KB}/${WHICH}-x${SCALED}.o)
         set(TOLD -DSCALE=${SCALED})
     endif()
     set(BRIDGE ${BRIDGE} PARENT_SCOPE)
@@ -186,11 +193,15 @@ function(bridge SCALED)
     add_custom_command(
             OUTPUT            ${BRIDGE}
             COMMAND           ${MKDIR} ${KB}
-            COMMAND           ${CROSS_CLANG_64} ${TOLD} ${CMAKE_SOURCE_DIR}/baremetal/ramfb.S -o ${BRIDGE}
-            DEPENDS           baremetal/ramfb.S)
+            COMMAND           ${CROSS_CLANG_${CELL}} ${TOLD} ${CMAKE_SOURCE_DIR}/baremetal/${WHICH}.S -o ${BRIDGE}
+            DEPENDS           baremetal/${WHICH}.S)
 endfunction()
-bridge(1)
-bridge(${SCALE})
+foreach(CELL 64 16)
+    if(CELL IN_LIST MACHINES)
+        bridge(${CELL} 1)
+        bridge(${CELL} ${SCALE})
+    endif()
+endforeach()
 get_property(BRIDGES GLOBAL PROPERTY BRIDGES)
 add_custom_target(kernel-bridges DEPENDS ${BRIDGES})
 
@@ -230,14 +241,14 @@ function(kernel WHICH)
     if(IS_PROFILE)
         string(APPEND NAME -profile)
         list(APPEND TOLD -DBRIDGE -DPROFILE)
-        bridge(1)
+        bridge(${CELL} 1)
     elseif(IS_DISPLAY)
         string(APPEND NAME -display)
         list(APPEND TOLD -DBRIDGE)
         if(NOT IS_SCALE)
             set(IS_SCALE 1)
         endif()
-        bridge(${IS_SCALE})
+        bridge(${CELL} ${IS_SCALE})
     endif()
     if(IS_STRICT)
         string(APPEND NAME -strict)
@@ -272,14 +283,6 @@ function(kernel WHICH)
     owned(kernel-${NAME} ${FILE}.elf ${FILE}.bin ${FILE}.symbols)
 endfunction()
 
-# What is built for the kernels' machine and is not the machine's own VM
-# stopping where it is strict: as the kernels are built, unless they are
-# told to be.
-function(kernel_tool TOOL)
-    tool(${TOOL} ${ARGN})
-    target_compile_definitions(${TOOL} PRIVATE ${SIZES_OF_${KERNELS_OF}})
-endfunction()
-
 # A kernel against vm.c, which is the machine: the cases difftest_dump
 # writes, each with what vm.c left of it, are run on the kernel under
 # Unicorn (baremetal/difftest.c).  It is one program for every kernel: it is
@@ -295,12 +298,11 @@ endif()
 
 # What drives the desktop on QEMU and looks at its screen (baremetal/qemu.c:
 # the checks are the reference VM's too, test/deskcheck.c), what only
-# watches it, and what says how big a kernel is.
-set(QEMU_SOURCES baremetal/qemu.c test/deskcheck.c test/tables.c test/dither.c bench/tiff.c vm_opcodes.c vm_debug.c)
-kernel_tool(guitest baremetal/guitest.c ${QEMU_SOURCES})
-kernel_tool(desktime baremetal/desktime.c ${QEMU_SOURCES})
-target_compile_definitions(guitest PRIVATE QEMU_AARCH64="${QEMU_AARCH64}")
-target_compile_definitions(desktime PRIVATE QEMU_AARCH64="${QEMU_AARCH64}")
+# watches it, and what says how big a kernel is.  The first two are given
+# the QEMU of the kernel's cell (QEMU_CELL).
+set(QEMU_SOURCES baremetal/qemu.c test/deskcheck.c test/tables.c test/dither.c bench/tiff.c)
+machine_tool(guitest baremetal/guitest.c ${QEMU_SOURCES})
+machine_tool(desktime baremetal/desktime.c ${QEMU_SOURCES})
 tool(kernel_size baremetal/size.c)
 
 # The tests: each kernel against vm.c; the desktop on QEMU with the small
@@ -327,20 +329,24 @@ endfunction()
 function(qemu_test WHICH)
     kernel(${WHICH} DISPLAY ${ARGN})
     get_filename_component(NAME ${KERNEL_FILE} NAME)
-    set(ON ${OF_KERNEL}/disk.img)
-    set(BOOTS)
+    set(CELL ${CELL_OF_${WHICH}})
+    set(SYSTEM ${SYSTEM_OF_${CELL}})
+    set(OF ${BUILD}/${SYSTEM})
+    set(ON ${OF}/disk.img)
+    set(BOOTS whole)
     if("ROM" IN_LIST ARGN)              # it starts from the disk, and compiles its desktop and each application picked from there:
-        set(ON ${OF_KERNEL}/boot/desk.img)
+        set(OF ${OF}/boot)
+        set(ON ${OF}/desk.img)
         set(BOOTS boot)                 # it is to say what it compiles, and its screen to show it
     endif()
     add_test(NAME qemu-${NAME}
              COMMAND ${WITH} --unset=DISK SCALE=1
-                     $<TARGET_FILE:guitest> ${KERNEL_FILE}.elf ${ON} ${PICTURES} ${PICTURE} forth
-                     ${KB}/screens-${NAME} ${BOOTS}
+                     $<TARGET_FILE:guitest> ${KERNEL_FILE}.elf ${OF}/nuc.hex ${ON} ${PICTURES} ${PICTURE} forth
+                     ${KB}/screens-${NAME} ${BOOTS} ${QEMU_${CELL}}
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     set_tests_properties(qemu-${NAME} PROPERTIES TIMEOUT ${QEMU_TEST_SECONDS})
     set_property(GLOBAL APPEND PROPERTY SCREENS ${KB}/screens-${NAME})
-    needs(qemu-${NAME} kernel-${NAME} guitest kernel-screens ${VIRT} picture pictures)
+    needs(qemu-${NAME} kernel-${NAME} guitest kernel-screens machine-${SYSTEM} boot-system-${SYSTEM} picture pictures)
 endfunction()
 kernel_test(hexaforth)
 kernel_test(hexaforth-fast)
@@ -349,9 +355,17 @@ kernel_test(hexaforth-fast)
 # compared with what vm.c prints for the same text (baremetal/console.c).
 # The text ends with `bye`, which halts the machine, and is to end QEMU too.
 #
-#   console-KERNEL    the image in memory and no disk: test/console.fs.  Other
-#                     tasks run while the machine waits for a character, so
-#                     that text counts a task's turns only within a line
+#   console-KERNEL    the image in memory and no disk: test/console.fs.  A
+#                     machine runs its other tasks while it waits for a
+#                     character, and vm.c never waits without one (MODEL.md,
+#                     The ports), so that text counts a task's turns only
+#                     within a line.  rtl/session.fs counts them from one
+#                     line to the next, which is not the same here
+#   waits-KERNEL      that difference: a task prints while the machine is at
+#                     its prompt with nothing typed (test/waits.fs)
+#   traps-KERNEL      a kernel built with STRICT stops at a store into its
+#                     ROM, prints where, and turns its power off
+#                     (test/traps.fs)
 #   console-hexaforth-thumb-boot
 #                     the ROM alone: the machine reads its image from the
 #                     first disk and compiles the desktop from the source
@@ -379,6 +393,22 @@ function(console_test TEST WHICH TYPED PRINTED)
                      -kernel ${KERNEL_FILE}.elf)
     needs(${TEST} console kernel-${NAME} ${IS_NEEDS})
 endfunction()
+function(waits_test WHICH)
+    kernel(${WHICH} ${ARGN})
+    get_filename_component(NAME ${KERNEL_FILE} NAME)
+    add_test(NAME waits-${WHICH}
+             COMMAND console --waits "***" ${KB}/waits-${WHICH}.sent ${CMAKE_SOURCE_DIR}/test/waits.fs
+                     ${QEMU_${CELL_OF_${WHICH}}} -nographic -monitor none -serial stdio -kernel ${KERNEL_FILE}.elf)
+    needs(waits-${WHICH} console kernel-${NAME})
+endfunction()
+function(traps_test WHICH)
+    kernel(${WHICH} STRICT)
+    get_filename_component(NAME ${KERNEL_FILE} NAME)
+    add_test(NAME traps-${WHICH}
+             COMMAND console --traps ${KB}/traps-${WHICH}.sent ${CMAKE_SOURCE_DIR}/test/traps.fs
+                     ${QEMU_${CELL_OF_${WHICH}}} -nographic -monitor none -serial stdio -kernel ${KERNEL_FILE}.elf)
+    needs(traps-${WHICH} console kernel-${NAME})
+endfunction()
 foreach(CELL 64 16)
     if(NOT CELL IN_LIST MACHINES)
         continue()
@@ -395,6 +425,9 @@ console_test(console-hexaforth hexaforth console.fs ${KB}/console-64.out
              TOLD STRICT NEEDS console-printed-64)
 console_test(console-hexaforth-fast hexaforth-fast console.fs ${KB}/console-64.out
              NEEDS console-printed-64)
+waits_test(hexaforth STRICT)
+waits_test(hexaforth-fast)
+traps_test(hexaforth)
 
 # run-16 boots the 16-bit kernel from its ROM at its console, with the disks
 # of console-hexaforth-thumb-boot, and `bye` ends it.
@@ -402,6 +435,8 @@ if(16 IN_LIST MACHINES)
     kernel_test(hexaforth-thumb)
     console_test(console-hexaforth-thumb hexaforth-thumb console.fs ${KB}/console-16.out
                  TOLD STRICT NEEDS console-printed-16)
+    waits_test(hexaforth-thumb STRICT)
+    traps_test(hexaforth-thumb)
 
     set(DISKS_16 -global virtio-mmio.force-legacy=false)
     set(PLACE 0)
@@ -431,6 +466,9 @@ endif()
 qemu_test(hexaforth STRICT)
 qemu_test(hexaforth STRICT ROM)
 qemu_test(hexaforth-fast ROM)
+if(16 IN_LIST MACHINES)
+    qemu_test(hexaforth-thumb STRICT ROM)
+endif()
 get_property(SCREENS GLOBAL PROPERTY SCREENS)
 add_custom_target(kernel-screens
         COMMAND           ${MKDIR} ${SCREENS})
@@ -473,14 +511,14 @@ set(SLOW_READ)
 if(DISK)
     set(SLOW_READ ",throttling.bps-read=${RATE}")
 endif()
-function(desktop_shown NAME FROM)
+function(desktop_shown NAME CELL FROM)
     owner(MAKES_IT ${FROM})
     add_custom_command(
             OUTPUT            ${KB}/${NAME}.img
             COMMAND           ${COPY} ${FROM} ${KB}/${NAME}.img
             DEPENDS           ${MAKES_IT} ${FROM})
     report(${NAME}
-            COMMAND           ${QEMU_64} -m 256 -serial mon:stdio -device ramfb -global virtio-mmio.force-legacy=false
+            COMMAND           ${QEMU_${CELL}} -m 256 -serial mon:stdio -device ramfb -global virtio-mmio.force-legacy=false
                                 -drive "file=${KB}/${NAME}.img,if=none,format=raw,id=hd0${SLOW}"
                                 -device virtio-blk-device,drive=hd0,bus=virtio-mmio-bus.0
                                 -drive "file=${PICTURES},if=none,format=raw,id=hd1,readonly=on${SLOW_READ}"
@@ -493,14 +531,22 @@ function(desktop_shown NAME FROM)
             VERBATIM)
 endfunction()
 kernel(${KERNEL} DISPLAY SCALE ${SCALE} ${SAID})
-desktop_shown(demo ${OF_KERNEL}/disk.img)
+desktop_shown(demo 64 ${OF_KERNEL}/disk.img)
 
 # demo-boot is the same machine with nothing in its memory but the kernel's
 # ROM: it reads its image from the disk, compiles the desktop from its
 # source there, saying on the screen what it is at, and opens it.  It
 # compiles each application when it is picked from the menu (doc/boot.md).
 kernel(${KERNEL} DISPLAY SCALE ${SCALE} ROM ${SAID})
-desktop_shown(demo-boot ${OF_KERNEL}/boot/desk.img)
+desktop_shown(demo-boot 64 ${OF_KERNEL}/boot/desk.img)
+
+# demo-16 and demo-boot-16 are the same two of the machine with 16-bit cells.
+if(16 IN_LIST MACHINES)
+    kernel(hexaforth-thumb DISPLAY SCALE ${SCALE} ${SAID})
+    desktop_shown(demo-16 16 ${BUILD}/virt-16/disk.img)
+    kernel(hexaforth-thumb DISPLAY SCALE ${SCALE} ROM ${SAID})
+    desktop_shown(demo-boot-16 16 ${BUILD}/virt-16/boot/desk.img)
+endif()
 
 set(STRICTLY)
 if(STRICT)
@@ -510,8 +556,8 @@ kernel(${KERNEL} DISPLAY SCALE ${SCALE} ${STRICTLY})
 report(demo-test
         COMMAND           ${MKDIR} ${KB}/screens
         COMMAND           ${WITH} --unset=DISK SCALE=${SCALE}
-                            $<TARGET_FILE:guitest> ${KERNEL_FILE}.elf ${OF_KERNEL}/disk.img ${PICTURES} ${PICTURE} forth
-                            ${KB}/screens)
+                            $<TARGET_FILE:guitest> ${KERNEL_FILE}.elf ${OF_KERNEL}/nuc.hex ${OF_KERNEL}/disk.img
+                            ${PICTURES} ${PICTURE} forth ${KB}/screens whole ${QEMU_64})
 
 set(HELD)
 if(MIPS)
@@ -541,7 +587,7 @@ foreach(PIC colour gray small)
          COMMAND ${ECHO} "${PIC}: ${FROM}"
          COMMAND ${WITH} DISK=${DISK}
                  $<TARGET_FILE:desktime> ${KERNEL_FILE}.elf ${KERNEL_FILE}.symbols ${OF_KERNEL}/disk.img
-                 ${PICTURES_OF} ${FROM} forth ${OF_KERNEL}/nuc.tables ${KB}/timed-${PIC})
+                 ${PICTURES_OF} ${FROM} forth ${OF_KERNEL}/nuc.tables ${KB}/timed-${PIC} 600 ${QEMU_64})
     list(APPEND TIMED_DISKS ${PICTURES_OF})
 endforeach()
 report(demo-time ${TIMES}

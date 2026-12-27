@@ -21,8 +21,9 @@ typedef struct {
 
 static int nothing_in(const char* line) { return(!line[0] || line[0] == '\n'); }
 
-// Reads a file's lines, without their line endings.  Skips empty lines
-// and, for the VM's output, the VM's own lines.
+// Reads a file's lines, each without its newline and with everything else
+// the machine sent, a carriage return included.  Skips empty lines and, for
+// the VM's output, the VM's own lines.
 static said lines_of(const char* path, int of_the_vm) {
     FILE* in = fopen(path, "r");
     if (in == NULL) {
@@ -35,8 +36,8 @@ static said lines_of(const char* path, int of_the_vm) {
     while (line_of(in, &line, &room)) {
         read++;
         if (of_the_vm && (read <= OWN_FIRST || strstr(line, OWN_LAST))) continue;
-        line[strcspn(line, "\r\n")] = '\0';
         if (nothing_in(line)) continue;
+        line[strcspn(line, "\n")] = '\0';               // remove the newline, which the last line of a file may lack
         ONE_MORE(all.line, all.n, all.room);
         all.line[all.n] = room_for(strlen(line) + 1, 1);
         strcpy(all.line[all.n++], line);

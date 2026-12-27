@@ -9,7 +9,11 @@
 // It runs on QEMU's `virt` with a Cortex-A7.  Every instruction but the one
 // that turns the power off (halt) is one a Cortex-M3 also has: the build
 // assembles it for that, and the assembler refuses any other
-// (cmake/kernels.cmake).
+// (cmake/kernels.cmake).  A kernel held to a speed (-DIPS=n) also reads the
+// Cortex-A7's timer, which is a coprocessor's registers there.
+//
+// Built with -DBRIDGE it calls the bridge that shows the display
+// (ramfb-thumb.S).
 //
 // A cell in a register is its 16 bits with zeros above them.  An add, a
 // multiply, an invert and a left shift can leave bits above a cell, and each
@@ -32,8 +36,8 @@
 #if CELL_BITS != 16 || ADDR_BITS != 16
 #error "this kernel is for 16-bit cells, and 65,536 of them"
 #endif
-#if defined(BRIDGE) || defined(IPS) || defined(PROFILE)
-#error "this kernel has no display, no speed limit and no counts"
+#ifdef PROFILE
+#error "this kernel has no counts"
 #endif
 
         .syntax unified
@@ -68,9 +72,11 @@ R       .req    r7      // top of return stack
 DS      .req    r8      // data stack pointer; DS[-1] is N
 RS      .req    r9      // return stack pointer
 IOA     .req    r10     // latched device cell number
-UART    .req    r11
-RD      .req    r12     // signed return stack delta
+GOVN    .req    r11     // with -DIPS: instructions left before the time is looked at
+RD      .req    r12   // signed return stack delta
 OLDT    .req    r14
+RUNNING .req    r13     // with -DSTRICT: four times the address of the current
+                        // instruction, since the low two bits of r13 are 0
 
 // Built with -DSTRICT, a store into the first 4KB of the kernel, or a stack
 // that leaves its 256 cells, sends '!' and the address of the instruction,
@@ -98,6 +104,11 @@ OLDT    .req    r14
 _start:
         movw    MEM, #:lower16:image
         movt    MEM, #:upper16:image
+#ifdef BRIDGE
+        mov     r0, MEM                         // the display, in the memory after the stacks
+        add     r1, MEM, #(MEM_BYTES + STACKS_SIZE)
+        bl      bridge_init
+#endif
         add     DS, MEM, #MEM_BYTES
         add     RS, DS, #RSTACK_OFF
         mov     r0, DS                          // clear the stacks
@@ -106,12 +117,23 @@ _start:
 1:      str     T, [r0], #4
         cmp     r0, r1
         blo     1b
-        mov     UART, #UART_BASE
         mov     EIP, #0
         mov     IOA, #0
         mov     R, #0
+#ifdef IPS
+        mov     GOVN, #1                        // look at the time at once
+#endif
 
 next:
+#ifdef IPS
+        subs    GOVN, GOVN, #1
+        beq     govern
+governed:
+#endif
+#ifdef STRICT
+        lsl     r3, EIP, #2                     // EIP is the return address by the time an
+        mov     RUNNING, r3                     // instruction that also returns can trap
+#endif
         ldrh    INS, [MEM, EIP, lsl #1]
         add     EIP, EIP, #1
         lsls    r3, INS, #17                    // C: bit 15   N: bit 14
@@ -303,15 +325,24 @@ fix_r:  cmp     RD, #0
 io_read:
         cmp     IO, #IO_KEY
         bne     2f
-1:      ldr     r3, [UART, #UART_FR]
+1:
+#ifdef BRIDGE
+        bl      bridge_poll
+#endif
+        mov     r12, #UART_BASE
+        ldr     r3, [r12, #UART_FR]
         tst     r3, #0x10                       // RXFE: nothing received yet
         bne     1b
-        ldr     IO, [UART]
+        ldr     IO, [r12]
         uxtb    IO, IO
         b       alu_done
 2:      cmp     IO, #IO_KEYQ
         bne     3f
-        ldr     r3, [UART, #UART_FR]
+#ifdef BRIDGE
+        bl      bridge_poll
+#endif
+        mov     r12, #UART_BASE
+        ldr     r3, [r12, #UART_FR]
         tst     r3, #0x10                       // RXFE clear: something is waiting
         ite     eq
         movweq  IO, #0xffff
@@ -343,10 +374,11 @@ io_read:
 // The ports written: 2, ->io[T].  RD is still wanted.  May use r0, r2 and r3.
 out_io: cmp     OLDT, #IO_EMIT
         bne     2f
-1:      ldr     r3, [UART, #UART_FR]
+        mov     r2, #UART_BASE
+1:      ldr     r3, [r2, #UART_FR]
         tst     r3, #0x20                       // TXFF: transmit FIFO full
         bne     1b
-        str     IO, [UART]
+        str     IO, [r2]
         b       fix_r
 2:      sub     r3, OLDT, #IO_DEV               // device ports 0xc0-0xc3
         cmp     r3, #3
@@ -409,9 +441,11 @@ out_depth:                                      // a depth: T or R back to its c
 
 #ifdef STRICT
 trap:                                           // '!' and the address of the instruction
+        mov     r2, #UART_BASE
         mov     r0, #'!'
-        str     r0, [UART]
-        sub     EIP, EIP, #1
+        str     r0, [r2]
+        mov     EIP, RUNNING
+        lsr     EIP, EIP, #2
         mov     r1, #28
 1:      lsr     r0, EIP, r1
         and     r0, r0, #15
@@ -419,7 +453,7 @@ trap:                                           // '!' and the address of the in
         ite     lo
         addlo   r0, r0, #'0'
         addhs   r0, r0, #('a' - 10)
-        str     r0, [UART]
+        str     r0, [r2]
         subs    r1, r1, #4
         bpl     1b
 #endif
@@ -433,6 +467,35 @@ halt:   movw    r0, #:lower16:SYSTEM_OFF
         .cpu    cortex-m3
 1:      wfi
         b       1b
+
+#ifdef IPS
+// Hold the machine to its speed, as hexaforth.S does.  May use r0-r3, r12
+// and r14.
+govern: mrc     p15, 0, r0, c14, c0, 0          // how long 256 instructions take, in
+        lsl     r0, r0, #4                      // ticks of the timer: 16 of them over a
+        ldr     r1, =(IPS / 16)                 // 16th of the speed, which fits 32 bits
+        udiv    r0, r0, r1
+        adr     r3, govt
+        ldrd    r1, r2, [r3]                    // the time the next may not start before
+        mrrc    p15, 1, r12, r14, c14
+        cmp     r12, r1
+        sbcs    r12, r14, r2
+        bhs     2f                              // late already: carry on from now
+1:      mrrc    p15, 1, r12, r14, c14           // early: wait for the time
+        cmp     r12, r1
+        sbcs    r12, r14, r2
+        blo     1b
+        b       3f
+2:      mrrc    p15, 1, r1, r2, c14
+3:      adds    r1, r1, r0
+        adc     r2, r2, #0
+        strd    r1, r2, [r3]
+        mov     GOVN, #256
+        b       governed
+        .ltorg
+        .balign 8
+govt:   .space  8                               // that time
+#endif
 
         .balign 4
 held:   .word   0                               // the low half of a register, until its high half is written
