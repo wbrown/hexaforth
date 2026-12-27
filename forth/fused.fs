@@ -65,9 +65,9 @@ $6b58 w, $1 w, hdr, or!
 $6208 w, $1 w, hdr, io!
 $68a0 w, $3 w, hdr, @ hdr, over hdr, >
 $6c03 w, $2 w, hdr, r> hdr, nip
+$687c w, $2 w, hdr, @ hdr, *
 $689c w, $2 w, hdr, @ hdr, =
 $6c0f w, $2 w, hdr, 2drop hdr, r>
-$687c w, $2 w, hdr, @ hdr, *
 $639c w, $3 w, hdr, true hdr, swap hdr, !
 $63e8 w, $4 w, hdr, swap hdr, @ hdr, swap hdr, !
 $6c34 w, $3 w, hdr, over hdr, r@ hdr, +

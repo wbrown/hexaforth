@@ -273,6 +273,7 @@ A name is packed into cells at five bits per character, and the first cell holds
 - `slab` picks `fast-slab` or `slow-slab`; `tflush` picks `or-rows` or `put-rows`; `glyph-or` picks `or-plain`, `or-right` or `or-left` (a3aebd1, 88bceec).
 - `CELL-DONE` is written out once per lane when the image is built, which spares every pixel a call and a loop (708238f).
 - The pixel at each end of a dither row is given, when the row is set up, what its missing neighbour would have passed it (`apreset`), so the end pixels are handled like every other.
+- Whether the combination of two regions fits is settled once, before their bands are merged (`sure-to-fit?`, `region.fs`). The result has at most half as many cells as the two counts multiplied, so where that product is less than twice `RGN-CELLS` the bands are merged with no check. Larger regions are checked at every band (`bands-fit?`). The bound: with p and q the most crossings in one band of each region, and x and y their numbers of bands, the result has at most `py + qx + 2x + 2y - 2` cells, the regions have at least `p + 2x` and `q + 2y`, and half the product of those is more than that by at least `pq/2 + 2(x-1)(y-1)`.
 - The rounding term for averaging four pixels is put in the lanes the sums are made in, which are filled once per row, so it is added once per row rather than once per pixel (`AROUND`, 35af94a).
 
 ### Clip once

@@ -181,18 +181,35 @@ nearby
 : bands-fit? ( a b to last -- f )
     band-next swap -  rot @ +  swap @ +  RGN-CELLS 1- < ;
 
+\ do two regions fit combined, whatever is in them?  The result
+\ has at most half as many cells as their counts multiplied.
+: sure-to-fit? ( a b -- f )
+    @ swap @ *  RGN-CELLS 2* u< ;
+
+meta
+\ ( R: to merge last -- to merge last )
+:: FITS? ( a b -- a b f ) \ is there room for the next band?
+    s" 2dup r> r> r@ swap >r swap dup >r bands-fit?" evaluate
+;
+\ ( R: merge last -- merge last' )
+:: BAND-DONE ( a b -- a' b' f ) \ a band merged: was it the end?
+    s" r> r@ swap dup >r rgn-band" evaluate
+    s" r> rgn-kept >r NEVER =" evaluate
+;
+target
+
 : rgn-op ( a b to merge -- fits? )
     swap dup >r  ( a b merge to ) ( R: to )
     1+  d# 0 over !
     swap >r >r  ( a b ) ( R: to merge last )
-    1+ swap 1+ swap
-    begin
-        2dup r> r> r@ swap >r swap dup >r  bands-fit? 0= if
-            2drop rdrop rdrop rdrop false exit
-        then
-        r> r@ swap dup >r  rgn-band  ( a b end band )
-        r> rgn-kept >r  NEVER =
-    until
+    2dup sure-to-fit? >r  1+ swap 1+ swap  r> if
+        begin BAND-DONE until
+    else
+        begin
+            FITS? 0= if 2drop rdrop rdrop rdrop false exit then
+            BAND-DONE
+        until
+    then
     2drop
     r> band-next rdrop r>                   ( after to )
     tuck - 1- swap !  true
