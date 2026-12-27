@@ -25,7 +25,8 @@ typedef struct { int EIP;
     FILE       *IN;
     char*      meta[65536];
     word_node* words;
-    uint64_t   CYCLES;
+    uint64_t   CYCLES;                  // the instructions run, as of when the loop last stopped
+    uint64_t   NOW;                     // the instructions run before the one that is reading a port
     FILE       *DISKS[DISK_DRIVES];     // the file behind each disk, or NULL
     int64_t    DISKBLK;                 // the block number last written to the disk port: it selects a disk and a block
     int64_t    DISKBLOCKS[DISK_DRIVES]; // the number of blocks on each disk

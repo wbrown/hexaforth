@@ -366,6 +366,8 @@ kernel_test(hexaforth-fast)
 #   traps-KERNEL      a kernel built with STRICT stops at a store into its
 #                     ROM, prints where, and turns its power off
 #                     (test/traps.fs)
+#   clock-KERNEL      its clock, read several times, against the host's
+#                     (test/clock.fs)
 #   console-hexaforth-thumb-boot
 #                     the ROM alone: the machine reads its image from the
 #                     first disk and compiles the desktop from the source
@@ -409,6 +411,14 @@ function(traps_test WHICH)
                      ${QEMU_${CELL_OF_${WHICH}}} -nographic -monitor none -serial stdio -kernel ${KERNEL_FILE}.elf)
     needs(traps-${WHICH} console kernel-${NAME})
 endfunction()
+function(clock_test WHICH)
+    kernel(${WHICH} ${ARGN})
+    get_filename_component(NAME ${KERNEL_FILE} NAME)
+    add_test(NAME clock-${WHICH}
+             COMMAND console --clock ${CELL_OF_${WHICH}} ${KB}/clock-${WHICH}.sent ${CMAKE_SOURCE_DIR}/test/clock.fs
+                     ${QEMU_${CELL_OF_${WHICH}}} -nographic -monitor none -serial stdio -kernel ${KERNEL_FILE}.elf)
+    needs(clock-${WHICH} console kernel-${NAME})
+endfunction()
 foreach(CELL 64 16)
     if(NOT CELL IN_LIST MACHINES)
         continue()
@@ -428,6 +438,8 @@ console_test(console-hexaforth-fast hexaforth-fast console.fs ${KB}/console-64.o
 waits_test(hexaforth STRICT)
 waits_test(hexaforth-fast)
 traps_test(hexaforth)
+clock_test(hexaforth STRICT)
+clock_test(hexaforth-fast)
 
 # run-16 boots the 16-bit kernel from its ROM at its console, with the disks
 # of console-hexaforth-thumb-boot, and `bye` ends it.
@@ -437,6 +449,7 @@ if(16 IN_LIST MACHINES)
                  TOLD STRICT NEEDS console-printed-16)
     waits_test(hexaforth-thumb STRICT)
     traps_test(hexaforth-thumb)
+    clock_test(hexaforth-thumb STRICT)
 
     set(DISKS_16 -global virtio-mmio.force-legacy=false)
     set(PLACE 0)

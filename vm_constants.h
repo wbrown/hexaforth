@@ -151,6 +151,12 @@
 #define IO_SP  0xd0
 #define IO_RSP 0xd1
 
+// The clock's port, which reads the milliseconds since the machine started
+// (MODEL.md, The clock).  The reference VM counts VM_MSEC instructions as a
+// millisecond, which is a machine of a million instructions a second.
+#define IO_MSECS 0xe2
+#define VM_MSEC  1000
+
 // The display: a bitmap in memory, one bit to a pixel.  See MODEL.md.
 //   DISP_W, DISP_H    size in pixels; a width of 0 means no display
 //   DISP_BASE         the cell where the bitmap starts

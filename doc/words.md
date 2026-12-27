@@ -237,6 +237,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 
 | Word | Stack | Description |
 |---|---|---|
+| `msecs` | `( -- n )` | milliseconds since the machine started |
 | `himem` | `( -- a )` |  |
 | `hitop` | `( -- a )` |  |
 | `halloc` | `( n -- a )` | n cells, to keep |

@@ -2,7 +2,7 @@
 
 A stack machine whose instructions are fields that drive the hardware directly; a Forth operating system for it, with windows, a pointer and menus; and the Verilog to build it.
 
-The CPU with 16-bit cells is 7,256 gates, fewer than a Z80 counted the same way (with the memory for its two stacks left out). When drawing, it takes 1.06 to 1.36 clocks per instruction, so at 1.2 MHz it runs 0.88 to 1.13 million instructions a second.
+The CPU with 16-bit cells is 7,326 gates, fewer than a Z80 counted the same way (with the memory for its two stacks left out). When drawing, it takes 1.06 to 1.36 clocks per instruction, so at 1.2 MHz it runs 0.88 to 1.13 million instructions a second.
 
 The 1.2 MHz clock is chosen to show how little the machine needs, and the machine can be clocked faster. In a single instruction the machine takes its input from a stack, the return stack or memory, does an operation, sends the result to a stack or to memory, and moves both stacks, all in one clock, plus one for a memory read or a shift. A 68000 instruction takes at least four clocks, and often twelve or more.
 
@@ -23,12 +23,12 @@ As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-
 
 ## What it is meant to show
 
-- How much a 7,256-gate machine can do at 1.2 MHz, which is fewer gates than the 1976 Z80 at a clock speed that microcomputers of 1979 ran at.
+- How much a 7,326-gate machine can do at 1.2 MHz, which is fewer gates than the 1976 Z80 at a clock speed that microcomputers of 1979 ran at.
 - How much more it does per clock than the processors of its time, so that at their clock speeds it is the faster machine.
 - What could have been: a desktop on a machine of that size and speed.
 - A Forth operating system with a desktop: overlapping windows, regions, a menu, a pointer, proportional text, and programs. There is a Forth prompt in a window, a block editor, a viewer that reads a TIFF and dithers it, a calculator, a paint program and a decompiler.
 - The instruction set, in which an instruction is a control word: where the ALU's input comes from, the operation, where the result goes, and how each stack moves.
-- How little code it takes. The kernel is 3,522 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 800 bytes.
+- How little code it takes. The kernel is 3,522 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 864 bytes.
 
 It is meant to be built from TTL, on an FPGA, or through TinyTapeout.
 
@@ -63,12 +63,12 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | gates |
 |---|---|
-| hexaforth, 16-bit cells | 7,256 |
-| the same without its multiplier | 6,270 |
+| hexaforth, 16-bit cells | 7,326 |
+| the same without its multiplier | 6,365 |
 | a Z80 (tv80) | 9,868 |
 | a 68000 (fx68k) | 23,423 |
-| hexaforth, 32-bit cells | 16,169 |
-| hexaforth, 64-bit cells | 41,729 |
+| hexaforth, 32-bit cells | 16,337 |
+| hexaforth, 64-bit cells | 42,017 |
 
 **Speed** (`bench-draw`). On the 16-bit Verilog CPU, with one-cycle memory, an instruction takes 1.36 clocks on average drawing text, 1.16 scrolling and 1.06 filling. An instruction is one clock, plus one for a memory read or a shift, and two more for a multiply.
 
@@ -112,23 +112,23 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The drivers of a virtio keyboard and pointer | 23 | 600 |
 | Files on the disks, found by label, and the boot's console | 61 | 1,794 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,715 | 43,024 |
+| Everything | 1,716 | 43,028 |
 
-The dictionary holds 687 names in 6,470 bytes, at five bits per character.
+The dictionary holds 688 names in 6,478 bytes, at five bits per character.
 
-**The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 800 bytes:
+**The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 864 bytes:
 
 | | bytes |
 |---|---|
-| Starting up | 60 |
+| Starting up, and the time it started | 80 |
 | Fetching an instruction and telling what kind it is | 24 |
 | Jumps, conditional jumps and calls | 64 |
 | Literals and variables | 80 |
 | The ALU: choosing its input | 52 |
 | The sixteen operations, two instructions each | 128 |
 | Moving the stacks, and sending the result where it goes | 116 |
-| The ports: the console, the stack depths, device cells | 256 |
-| Halting | 20 |
+| The ports: the console, the stack depths, the clock, device cells | 296 |
+| Halting | 24 |
 
 The code that carries out every instruction is 464 bytes, or 116 AArch64 instructions.
 

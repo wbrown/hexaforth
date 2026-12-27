@@ -645,6 +645,35 @@ static void run(const check* test) {
     }
 }
 
+// The clock (MODEL.md, The clock).  On vm.c a reading is the instructions
+// run since the machine started, by VM_MSEC, so it can be checked exactly:
+// the machine is stopped a few instructions after it reads the clock, and
+// vm.c says how many it had then run.  It reads the clock after loops of
+// several lengths, and at last after more milliseconds than a 16-bit cell
+// holds, where that machine's count has wrapped.
+#define CLOCK_AFTER 8           // the most instructions from the reading to the stop
+static void run_clock(void) {
+    static const int TURNS[] = { 0, 1, 500, 3000, 20000, 7 };
+    const int count = sizeof(TURNS) / sizeof(TURNS[0]);
+    start();
+    line(": stopped msecs %d execute ;", stopping());
+    line(": turns begin dup while 1- repeat drop ;");
+    for(int idx=0; idx < count; idx++) {
+        if (idx == count - 1) machine.CYCLES += (1ull << 16) * VM_MSEC;
+        line("%d turns stopped", TURNS[idx]);
+        if (idx) type_more(); else type();
+        uint64_t least = as_cell((int64_t)((machine.CYCLES - CLOCK_AFTER) / VM_MSEC));
+        uint64_t most = as_cell((int64_t)(machine.CYCLES / VM_MSEC));
+        uint64_t reading = machine.SP == 1 ? left(0) : 0;
+        int right = machine.SP == 1 && (reading == least || reading == most);
+        checks++, compared++;
+        failed += !right;
+        printf("%s the clock after a loop of %d: %d cells left, reading %llu, and %llu instructions run\n",
+               right ? "ok  " : "FAIL", TURNS[idx], machine.SP, (unsigned long long)reading,
+               (unsigned long long)machine.CYCLES);
+    }
+}
+
 int main(int argc, char *argv[]) {
     if (argc < 2) {
         fprintf(stderr, "Usage: %s IMAGE.hex\n", argv[0]);
@@ -656,6 +685,7 @@ int main(int argc, char *argv[]) {
         if (test->bits && CELL_BITS < test->bits) continue;
         run(test);
     }
+    run_clock();
     printf("the prompt, cells of %d bits: %d checks, %d failed; %d things compared\n", CELL_BITS, checks, failed, compared);
     return(failed || !compared);
 }

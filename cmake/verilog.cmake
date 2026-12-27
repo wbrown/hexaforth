@@ -20,8 +20,10 @@
 #   check       on each way: the cases difftest_dump writes, each with what
 #               vm.c left of it, run on the CPU; and a session typed at the
 #               nucleus on vm.c, on the CPU and on the whole system, which
-#               are to send the same (test/session_test.c).  And the
-#               memory, against a model of it
+#               are to send the same (test/session_test.c).  The clock of
+#               the whole system, read many times and compared with the
+#               cycles run (rtl/clock.fs, rtl/tb_soc.cpp).  And the memory,
+#               against a model of it
 #   synth       synthesises the system for an ECP5 FPGA, and says how big
 #               it is and how fast its clock can go.  It wants yosys and
 #               nextpnr-ecp5; SYNTH_CELL, SYNTH_ADDR (the log2 of memory's
@@ -37,6 +39,9 @@ set(RTL ${CMAKE_SOURCE_DIR}/rtl)
 # given some as it starts (the screen's port).  With 128KB that was a store
 # outside memory, to a cell that happened to be free.
 set(RTL_MEMORY 18)
+# The cycles in a millisecond of the clock of a CPU that is tested or timed:
+# those of 1.2 MHz.
+set(RTL_MSEC 1200)
 set(VERILATED ${VERILATOR} -Wall -Wno-UNUSED -Wno-DECLFILENAME -Wno-PINCONNECTEMPTY -Wno-WIDTH -O3
                         --x-assign fast --x-initial fast)
 
@@ -65,7 +70,7 @@ function(verilog_cpu B CELL ADDR LAT)
     add_custom_command(
             OUTPUT            ${B}/tb
             COMMAND           ${MKDIR} ${B}
-            COMMAND           ${VERILATED} -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DLAT=${LAT}"
+            COMMAND           ${VERILATED} -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DLAT=${LAT} -DMSEC=${RTL_MSEC}"
                                 --cc hexaforth.v -GW=${CELL} -GLAT=${LAT}
                                 --exe ${RTL}/tb.cpp --Mdir ${B}/cpu -o ../tb --build -j 4 > ${B}/tb.log 2>&1
             WORKING_DIRECTORY ${RTL}
@@ -106,7 +111,7 @@ function(verilog CELL LAT)                              # and KROM, if the kerne
     default_machine(M ${CELL})
     set(NUC ${BUILD}/${M}/nuc.hex)
     cells_of(ADDR ${RTL_MEMORY} ${CELL})
-    set(TOLD -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DLAT=${LAT}")
+    set(TOLD -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DLAT=${LAT} -DMSEC=${RTL_MSEC}")
 
     verilog_cpu(${B} ${CELL} ${ADDR} ${LAT})
     add_custom_command(
@@ -114,7 +119,7 @@ function(verilog CELL LAT)                              # and KROM, if the kerne
             COMMAND           ${MKDIR} ${B}
             COMMAND           memimage ${NUC} ${B} ${ADDR}
             COMMAND           ${VERILATED} ${TOLD} --cc soc.v hexaforth.v hf_mem.v --top-module soc
-                                -GW=${CELL} -GAB=${ADDR} -GLAT=${LAT} "-GINIT=\"${B}/mem.hex\"" ${KROM}
+                                -GW=${CELL} -GAB=${ADDR} -GLAT=${LAT} -GMSEC=${RTL_MSEC} "-GINIT=\"${B}/mem.hex\"" ${KROM}
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
             COMMENT           "The Verilog system ${NAME} (what Verilator says is in ${B}/tb_soc.log)"
@@ -141,6 +146,8 @@ function(verilog CELL LAT)                              # and KROM, if the kerne
     add_test(NAME verilog-session-${NAME}
              COMMAND session_test ${RB}/session-${CELL}.out ${B}/cpu.out ${B}/soc.out ${B}/cpu.err)
     needs(verilog-session-${NAME} verilog-${NAME} session_test)
+    add_test(NAME verilog-clock-${NAME} COMMAND ${B}/tb_soc clock ${RTL}/clock.fs)
+    needs(verilog-clock-${NAME} verilog-${NAME})
 endfunction()
 
 tool(session_test test/session_test.c)
