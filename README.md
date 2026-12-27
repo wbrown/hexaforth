@@ -53,7 +53,7 @@ Fetching is a choice of input and storing is a choice of output, so an operation
 
 The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 430 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 428 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -107,12 +107,12 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The picture viewer, and its picture kept as gray | 164 | 4,218 |
 | The calculator | 19 | 666 |
 | The paint program | 54 | 2,292 |
-| The decompiler and the Words window | 148 | 5,004 |
+| The decompiler and the Words window | 149 | 5,030 |
 | The menu's applications, compiled when they are picked | 29 | 658 |
 | The drivers of a virtio keyboard and pointer | 23 | 600 |
 | Files on the disks, found by label, and the boot's console | 61 | 1,794 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,713 | 42,972 |
+| Everything | 1,714 | 42,998 |
 
 The dictionary holds 687 names in 6,470 bytes, at five bits per character.
 

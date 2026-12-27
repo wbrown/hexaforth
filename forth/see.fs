@@ -173,15 +173,24 @@ header names-unload
     2drop rdrop d# 0
 ;
 
+\ of the blocks' cells of own-ix, from a on, the first that
+\ may have the word at xt
+: own-from ( xt a -- a'|0 )
+    swap >r  own-kept 1+ @ own-ix-of swap   ( end a ) ( R: xt )
+    begin 2dup xor while
+        r@ over own-has? if nip rdrop exit then
+        d# 4 +
+    repeat
+    2drop rdrop d# 0
+;
+
 : own>rec ( xt -- rec|0 )
     names? 0= if drop d# 0 exit then
-    >r  own-kept 1+ @ negate                ( -n ) ( R: xt )
-    begin dup while
-        r@ over own-kept 1+ @ + own-ix-of own-has? if
-            r@ over own-kept 1+ @ + own-block own-in
-            ?dup if nip rdrop exit then
-        then
-        1+
+    >r  d# 0 own-ix-of                      ( a ) ( R: xt )
+    begin r@ swap own-from dup while
+        dup d# 0 own-ix-of - d# 2 rshift own-block
+        r@ swap own-in  ?dup if nip rdrop exit then
+        d# 4 +
     repeat
     rdrop
 ;
@@ -240,12 +249,13 @@ header names-unload
     drop d# 0
 ;
 
-\ the word at xt: a header, a label, or one the boot kept
+\ the word at xt: a header made since the image, one the boot
+\ kept, or the image's
 : xt>hdr ( xt -- hdr|0 )
     stmp !  d# 0 slabel !
     tstop ['] xt-in each-chain nip  ?dup if exit then
-    stmp @ xt>file  ?dup if exit then
-    stmp @ own>rec  dup 0<> slabel !
+    stmp @ own>rec  ?dup if true slabel ! exit then
+    stmp @ xt>file
 ;
 
 : data>lbl ( a -- lbl|0 ) \ the label for the data at a
