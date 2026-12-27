@@ -324,6 +324,7 @@ machine_tool(dither_test test/dither_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(tiff_test test/tiff_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(display_test test/display_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(gray_test test/gray_test.c test/dither.c ${TYPED_SOURCES})
+machine_tool(game_test test/game_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(desktop_test test/desktop_test.c ${DESK_SOURCES} ${TYPED_SOURCES})
 target_compile_definitions(desktop_test PRIVATE ROM_BYTES=KROM_BYTES)
 # What a machine compiled at its boot, beside the same words as cross.fs
@@ -419,6 +420,14 @@ function(machine_tests NAME)
     machine_test(desktop-booted-${NAME} ${NAME} desktop_test ${AT}/boot/nuc.hex ${AT}/boot/desk.img ${PICTURES}
                  ${PICTURE} forth ${AT}/booted names rom)
     needs(desktop-booted-${NAME} boot-system-${NAME} picture pictures)
+
+    # The game on the games' disk (forth/shufflepuck.fs), played and drawn
+    # against a model of it on the system a machine boots from a disk with,
+    # which is the one that has room for it.
+    foreach(SEED ${SEEDS})
+        machine_test(game-${NAME}-${SEED} ${NAME} game_test ${AT}/boot/nuc.hex ${AT}/boot/desk.img ${GAMES} forth ${SEED})
+        needs(game-${NAME}-${SEED} boot-system-${NAME} games)
+    endforeach()
 
     # What the machine compiled at that boot (booted_sizes).
     report(booted-${NAME}

@@ -302,7 +302,8 @@ create beside 0 ,
 
 \ Half an oval's width n at each row from its middle: the most
 \ for which (n/rx)^2 + (2dy/(2ry+1))^2 is no more than 1.  left
-\ is what that leaves, over both of the numbers divided by.
+\ is what that leaves, over both of the numbers divided by, and
+\ one more.
 create oval-h 0 ,       \ (2ry+1)^2
 create oval-dy 0 ,      \ what the next row takes from left,
 create oval-ddy 0 ,     \ and how much more the one after takes
@@ -317,7 +318,7 @@ create oval-ddy 0 ,     \ and how much more the one after takes
     over 1+ over + >r  >r
     2* 1+ dup * oval-h !
     dup dup * d# 2 lshift  dup oval-dy !  2* oval-ddy !
-    oval-h @ r>                             ( n left a )
+    d# 1 r>                                 ( n left a )
     begin
         rot 2dup swap !                     ( left a n )
         swap 1+ dup r@ xor
