@@ -212,9 +212,12 @@ nearby
     rd @ rtmp @ rd ! rtmp !
 ;
 
+: dirty? ( -- f ) \ is anything out of date?
+    dirty CELL2 + @ dirty @ > ;
+
 : dirty-box ( x y w h -- ) \ and the rectangle around it
     >r >r
-    dirty CELL2 + @ dirty @ > if
+    dirty? if
         over dirty @ min dirty !
         dup dirty CELL + @ min dirty CELL + !
         swap r> + dirty CELL2 + @ max dirty CELL2 + !
@@ -386,19 +389,25 @@ header status-box
     code-free (.)  say"  code free"
 ;
 
-\ what xt prints, in sans and with its end at the box's
+: bar-text ( -- ) \ the bar's font, black added to white
+    sans font !  true text-or ! ;
+: bar-text-end ( -- ) plain-font font !  d# 0 text-or ! ;
+
+\ what xt prints, on white and with its end at the box's
 header status-draw
 : status-draw ( i*x xt -- )
     base @ >r decimal  sb-begin execute sb-end  r> base !
-    sans font !
+    bar-text
     status-box 2drop drop  status-size @ +
     sb chars-width -  d# 2 sb-draw
-    plain-font font !
+    bar-text-end
 ;
 : draw-status ( -- ) ['] status-text status-draw ;
 
-: status-follow ( -- ) \ once each pass of the event loop
-    cp @  dup cp-seen @ = if drop exit then
+\ once each pass of the event loop: the bytes free are drawn
+\ again in a pass that has nothing else to draw
+: status-follow ( -- )
+    cp @  dup cp-seen @ =  dirty? or if drop exit then
     cp-seen !  status-box inval-rect
 ;
 
@@ -409,10 +418,11 @@ header status-draw
 ;
 
 : draw-titles ( -- ) \ the menus' titles
-    sans font !
+    bar-text
     sysmenu d# 0 bar-title menu-tw !
     top-menu ?dup if menu-tw @ bar-title else d# 0 then
     menu-tw2 !
+    bar-text-end
 ;
 
 : stale? ( x y w h -- f ) \ is any of it being painted?
@@ -585,7 +595,7 @@ nearby-end
 ;
 
 header refresh : refresh ( -- ) \ paint what is out of date
-    dirty CELL2 + @ dirty @ > 0= if exit then
+    dirty? 0= if exit then
     take-dirty
     rd @ ru @ rd ! ru !
     rd @ rgn-none

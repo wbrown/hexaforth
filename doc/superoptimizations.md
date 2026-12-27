@@ -287,6 +287,8 @@ A name is packed into cells at five bits per character, and the first cell holds
 ## Skipping work
 
 - Drawing is deferred: a change marks what is out of date, and the event loop repaints only that (b4be2a5), and each window only where it is visible (248a82d, a50020a).
+- The figure in the menu bar for the bytes of code free is drawn in a pass of the event loop that has nothing else to draw (`status-follow`, `wm.fs`). Drawn in the same pass as a window, its box and the window's make one region of several bands, and the window's text is clipped to each of them.
+- The menu bar's text only adds its black (`text-or`), since the bar under it has just been made white (`bar-text`, `wm.fs`).
 - Window visibility is recomputed only when a checksum of the layout changes, which costs a few instructions per window (a4f2219).
 - Scrolling moves the existing picture and draws only what comes into view (37819cf, e35dbe6); rows outside the region are left alone (d2ed909).
 - The picture's rows are marked out of date in fours (d31b990, c81146e).

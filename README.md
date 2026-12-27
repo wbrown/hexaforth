@@ -99,7 +99,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The kernel, in a 4,096-byte ROM | 273 | 3,522 |
 | All drawing: fills, copying, text | 152 | 5,152 |
 | Regions | 41 | 1,592 |
-| The window manager | 137 | 3,976 |
+| The window manager | 140 | 3,990 |
 | The TIFF reader and the dither | 123 | 3,882 |
 | Text kept as lines, which two windows scroll | 45 | 1,140 |
 | The Forth window | 23 | 686 |
@@ -112,7 +112,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The drivers of a virtio keyboard and pointer | 23 | 600 |
 | Files on the disks, found by label, and the boot's console | 61 | 1,794 |
 | The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,710 | 42,958 |
+| Everything | 1,713 | 42,972 |
 
 The dictionary holds 687 names in 6,470 bytes, at five bits per character.
 

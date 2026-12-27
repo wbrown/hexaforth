@@ -33,8 +33,8 @@ $6d08 w, $1 w, hdr, 2drop
 $6464 w, $2 w, hdr, 2dup hdr, xor
 $6494 w, $2 w, hdr, 2dup hdr, =
 $647c w, $1 w, hdr, *
-$6430 w, $2 w, hdr, over hdr, +
 $636c w, $3 w, hdr, false hdr, swap hdr, !
+$6430 w, $2 w, hdr, over hdr, +
 $6804 w, $2 w, hdr, dup hdr, @
 $6064 w, $1 w, hdr, false
 $611d w, $2 w, hdr, swap hdr, >r
