@@ -2,40 +2,44 @@
 \ source if they are not compiled, and the devices
 
 require tasks.fs
+require virtio-input.fs
 
 create t-up   ," desktop"
 
 \ ---- the applications: a record each (wm.fs, apps)
 
-: app-named ( c-addr u -- rec|0 ) \ the one of that title
-    >r >r  apps @
+: app-named ( label -- rec|0 ) \ the one of that title
+    >r  apps @
     begin dup while
-        r> r@ over >r  3rd app-title >c label?
-        if rdrop rdrop exit then
+        r@ over app-title label? if rdrop exit then
         @
     repeat
-    rdrop rdrop
+    rdrop
 ;
 
-: app-new ( c-addr u xt -- ) \ a record, the newest
-    align here  apps @ t,  apps !  t,
-    d# 0 t,  d# 0 t,  d# 0 t,  s,  align ;
+: next-title ( -- label ) \ where the title of the next one goes
+    align here app-title ;
+
+: app-new ( xt -- ) \ a record, the newest: it has its title
+    here  tuck 1+ !  apps @ over !
+    d# 0 over CELL2 + d# 3 cells-fill  apps !
+    next-title LABEL-CELLS + here - >c tallot ;
 
 \ ends an application's source: word ( title -- ) opens its
 \ window
 header app
 : cw-app ( "title" "word" -- )
-    parse-name 2dup app-named ?dup if
-        nip nip  tick swap 1+ !  exit
+    next-title dup label-at  app-named ?dup if
+        tick swap 1+ !  exit
     then
     tick app-new
 ;
 
 : app-noted ( n -- ) \ entry n, if it is an application's
     dup indexed? 0= if drop exit then
-    entry@  dup ENTRY-TYPE + uw@ TYPE-APP <> if drop exit then
-    count  2dup app-named if 2drop exit then
-    d# 0 app-new
+    entry@  dup ENTRY-TYPE ifield TYPE-APP <> if drop exit then
+    dup app-named if drop exit then
+    next-title LABEL-CELLS cells-move  d# 0 app-new
 ;
 
 \ a record for each application of the disks that has none, with
@@ -52,7 +56,7 @@ header app
 \ ---- an application's source, compiled
 
 : app-source ( rec -- )
-    app-title >c count include-named flush ;
+    app-title include-named flush ;
 
 header apps-compiled
 : apps-compiled ( -- ) \ every application the disks have
@@ -64,7 +68,7 @@ header apps-compiled
 ;
 
 : progress ( label i n -- ) \ calc.fs 3/11
-    rot >c count type space  swap (.) [char] / emit (.) ;
+    rot ctype space  swap (.) [char] / emit (.) ;
 
 \ block i of a file's n starts: on the serial line, and in the
 \ status
@@ -78,7 +82,11 @@ header apps-compiled
 
 \ xt ( rec -- ) is run; app-failed has the record if it throws
 : app-tried ( rec xt -- )
-    over >r attempt if drop r@ app-failed ! then  rdrop ;
+    over >r attempt if
+        drop  r@ app-failed !  status-box inval-rect
+    then
+    rdrop
+;
 
 : app-compiled ( rec -- )
     'block-said @ >r  ['] progress-said 'block-said !
@@ -117,26 +125,20 @@ header windows
     ['] launch 'launch !
     compiler-start
     apps-open
-    t-up >c count type cr
+    t-up ctype cr
     event-loop
 ;
 
-\ QEMU's virt: virtio input devices, and the console's keys
+: devices-poll ( -- ) input-poll uart-poll ;  \ and the console
 
-W64? [if]
-: virt-poll ( -- ) input-poll uart-poll ;
 header desktop
-: desktop ( -- ) \ runs until ^Q with no window open
+: desktop ( -- ) \ windows, worked by the machine's devices
     display-init
-    ['] on-event 'event !
     input-init
-    nidev @ 0= d# 37 -throw
-    ['] virt-poll 'poll !
+    ['] devices-poll 'poll !
     windows
 ;
-[then]
 
-W64? [if]
 header cold
-: cold ( -- ) ['] desktop catch drop ;
-[then]
+: cold ( -- ) \ the prompt follows, at once if it has no devices
+    ['] desktop catch drop ;

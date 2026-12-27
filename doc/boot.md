@@ -23,7 +23,7 @@ The ROM reads through the block interface, and the nucleus leaves the controller
 | Driver | The disk it drives |
 |---|---|
 | `port-disk.fs` | the ports `$b0`-`$b2` of the reference VM. It is the driver a build gets by default |
-| `virt-disk.fs` | QEMU's virt. It defines where that machine's virtio-mmio slots are and includes `virtio-disk.fs`, the driver |
+| `virt-disk.fs` | QEMU's virt. It includes `virtio-disk.fs`, the driver, which requires `virtio.fs`, what every driver of a virtio device needs |
 
 The ROM reads the image with the driver's read word, which it keeps on the stack during the read, because the image's data is read over the vectors. Afterwards it stores the driver's words in `'blk-read` and `'blk-write`, which belong to the kernel, and the system builds on them. The system starts with the ROM's driver already working, so `vmdisk.fs` and `virtio-blk.fs` are gone.
 
@@ -47,7 +47,7 @@ With no disk and no image in memory, the ROM prints `no disk, ready to receive` 
 
 Every file after the window manager and the console is compiled on the machine, at every cell size. `forth/apps.fs` is the end of the system's list (`system.fs`), and `cross.fs` with `BOOT=on` builds the image without it (the target `boot-system-64`, and the same target for each other machine, in `build/64/boot/`). That image is the kernel's page, the page of code that compiles and the page of code that draws. What the image tells the decompiler about itself, which is compiled after the image is made, belongs to the image (`image.fs`).
 
-- **The boot compiles what the desktop needs to start.** Block 1 of the disk is `start.fs`, which requires `desk.fs` and, on 64 bits, QEMU's drivers.
+- **The boot compiles what the desktop needs to start.** Block 1 of the disk is `start.fs`, which requires `desk.fs`, and that requires the driver for a keyboard and a pointer (`virtio-input.fs`). Every machine compiles the same source. When the boot is done the machine runs `cold`, which looks for those devices: QEMU's virt has them, and its desktop starts. The reference VM has none, and is at its prompt.
 - **An application is compiled the first time it is picked from the menu.** Its source has a type of its own in the disk's index, and its label is its title (`doc/disk.md`, Types). The source requires the files it shares with others (`text.fs`, `tiff.fs`), and a file that is loaded already is left alone. `desk.fs` compiles it in the task that compiles (`tasks.fs`) and then runs the word that opens its window (`app`; `DESKTOP.md`, Adding a program to the system).
 
 `mkdisk --boot` puts `start.fs` and every file `apps.fs` lists on the disk, with the files those require.
@@ -88,13 +88,13 @@ The desktop's checks run on the reference VM started with only its ROM and that 
 
 ### QEMU started this way
 
-A kernel can be built with only its ROM in it (`kernel(... ROM)` in `cmake/kernels.cmake`; `hex2bin --rom` writes the first 4KB of the image the machine boots with). The memory after the ROM is the machine's, and the image arrives there only when the ROM reads it. QEMU's virt has an image of its own (`build/virt/`, `machine-virt`), because its ROM has its own disk's driver. The desktop's checks run on QEMU started from that ROM and the disk, with each kernel (`qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display`), and the target `demo-boot` shows it.
+A kernel can be built with only its ROM in it (`kernel(... ROM)` in `cmake/kernels.cmake`; `hex2bin --rom` writes the first 4KB of the image the machine boots with). The memory after the ROM is the machine's, and the image arrives there only when the ROM reads it. QEMU's virt has an image of its own (`build/virt/`, `machine-virt`), because its ROM has its own disk's driver. The desktop's checks run on QEMU started from that ROM and the disk, with each kernel (`qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display`, and `qemu-hexaforth-thumb-rom-display-strict` for 16-bit cells), and the targets `demo-boot` and `demo-boot-16` show it.
 
 ### What is still to build
 
 The rest of this plan is still to build: a disk for the Verilog, and compiling the rest of the system from source (the display, regions, the window manager and the files before them, which also need the font builder, `keys[` and `px,`).
 
-The virtio drivers are written in 64-bit device cells, for the one machine that has those devices. A 16- or 32-bit machine reaches a device through the same four ports, in cells of its own size (`MODEL.md`, The ports), and a driver for one is still to be written.
+A machine reaches a device through the same four ports at every cell size, in cells of its own size (`MODEL.md`, The ports). QEMU's drivers, for the disk (`virtio-disk.fs`) and for the keyboard and the pointer (`virtio-input.fs`), are each one source for every size, and its 64-bit and 16-bit machines start from a disk and run the desktop with them. What the two share is in `virtio.fs`, which is in every machine's image, and in QEMU's ROM because the disk's driver needs it there. The reference VM compiles the input driver too.
 
 Once the image is read, the code in the ROM is in the ROM only because the machine started from it. The image has its own `load` and `block`, and they stay in the image (Blocks, below).
 
@@ -106,7 +106,7 @@ When this was planned:
 - All of it needed RAM beyond the ROM, which `cross.fs` writes into the image: the headers; the variables, with the values the end of `nuc.fs` gives them (`up`, the ring of tasks, `'compile`, `dp`, `hdp`, `cp`); and the tables (`kcode`, which reading a name or a number depends on). With `up` zero, `main`'s first store went to cell 6, in the ROM. `afresh` sets `up` now.
 - `'compile` was `pcompile,`, in `join.fs` on the last page of code, outside the ROM.
 - All three machines started with the whole image in memory: `main.c` loads it, the AArch64 kernels carry it, and the Verilog reads it with `$readmemh`. Only `boot_test` started one from a disk.
-- Each machine reached a disk in its own way: the reference VM through ports `$b0`-`$b2`, the Verilog bench over the console's line (`bench/tb-disk.fs`), and QEMU through virtio, driven by Forth (`virtio.fs`, `virtio-blk.fs`).
+- Each machine reached a disk in its own way: the reference VM through ports `$b0`-`$b2`, the Verilog bench over the console's line (`bench/tb-disk.fs`), and QEMU through virtio, driven by Forth (`virtio-blk.fs`).
 - `load` and `block` were in `blocks.fs`, on page 1, outside the kernel.
 - The kernel's headers were too large for the ROM: on every machine they exceeded the room the ROM had left.
 
@@ -268,7 +268,6 @@ Next, now that QEMU starts from its disk:
 - Text on 16 bits. With a font stored as lanes, `bench-draw` shows text slightly slower on 16 bits than it was: drawing a glyph takes the glyph's lane and a multiply where it took two fetches. On that machine a lane is a cell, so the lane for a glyph can be the cell in front of its rows, and the value recorded for a glyph can be its address. Drawing a glyph then takes a single fetch.
 - The desktop's profile after the fonts. It was taken only before (`build/paths-before.txt`), so the present cost of the text that goes straight to the screen is still to be measured. `bench-draw` measures the text that is gathered.
 - Data compiled at run time is checked against its limit only before a definition (`mkheader`). A table compiled after `create` can run into the dictionary, and the machine reports it only at the next definition. The fonts exposed this, when they were more data than the boot had room for on 64 bits.
-- The virtio driver for the keyboard and the pointer, `virtio.fs` and `virtio-input.fs`, is included on every machine with 64-bit cells (`start.fs`). That uses the cell width to stand for which machine it is, the fault the disk's driver had. It also has three faults that `virtio-blk.fs` had and the disk's driver has since shed: one phrase written three times for a queue's three addresses, the status read back in order to set bits whose values are known, and a count of slots where a loop over their addresses would do.
 - Two things the driver omits when it talks to QEMU's disk, which works all the same, as run on QEMU with each kernel and the desktop's checks: which queue is meant (it has one), and that its interrupt was seen. The driver's status writes are the four the device's protocol defines.
 - The ROM of QEMU's virt is almost full (`examine`, on `build/virt/boot/nuc.hex`).
 - The test `kernel` runs `kernel_test` for the default machine only. For the other cell sizes, what reaches a word was checked, before words were moved out of the ROM, only by building them: a call from the kernel to a word placed after it fails to compile.

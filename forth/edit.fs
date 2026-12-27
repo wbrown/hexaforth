@@ -13,8 +13,9 @@ create t-keys ," ^S save  ^L load  PgUp PgDn"
 : ecell ( -- ) \ the cursor's character is out of date
     ecx @ ecy @ char-xy  d# 8 d# 16  ewin @ win-inval ;
 
-: eaddr ( -- a )
-    eblk @ block ecy @ LINE-SHIFT lshift + ecx @ + ;
+: eplace ( -- a bit ) \ where the cursor's character is
+    eblk @ cblock
+    ecy @ LINE-SHIFT lshift ecx @ +  d# 3 lshift ;
 
 : elines ( -- ) \ the block's lines
     d# 0 ei !
@@ -32,14 +33,14 @@ create t-keys ," ^S save  ^L load  PgUp PgDn"
     sb-begin
     [char] b emit  [char] l emit  [char] o emit
     [char] c emit  [char] k emit
-    space eblk @ . space space t-keys >c count type
+    space eblk @ . space space t-keys ctype
     sb-end
     d# 2 d# 263 sb-draw
 ;
 
 : edit-draw ( win -- )
     drop  elines
-    true inverse !  eaddr c@  ecx @ ecy @ char-xy  draw-char
+    true inverse !  eplace char@  ecx @ ecy @ char-xy  draw-char
     d# 0 inverse !
     ebar
 ;
@@ -56,11 +57,11 @@ create t-keys ," ^S save  ^L load  PgUp PgDn"
     dup d# 13 = if drop d# 0 ecx !  d# 1 eline exit then
     dup d# 8 = if
         drop
-        ecx @ if d# -1 ecx +!  d# 32 eaddr c!  update then
+        ecx @ if d# -1 ecx +!  bl eplace char!  update then
         exit
     then
     dup d# 32 < over d# 126 > or if drop exit then
-    eaddr c! update  d# 1 ecol
+    eplace char! update  d# 1 ecol
 ;
 
 \ PgUp and PgDn change block; ^L writes it and loads it

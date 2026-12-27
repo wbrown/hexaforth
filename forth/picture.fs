@@ -1,7 +1,7 @@
 \ picture.fs - a system with only the picture viewer, for the
 \ 16-bit machine (SYSTEM=picture.fs)
 
-include machine.fs      \ device registers, high memory, byte-order helpers
+include machine.fs      \ device registers, and memory above the image
 include placement.fs    \ where data and code are laid
 include blocks.fs       \ block interface, BLOCK UPDATE FLUSH LOAD
 include sans.fs         \ the font

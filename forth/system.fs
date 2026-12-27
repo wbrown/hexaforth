@@ -14,7 +14,7 @@ target
 
 \ ---- page 1, after the peephole: what compiles
 
-include machine.fs      \ device registers, high memory, byte-order helpers
+include machine.fs      \ device registers, and memory above the image
 include placement.fs    \ where data and code are laid
 include blocks.fs       \ block interface, BLOCK UPDATE FLUSH LOAD
 include literals.fs     \ numbers, characters and strings in source
@@ -43,6 +43,12 @@ include gfx.fs          \ rectangles, and text from the output words
 nearby-end
 include keymap.fs       \ key codes to ASCII
 include wm.fs           \ windows, pointer, event loop
+
+\ ---- the page after, where a boot's code goes on
+
+meta 1 sys-page target
+
+require virtio.fs      \ what the drivers of virtio devices share
 
 \ ---- page 1 again
 

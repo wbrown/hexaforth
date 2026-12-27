@@ -1,7 +1,8 @@
 //
-// region_test IMAGE.hex [SEED]
+// region_test IMAGE.hex FORTH [SEED]
 //
-// Tests regions (forth/region.fs) against their pixels.
+// Tests regions (forth/region.fs) against their pixels.  FORTH is the
+// directory of the Forth source.
 //
 // A set of pixels has exactly one form as a region: a count of the cells
 // that follow, a band that ends at the region's top, one band for each run
@@ -32,9 +33,9 @@
 // simpler one that contains it: the rectangle around both regions for a
 // union, the second region for an intersection and the first for a
 // difference (simpler()).  The machine decides before it writes each band,
-// from the crossings of the two bands it reads, so a result that only just
-// fits may be either.  A step that comes to such a result empties the
-// region instead (`near`).
+// from the crossings of the two bands it reads, so it may do this to a
+// result that would only just have fitted.  fits() has the machine's rule,
+// so every result is known here and every step is compared.
 //
 // It prints how many checks and steps it made, and how many regions and
 // cells it compared.  It fails if it compared none, because then it tested
@@ -49,6 +50,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "nucleus.h"
+#include "tables.h"
 
 #define REGIONS 8               // r0 to r7
 #define FROM    (-512)          // the first coordinate of the pixel plane, both across and down
@@ -266,12 +268,11 @@ static void move(int dx, int dy, int r) {
 
 static int64_t AS_END;          // the value added to a row number to mark the end of a band, read from the machine
 static int64_t NEVER;           // the end of the last band, read from the machine
-static uint64_t room;           // the number of cells the machine gives a region
+static uint64_t room;           // the most cells a region may have (RGN-CELLS, region.fs)
 
 typedef struct {
     int64_t* cells;             // the region's cells: the count, and then the bands
     int count, cells_room;      // the number of cells, including the count cell, and the allocated size
-    int widest;                 // the most crossings in any of its bands
     bool empty;                 // true if it has no pixels; otherwise x, y, w, h are its bounding rectangle
     int x, y, w, h;
 } form;
@@ -311,7 +312,6 @@ static void form_of(int r) {
     }
     cells_for(f, 1);
     f->count = 1;               // the first cell is the count, which is filled in last
-    f->widest = 0;
     f->empty = top == INT_MAX;
     if (!f->empty) {
         cell(f, 0);
@@ -337,7 +337,6 @@ static void form_of(int r) {
             cell(f, y + 1 + AS_END);
             memcpy(last, cross, n * sizeof(int));
             last_n = n;
-            if (n > f->widest) f->widest = n;
             if (n && cross[0] < left) left = cross[0];
             if (n && cross[n - 1] > right) right = cross[n - 1];
         }
@@ -355,24 +354,44 @@ static void form_of(int r) {
 // ---- applying the typed text to the pixels
 
 static int made;                // the region the last operation wrote
-static bool near;               // true if a result was so close to not fitting that the machine may simplify it
 static int simplified;          // how many results did not fit
+static int near;                // and how many of those have no more cells than a region has room for
+
+// A band of a form is its number of crossings, the crossings, and its end.
+// These return the end of the band at an index, and the index of the next.
+static int64_t band_end(const form* f, int at) { return(f->cells[at + 1 + f->cells[at]]); }
+static int band_after(const form* f, int at) { return(at + 2 + (int)f->cells[at]); }
+
+// Returns true if the machine has room to combine regions a and b into the
+// region `made`.  It writes the result a band at a time, and before each
+// one it wants room, after the bands it has written, for every crossing of
+// the next band of each region (region.fs, bands-fit?).  A band the same as
+// the last extends the last, so what it has written is the bands of the
+// result as far down as it has got.
+static bool fits(const form* a, const form* b, const form* made) {
+    if (a->empty || b->empty) return(true);     // the result is a copy, or empty
+    int at_a = 1, at_b = 1, last = 1;
+    for(;;) {
+        if ((uint64_t)(band_after(made, last) + a->cells[at_a] + b->cells[at_b]) >= room - 1) return(false);
+        const int64_t end_a = band_end(a, at_a), end_b = band_end(b, at_b), end = end_a < end_b ? end_a : end_b;
+        if (end == NEVER) return(true);
+        while (band_end(made, last) < end) last = band_after(made, last);
+        if (end_a == end) at_a = band_after(a, at_a);
+        if (end_b == end) at_b = band_after(b, at_b);
+    }
+}
 
 // Changes the pixels of `to`, which regions a and b were combined into, to
-// what the machine makes of a result that does not fit.  Sets `near` if the
-// result only just fits: the machine wants room, after the bands it has
-// written, for every crossing of the next band of each region.
+// what the machine makes of a result that it has no room to make.
 static void simpler(int a, int b, int to, const char* how) {
     for(int r=0; r < REGIONS; r++) {
         if (stale[r] && r != to) form_of(r);
     }
     form_of(to);
     const form *fa = &forms[a], *fb = &forms[b];
-    if ((uint64_t)forms[to].count <= room) {
-        near = near || (uint64_t)(forms[to].count + fa->widest + fb->widest + 2) > room;
-        return;
-    }
+    if (fits(fa, fb, &forms[to])) return;
     simplified++;
+    if ((uint64_t)forms[to].count <= room) near++;
     if (!strcmp(how, "rgn-and")) {
         memcpy(plane[to], plane[b], PLANE);
     } else if (!strcmp(how, "rgn-diff")) {
@@ -565,12 +584,7 @@ static const char* step(int n, int* wrong) {
     } else {
         snprintf(typed, sizeof(typed), "r%d r%d r%d %s", a, b, to, does);
     }
-    near = false;
     pixels_do(typed);
-    if (near) {
-        snprintf(typed, sizeof(typed), "r%d rgn-none", to);
-        pixels_do(typed);
-    }
     char label[32];
     snprintf(label, sizeof(label), "step %d, %s", n, typed);
     steps++;
@@ -578,12 +592,51 @@ static const char* step(int n, int* wrong) {
     return(typed);
 }
 
+// Joins 32 squares down a diagonal with more, one at a time, until the
+// machine has no room.  Each square adds as many cells as the last, so
+// `beside` of them first have a second square beside them, which moves the
+// cells a union needs in all by one crossing's pair.  With 0, 1 and 2 of
+// those, one union needs exactly the most cells there may be and the next
+// size needs too many.  Returns the most cells a union was that fitted.
+static int filled(int beside) {
+    enum { MORE = 20 };         // more squares than fit
+    int fitted = 0;
+    char typed[160], label[80];
+    regions_start();
+    pixels_do(SQUARES "r1 r4 rgn-copy");
+    bool right = typed_leaves("32 squares", SQUARES "r1 r4 rgn-copy", true);
+    const int had = simplified;
+    for(int n=0; right && simplified == had && n < MORE; n++) {
+        const int at = 640 + 20 * n;
+        size_t len = (size_t)snprintf(typed, sizeof typed, "%d %d 9 9 r0 rect-rgn ", at, at);
+        if (n < beside) {
+            len += (size_t)snprintf(typed + len, sizeof typed - len,
+                                    " %d %d 9 9 r2 rect-rgn  r0 r2 r3 rgn-or  r3 r0 rgn-copy ", at + 20, at);
+        }
+        snprintf(typed + len, sizeof typed - len, " r4 r3 rgn-copy  r3 r0 r4 rgn-or");
+        snprintf(label, sizeof label, "square %d more, %d with one beside", n + 1, beside);
+        pixels_do(typed);
+        right = typed_leaves(label, typed, true);
+        if (simplified == had) fitted = forms[4].count;
+    }
+    checks++;
+    if (!right || simplified == had || !fitted) {
+        printf("FAIL squares joined until there is no room, %d with one beside\n", beside);
+        failed++;
+        return(0);
+    }
+    printf("ok   squares joined until there is no room, %d with one beside: the last that fitted is %d cells\n",
+           beside, fitted);
+    return(fitted);
+}
+
 int main(int argc, char *argv[]) {
-    if (argc < 2) {
-        fprintf(stderr, "Usage: %s IMAGE.hex [SEED]\n", argv[0]);
+    if (argc < 3) {
+        fprintf(stderr, "Usage: %s IMAGE.hex FORTH [SEED]\n", argv[0]);
         return(1);
     }
-    int given = argc > 2 ? atoi(argv[2]) : 1;
+    tables_are(argv[2]);
+    int given = argc > 3 ? atoi(argv[3]) : 1;
     seed = 0x9e3779b97f4a7c15ull * (uint64_t)(given + 1);
     if (!seed) seed = 1;        // a zero seed would produce only zeros
     alarm(900);                 // kill the test if the machine never stops
@@ -593,7 +646,8 @@ int main(int argc, char *argv[]) {
     moved = malloc(PLANE);
 
     // Read from the machine the value that marks the end of a band, and
-    // the number of cells it gives a region.  A rectangle of one pixel at
+    // the number of cells it gives a region, which must be enough for the
+    // most cells the source lets one have.  A rectangle of one pixel at
     // row 0 has these cells after its count: 0 and its top, which at row 0
     // is AS-END alone; 2 and its two sides; its bottom; and 0 and NEVER.
     // A region starts on an even cell, so of the cells from one region to
@@ -608,7 +662,12 @@ int main(int argc, char *argv[]) {
     }
     AS_END = (int64_t)fetch(r0 + 2);
     NEVER = (int64_t)fetch(r0 + 8);
-    room = (left(0) - r0) / 2 - 1;
+    room = (uint64_t)constant("region.fs", "RGN-CELLS");
+    const uint64_t given_cells = (left(0) - r0) / 2 - 1;
+    if (given_cells < room) {
+        printf("FAIL the machine gives a region %d cells, and one may have %d\n", (int)given_cells, (int)room);
+        return(1);
+    }
 
     for(check* test = SAID; strlen(test->label); test++) {
         regions_start();
@@ -619,21 +678,23 @@ int main(int argc, char *argv[]) {
         printf("%s %s: r%d is %d cells\n", right ? "ok  " : "FAIL", test->label, made, forms[made].count);
     }
 
+    for(int beside=0; beside < 3; beside++) filled(beside);
+
     // A rectangle is nine cells, including the count.  The steps must
     // produce regions larger than that, or they tested little.
-    int wrong = 0, most = 0, more = 0, started = 0;
+    int wrong = 0, most = 0, more = 0;
     regions_start();
+    const int had = simplified, had_near = near;        // of the checks before the steps
     for(int n=0; n < STEPS; n++) {
-        const char* typed = step(n, &wrong);
+        step(n, &wrong);
         if (forms[made].count > most) most = forms[made].count;
         if (forms[made].count > 9) more++;
-        if (strstr(typed, "rgn-none")) started++;
     }
     failed += wrong;
     printf("%s %d steps by chance, each from where the last left the regions: %d not as they should be; "
            "%d made a region that is more than a rectangle, the most cells one was is %d of the %d the "
-           "machine gives one, and %d emptied one that only just fitted\n",
-           wrong || !more ? "FAIL" : "ok  ", STEPS, wrong, more, most, (int)room, started);
+           "machine gives one, and %d made one it had no room to make, %d of them of no more cells than that\n",
+           wrong || !more ? "FAIL" : "ok  ", STEPS, wrong, more, most, (int)room, simplified - had, near - had_near);
     if (!simplified) printf("FAIL no result had more cells than the machine gives a region\n");
 
     printf("regions, cells of %d bits, seed %d: %d checks and %d steps, %d failed; %d regions and %d cells "

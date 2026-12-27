@@ -375,7 +375,7 @@ static void dithers(const char* file, const char* picture) {
     if (!typed) { fprintf(stderr, "%s has nothing to type\n", file); exit(EXIT_FAILURE); }
     const char* label = strrchr(picture, '/') ? strrchr(picture, '/') + 1 : picture;
     char* asked = NULL;
-    text_more(&asked, "'parse-name %s labelled drop half\r'", label);
+    text_more(&asked, "'label %s labelled drop half\r'", label);
     did("raising the Forth window, to dither in", "menu pick:forth away");
     did("the dither's words typed in the Forth window", typed);
     did("the picture dithered to black and white, at half its size", asked);

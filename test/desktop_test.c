@@ -55,6 +55,13 @@ int main(int argc, char *argv[]) {
     tables_are(argv[5]);
     desk on = deskvm_start(argv[1], argv[2], argv[3], argv[4], argv[6], argc > 7, argc > 8);
     int failed = desk_checks(&on);
+    if (on.empty) {
+        bool right = deskvm_blocks && deskvm_blocks == deskvm_blocks_told && !deskvm_blocks_wrong;
+        printf("%s while an application is compiled, the bar says the file and the block: %ld blocks compiled, "
+               "%ld looked at, %ld wrong\n",
+               right ? "ok  " : "FAIL", deskvm_blocks_told, deskvm_blocks, deskvm_blocks_wrong);
+        failed += !right;
+    }
 
     if (getenv("MEMORY")) {
         FILE* out = fopen(getenv("MEMORY"), "wb");

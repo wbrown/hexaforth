@@ -3,10 +3,12 @@
 // watch it.
 //
 // It is QEMU's virt machine with a display, two disks, a keyboard and a
-// tablet, running a kernel.  Keys and pointer movements are sent through
-// QMP, QEMU's control protocol, and the screen is read from QEMU's screen
-// dumps.  qemu.c implements the machine that test/deskcheck.h declares,
-// and the functions declared below.
+// tablet, running a kernel.  The kernel may be for any size of cell: a
+// program takes the machine from its image (util/image.h) before it starts
+// QEMU, and is given the QEMU that has the kernel's instruction set.  Keys
+// and pointer movements are sent through QMP, QEMU's control protocol, and
+// the screen is read from QEMU's screen dumps.  qemu.c implements the
+// machine that test/deskcheck.h declares, and the functions declared below.
 //
 // QEMU runs in real time, so the desktop is given time and not turns: a
 // request for turns is a wait.
@@ -21,23 +23,28 @@
 #ifndef HEXAFORTH_QEMU_H
 #define HEXAFORTH_QEMU_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-// Starts QEMU on a kernel.  The machine's first disk is a copy of `disk`,
-// which is made in the directory `out` (disk.img).  Its second disk is the
-// pictures' disk, which is not written to.  Each disk is a device of its
-// own: the first is on the first virtio bus slot and the second is on the
-// next.  The machine numbers its disks by the order of their block
-// devices' slots (forth/virt-disk.fs).  QEMU is stopped when the program
-// ends.
-void qemu_start(const char* elf, const char* disk, const char* pictures, const char* out);
+// Starts QEMU on a kernel.  `with` is QEMU's program and the arguments that
+// say which machine it is, with a NULL after the last.  The machine's first
+// disk is a copy of `disk`, which is made in the directory `out`
+// (disk.img).  Its second disk is the pictures' disk, which is not written
+// to.  Each disk is a device of its own: the first is on the first virtio
+// bus slot and the second is on the next.  The machine numbers its disks by
+// the order of their block devices' slots (forth/virt-disk.fs).  QEMU is
+// stopped when the program ends.  With `reads`, the machine goes no further
+// than its next read of the first disk until desk_boot() lets it, which
+// checks the screen at each read of a boot.
+void qemu_start(char* const* with, const char* elf, const char* disk, const char* pictures, const char* out, bool reads);
 
 // Returns everything the console has printed so far, without waiting for
 // more.  The text is valid only until the next call.
 const char* qemu_said(void);
 
-// Returns eight bytes of the guest's memory at a guest address.
+// Returns eight bytes of the guest's memory at a guest address, whatever
+// the size of the machine's cell.
 uint64_t qemu_cell(uint64_t address);
 
 // Writes `bytes` bytes of the guest's memory, starting at a guest address,

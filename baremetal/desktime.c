@@ -1,5 +1,5 @@
 //
-// desktime KERNEL.elf KERNEL.symbols DISK.img PICTURES.img PICTURE.tiff FORTH NAMES.tables OUT [SECONDS]
+// desktime KERNEL.elf KERNEL.symbols DISK.img PICTURES.img PICTURE.tiff FORTH NAMES.tables OUT SECONDS QEMU ARG...
 //
 // Reports when the desktop is ready and when its picture is finished.
 //
@@ -16,9 +16,11 @@
 // With the disk held to a speed as well (DISK=40 in the environment), they
 // are what a person would wait on such a machine with a floppy disk.
 // These are the times to measure before and after a change to how the
-// picture is read, dithered or shown.  The program gives up after SECONDS,
-// or after 600 seconds if SECONDS is not given.  The copy of the disk that
-// the machine is given is kept in the directory OUT.
+// picture is read, dithered or shown.  The program gives up after SECONDS.
+// The copy of the disk that the machine is given is kept in the directory
+// OUT.  The machine is the one NAMES.tables is of: cross.fs writes both
+// beside an image (util/image.h).  QEMU ARG... is the QEMU that runs the
+// kernel's instruction set, as that machine.
 //
 // The screen is searched for the prompt the way the desktop's checks read
 // the screen (test/deskcheck.h), and only after the console has said the
@@ -40,6 +42,7 @@
 #include "../bench/tiff.h"
 #include "../test/deskcheck.h"
 #include "../test/tables.h"
+#include "../util/image.h"
 #include "../util/words.h"
 #include "qemu.h"
 #include "symbols.h"
@@ -63,16 +66,24 @@ static void note(int what) {
     if (when[what] < 0) when[what] = now();
 }
 
+static uint64_t memory;         // the address of the machine's cell 0 in QEMU's memory
+
+// Returns cell n of the machine.
+static uint64_t cell(uint64_t n) {
+    return(qemu_cell(memory + CELL_BYTES * n) & (UINT64_MAX >> (64 - CELL_BITS)));
+}
+
 int main(int argc, char *argv[]) {
-    if (argc < 9) {
+    if (argc < 11) {
         fprintf(stderr, "Usage: %s KERNEL.elf KERNEL.symbols DISK.img PICTURES.img PICTURE.tiff FORTH NAMES.tables OUT "
-                        "[SECONDS]\n", argv[0]);
+                        "SECONDS QEMU ARG...\n", argv[0]);
         return(1);
     }
-    double limit = argc > 9 ? atof(argv[9]) : 600;
+    machine_from(argv[7]);
+    double limit = atof(argv[9]);
     int height = read_tiff(argv[5]).h;
     uint64_t vw = data_called(argv[7], "vw");
-    uint64_t memory = symbol_at(argv[2], "image");      // the address of the machine's cell 0 in QEMU's memory
+    memory = symbol_at(argv[2], "image");
     if (!vw) {
         fprintf(stderr, "%s has no label vw: view.fs has changed, and this must change with it\n", argv[7]);
         return(1);
@@ -82,11 +93,11 @@ int main(int argc, char *argv[]) {
     for(int what=0; what < TIMES; what++) when[what] = -1;
 
     clock_gettime(CLOCK_MONOTONIC, &started);
-    qemu_start(argv[1], argv[3], argv[4], argv[8]);
+    qemu_start(argv + 10, argv[1], argv[3], argv[4], argv[8], false);
     while (when[ALL] < 0 && now() < limit) {
         const char* said = qemu_said();
-        uint64_t viewer = qemu_cell(memory + CELL_BYTES * vw);
-        int rows = viewer ? (int)qemu_cell(memory + CELL_BYTES * (viewer + ROWS_MADE)) : 0;
+        uint64_t viewer = cell(vw);
+        int rows = viewer ? (int)cell(viewer + ROWS_MADE) : 0;
         if (strstr(said, "desktop")) note(UP);
         if (rows) note(FIRST);
         if (2 * rows >= height) note(HALF);

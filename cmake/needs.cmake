@@ -66,17 +66,19 @@ need(LIBTOOL        PROGRAM glibtool libtool    APT libtool-bin                 
 need(LTDL_HEADER    HEADER ltdl.h               APT libltdl-dev                 BREW libtool
      FOR "every image: what gforth builds of util/fuse.h is built with it")
 need(UNICORN_HEADER HEADER unicorn/unicorn.h    APT libunicorn-dev              BREW unicorn
-     FOR "the tests kernel-hexaforth and kernel-hexaforth-fast: the kernels are run against vm.c on it")
+     FOR "the tests kernel-hexaforth, kernel-hexaforth-fast and kernel-hexaforth-thumb: the kernels are run against vm.c on it")
 need(CLANG          PROGRAM clang               APT clang                       BREW llvm
-     FOR "the AArch64 kernels, which it assembles")
+     FOR "the kernels, which it assembles")
 need(LLD            PROGRAM ld.lld              APT lld                         BREW lld
-     FOR "the AArch64 kernels, which it links")
+     FOR "the kernels, which it links")
 need(OBJCOPY        PROGRAM llvm-objcopy        APT llvm                        BREW llvm
-     FOR "the AArch64 kernels, as what QEMU's machine has in memory")
+     FOR "the kernels, as what QEMU's machine has in memory")
 need(NM             PROGRAM llvm-nm             APT llvm                        BREW llvm
-     FOR "the AArch64 kernels: where a kernel's symbols are")
+     FOR "the kernels: where a kernel's symbols are")
 need(QEMU_AARCH64   PROGRAM qemu-system-aarch64 APT qemu-system-arm             BREW qemu
-     FOR "the desktop on a kernel: the qemu- tests, run, demo, demo-test and demo-time")
+     FOR "the 64-bit kernels: the qemu- tests, console-hexaforth, console-hexaforth-fast, run, demo, demo-test and demo-time")
+need(QEMU_ARM       PROGRAM qemu-system-arm     APT qemu-system-arm             BREW qemu
+     FOR "the 16-bit kernel: console-hexaforth-thumb, console-hexaforth-thumb-boot and run-16")
 need(VERILATOR      PROGRAM verilator           APT verilator                   BREW verilator
      FOR "the Verilog: the verilog- tests and the benchmarks")
 need(YOSYS          PROGRAM yosys               APT yosys                       BREW yosys

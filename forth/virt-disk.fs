@@ -3,22 +3,16 @@
 \ Its disks are the block devices in its places for a virtio
 \ device, in order: the first is disk 0.
 
-\ in device cells, of which a place is 64
-0 constant VPLACES              \ the first place,
-$800 constant VPLACES-ALL       \ all 32,
-$40 constant VPLACE             \ and from one to the next
-
 include virtio-disk.fs
 
 \ ---- in the ROM: disk 0
 
 : disk? ( -- read write true | false )
-    VPLACES VPLACES-ALL bounds
-    begin
+    vdevs begin
         2dup xor
     while
         dup vdisk? if nip vdisk exit then
-        VPLACE +
+        vdev-next
     repeat
     xor
 ;
@@ -33,15 +27,14 @@ create vnow 0 ,     \ the disk the driver is pointed at
 
 \ the first device cell of the d'th block device
 : vdrive-at ( d -- n true | false )
-    VPLACES VPLACES-ALL bounds              ( d end n )
-    begin
+    vdevs begin                             ( d end n )
         2dup xor
     while
         dup vdisk? if
             rot ?dup 0= if nip true exit then
             1- -rot
         then
-        VPLACE +
+        vdev-next
     repeat
     2drop drop false
 ;
@@ -50,7 +43,7 @@ create vnow 0 ,     \ the disk the driver is pointed at
 : vdrive ( d -- f )
     dup vnow @ = if drop true exit then
     dup vdrive-at 0= if drop false exit then
-    d# 0 vstatus  vstart  vnow !  true
+    d# 0 VQ-DEV @ vstatus  vstart  vnow !  true
 ;
 
 : vdrives-read ( a blk -- ) \ nothing, if the disk is not there

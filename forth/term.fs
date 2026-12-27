@@ -107,9 +107,8 @@ create twin 0 ,   \ and the window, once that is known
 
 \ A line that is typed is a job for the task that compiles.
 
-create lcells #80 allot
-: line ( -- a ) lcells >c ;
-create llen 0 ,
+create lcells 0 , #80 allot     \ the line, a counted string
+: llen ( -- n ) lcells @ h# ff and ;
 create lready 0 ,  \ true while a line is waiting or running
 create ljob 0 , 0 , 0 ,
 
@@ -117,21 +116,20 @@ create ljob 0 , 0 , 0 ,
     [char] o term-emit [char] k term-emit d# 10 term-emit
 ;
 
-: repl ( u -- ) \ the job: the line, u characters
+: repl ( line -- ) \ the job: the line, evaluated
     ['] term-emit 'emit !
-    line swap ['] tevaluate attempt
+    >c count ['] tevaluate attempt
     ?dup if >r 2drop  [char] ? emit space r> . then
     space term-ok
-    d# 0 llen !  d# 0 lready !
+    d# 0 lcells !  d# 0 lready !
 ;
 
 : lback ( -- )
-    llen @ if d# -1 llen +! d# 8 term-emit then ;
+    llen if d# -1 lcells +! d# 8 term-emit then ;
 
 : ladd ( c -- ) \ if the line has room for it
-    llen @ d# 78 < if
-        dup line llen @ + c!
-        d# 1 llen +!
+    llen d# 78 < if
+        dup lcells char-add
         term-emit
     else
         drop
@@ -145,7 +143,7 @@ create ljob 0 , 0 , 0 ,
     lready @ if drop exit then
     dup d# 13 = if
         drop d# 10 term-emit  true lready !
-        llen @ ['] repl ljob to-compiler  exit
+        lcells ['] repl ljob to-compiler  exit
     then
     dup d# 8 = over d# 127 = or if drop lback exit then
     dup d# 32 < over d# 126 > or if drop exit then

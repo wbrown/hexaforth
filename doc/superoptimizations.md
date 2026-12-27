@@ -138,7 +138,7 @@ Fetching a variable is one instruction, just like using a stack cell; what the s
 
 ### Many values: variables, saved only on re-entry
 
-`copy-bits` and `draw-text` each have a great many values in play. A record reached through a pointer would cost a fetch of the pointer, an add and a fetch for each value, against one instruction for a variable; that was tried, and cost the drawing benchmark a fifth of its cycles (6ef65be). So they are variables in one contiguous block, with a busy flag that says whether the word is already running. If it is, the block is copied aside with `cells-move` (`borrow`) and copied back afterwards. The copying is paid for only on re-entry (056331f).
+`copy-bits` and `draw-chars` each have a great many values in play. A record reached through a pointer would cost a fetch of the pointer, an add and a fetch for each value, against one instruction for a variable; that was tried, and cost the drawing benchmark a fifth of its cycles (6ef65be). So they are variables in one contiguous block, with a busy flag that says whether the word is already running. If it is, the block is copied aside with `cells-move` (`borrow`) and copied back afterwards. The copying is paid for only on re-entry (056331f).
 
 ### A task saves its state on its own return stack
 
@@ -273,6 +273,7 @@ A name is packed into cells at five bits per character, and the first cell holds
 - `slab` picks `fast-slab` or `slow-slab`; `tflush` picks `or-rows` or `put-rows`; `glyph-or` picks `or-plain`, `or-right` or `or-left` (a3aebd1, 88bceec).
 - `CELL-DONE` is written out once per lane when the image is built, which spares every pixel a call and a loop (708238f).
 - The pixel at each end of a dither row is given, when the row is set up, what its missing neighbour would have passed it (`apreset`), so the end pixels are handled like every other.
+- Whether the combination of two regions fits is settled once, before their bands are merged (`sure-to-fit?`, `region.fs`). The result has at most half as many cells as the two counts multiplied, so where that product is less than twice `RGN-CELLS` the bands are merged with no check. Larger regions are checked at every band (`bands-fit?`). The bound: with p and q the most crossings in one band of each region, and x and y their numbers of bands, the result has at most `py + qx + 2x + 2y - 2` cells, the regions have at least `p + 2x` and `q + 2y`, and half the product of those is more than that by at least `pq/2 + 2(x-1)(y-1)`.
 - The rounding term for averaging four pixels is put in the lanes the sums are made in, which are filled once per row, so it is added once per row rather than once per pixel (`AROUND`, 35af94a).
 
 ### Clip once
@@ -286,6 +287,10 @@ A name is packed into cells at five bits per character, and the first cell holds
 ## Skipping work
 
 - Drawing is deferred: a change marks what is out of date, and the event loop repaints only that (b4be2a5), and each window only where it is visible (248a82d, a50020a).
+- The figure in the menu bar for the bytes of code free is drawn in a pass of the event loop that has nothing else to draw (`status-follow`, `wm.fs`). Drawn in the same pass as a window, its box and the window's make one region of several bands, and the window's text is clipped to each of them.
+- The menu bar's text only adds its black (`text-or`), since the bar under it has just been made white (`bar-text`, `wm.fs`).
+- An application's window opens where its text starts at a multiple of 8 pixels (`lined-up`, `winplace.fs`). A character of 8 pixels is then inside one cell at every cell size, so no character has a part to draw in the next cell (`or-left`, `display.fs`), and the text covers the fewest cells of the screen.
+- The decompiler looks for a word among the names the boot kept before it looks in the image's table (`xt>hdr`, `see.fs`). Each block of the boot's names has the least and the most of its places in memory, so a block is searched, and read from the disk, only for a place in that range. The image's table has no such range for its last block, and a word the boot compiled was looked for through the whole of it, after a read of the disk if the block was not in the buffer. The headers made since the image still come first: they take no read of the disk, and `see` of a word just typed would otherwise read the image's table for it.
 - Window visibility is recomputed only when a checksum of the layout changes, which costs a few instructions per window (a4f2219).
 - Scrolling moves the existing picture and draws only what comes into view (37819cf, e35dbe6); rows outside the region are left alone (d2ed909).
 - The picture's rows are marked out of date in fours (d31b990, c81146e).
@@ -689,7 +694,7 @@ The general rule: two shifts by the same count need one push of the count, with 
 
 ### A value computed from another goes to R before the other is consumed
 
-Found in `field@`, which is `c@` and `uw@`. It takes the address of a byte and returns the field of the cell from that byte up. The address is needed twice: for the cell it is in, and for the byte's place in that cell. `ca` is the address, and R holds the mask. As it was (10, between `>r` and `r> and`):
+Found in `field@`, which `c@` runs on into. It takes the address of a byte and returns the field of the cell from that byte up. The address is needed twice: for the cell it is in, and for the byte's place in that cell. `ca` is the address, and R holds the mask. As it was (10, between `>r` and `r> and`):
 
     3                           ca 3
     (N->IN IN>>T ->T d+0)       ca c              the cell's address; ca kept
@@ -1002,11 +1007,11 @@ That saves one instruction where the word is, and one jump every time it runs. W
 
 Such a word names the word it falls through into (`;into field@`, `cross.fs`), and the build stops if another definition comes between the two. A definition whose last word returns for it (`inline;`), which makes an exit redundant, still ends with `;fallthru`.
 
-Only one word can be directly before another. Of the words that end in `field@`, that word is `c@`, which runs most often, and `uw@` jumps. These words are placed this way in the kernel: `0>` before `>`, `0<>` before `<>`, `space` before `emit`, `hi16` before `lo16`, `count`, `c@` and `field@`, `c!` before `field!`, `depth` before `-`, `d2*` before `d+`, `samename?` before `same-cells?`, `,` before `allot`, `parse-name` before `parsed`, `-throw` before `throw`, `landing` before `near`, `mkheader` before `sync`, `:` before `]`, `else` before `then`, `loop` before `resolveleaves`, `main` before `quit`; and in the virtio disk's driver `vstatus` before `v!` and `vwrite` before `vio`.
+Only one word can be directly before another. These words are placed this way in the kernel: `0>` before `>`, `0<>` before `<>`, `space` before `emit`, `hi16` before `lo16`, `count`, `c@` and `field@`, `c!` before `field!`, `type` before `type-chars`, `depth` before `-`, `d2*` before `d+`, `samename?` before `same-cells?`, `,` before `allot`, `parse-name` before `parsed`, `-throw` before `throw`, `landing` before `near`, `mkheader` before `sync`, `:` before `]`, `else` before `then`, `loop` before `resolveleaves`, `main` before `quit`; and in the virtio disk's driver `vstatus` before `vreg!`, `vdisk?` before `vkind?` and `vwrite` before `vio`.
 
-Twelve more are placed away from their neighbours in the source, because the word each one ends in is defined elsewhere: `prev` before `1-`; `i@` before `uw@` and `i!` before `w!`, on machines where a cell is wider than an instruction; `source` before `2@`; `unparsed` before `/string`; `isvoid` before `-throw`, which is before `throw`; `inline;` before `code,`; `recurse` before `compile,`, which is before `execute`; `create` before `constant`, which is before `exit,`; and `afresh` before `prompting`.
+Others are placed away from their neighbours in the source, because the word each one ends in is defined elsewhere: `prev` before `1-`; `i!` before `w!`, on machines where a cell is wider than an instruction; `source` before `2@`; `unparsed` before `/string`; `isvoid` before `-throw`, which is before `throw`; `inline;` before `code,`; `recurse` before `compile,`, which is before `execute`; `create` before `constant`, which is before `exit,`; and `afresh` before `prompting`.
 
-Where several words end in the same word, the one that runs most often during a boot is placed before it. `disasm_hex IMAGE.hex NAME... --counts WORK` reports how often each is entered, from the work that `compiling-32`, and the same target for each other machine, writes. So `prev` is before `1-` and `adepth` jumps; `isvoid` is before `-throw` and `newpage?` jumps; `inline;` is before `code,` and `if` jumps. `i@` matters most: the nucleus's peephole enters it for every instruction it examines, and each entry now saves a jump.
+Where several words end in the same word, the one that runs most often during a boot is placed before it. `disasm_hex IMAGE.hex NAME... --counts WORK` reports how often each is entered, from the work that `compiling-32`, and the same target for each other machine, writes. So `prev` is before `1-` and `adepth` jumps; `isvoid` is before `-throw` and `newpage?` jumps; `inline;` is before `code,` and `if` jumps.
 
 ### A word that is another word's instructions
 

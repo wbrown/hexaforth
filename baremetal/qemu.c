@@ -122,6 +122,25 @@ static const char* command(const char* format, ...) {
     return(said);
 }
 
+// A machine that goes by reads (qemu_start) has the blkdebug driver under
+// its first disk, which holds a read at a breakpoint until the breakpoint
+// is removed.  A breakpoint holds one read, the first after it is set, and
+// a read that meets two waits for both.  So if the next is set before the
+// last is removed, the machine gets no further than one read.
+static bool by_reads;           // true while the machine goes by reads
+static int read_held;           // the breakpoint the next read is held at, or is held at now
+
+// Sets or removes a breakpoint of the first disk.
+static void breakpoint(const char* what, int n) {
+    const char* said = command("{\"execute\": \"human-monitor-command\", \"arguments\": "
+                               "{\"command-line\": \"qemu-io hd0 \\\"%s read%d\\\"\"}}", what, n);
+    if (strstr(said, "\"return\": \"\"")) return;
+    fprintf(stderr, "QEMU: it cannot hold a read of its disk: %s\n", said);
+    exit(EXIT_FAILURE);
+}
+static void hold_read(int n) { breakpoint("break read_aio", n); }
+static void let_read(int n) { breakpoint("remove_break", n); }
+
 // Copies a disk into a directory and returns the copy's path.  QEMU is
 // given the copy, because the machine writes to its disk and the disk the
 // build made must stay unchanged.
@@ -139,8 +158,9 @@ static const char* copy_of(const char* from, const char* in) {
     return(to);
 }
 
-void qemu_start(const char* elf, const char* on, const char* pictures, const char* out) {
+void qemu_start(char* const* with, const char* elf, const char* on, const char* pictures, const char* out, bool reads) {
     disk = copy_of(on, out);
+    by_reads = reads;
     if (getenv("SCALE") && atoi(getenv("SCALE")) > 1) qemu_scale = atoi(getenv("SCALE"));
     int rate = getenv("DISK") ? (int)(atof(getenv("DISK")) * 1024) : 0;
     screen = malloc((size_t)W * H);
@@ -148,12 +168,30 @@ void qemu_start(const char* elf, const char* on, const char* pictures, const cha
     if (!mkdtemp(tmp)) fail(tmp);
     char* sock = text("%s/qmp", tmp);
     char* qmp_is = text("unix:%s,server,nowait", sock);
+    char* from = reads
+        ? text("file.driver=blkdebug,file.image.driver=file,file.image.filename=%s", disk)
+        : text("file=%s", disk);
     char* drive = rate          // QEMU throttles the drive to that rate, as it does for the target `demo`
-        ? text("file=%s,if=none,format=raw,id=hd0,throttling.bps-read=%d,throttling.bps-write=%d", disk, rate, rate)
-        : text("file=%s,if=none,format=raw,id=hd0", disk);
+        ? text("%s,if=none,format=raw,id=hd0,throttling.bps-read=%d,throttling.bps-write=%d", from, rate, rate)
+        : text("%s,if=none,format=raw,id=hd0", from);
     char* second = rate
         ? text("file=%s,if=none,format=raw,id=hd1,readonly=on,throttling.bps-read=%d", pictures, rate)
         : text("file=%s,if=none,format=raw,id=hd1,readonly=on", pictures);
+
+    // A machine that halts turns its power off.  With -no-shutdown QEMU then
+    // stops the machine and stays, so its screen and its memory can still be
+    // read.  With -S the machine waits to be told to run.
+    char* const devices[] = {
+        "-m", "256", "-no-shutdown", "-S", "-display", "none", "-serial", "stdio", "-qmp", qmp_is, "-device", "ramfb",
+        "-global", "virtio-mmio.force-legacy=false",
+        "-drive", drive, "-device", "virtio-blk-device,drive=hd0,bus=virtio-mmio-bus.0",
+        "-drive", second, "-device", "virtio-blk-device,drive=hd1,bus=virtio-mmio-bus.1",
+        "-device", "virtio-keyboard-device", "-device", "virtio-tablet-device", "-kernel", (char*)elf, NULL };
+    int first = 0;
+    while (with[first]) first++;
+    char* told[first + sizeof(devices) / sizeof(devices[0])];
+    memcpy(told, with, first * sizeof(told[0]));
+    memcpy(told + first, devices, sizeof(devices));
 
     int said[2];
     if (pipe(said)) fail("a pipe");
@@ -165,14 +203,7 @@ void qemu_start(const char* elf, const char* on, const char* pictures, const cha
         int nothing = open("/dev/null", O_RDWR);
         dup2(nothing, 0);
         dup2(nothing, 2);
-        // QEMU_AARCH64 is the path of the QEMU program, which the build defines.
-        execlp(QEMU_AARCH64, QEMU_AARCH64, "-M", "virt", "-cpu", "cortex-a53", "-m", "256",
-               "-display", "none", "-serial", "stdio", "-nic", "none", "-qmp", qmp_is, "-device", "ramfb",
-               "-global", "virtio-mmio.force-legacy=false",
-               "-drive", drive, "-device", "virtio-blk-device,drive=hd0,bus=virtio-mmio-bus.0",
-               "-drive", second, "-device", "virtio-blk-device,drive=hd1,bus=virtio-mmio-bus.1",
-               "-device", "virtio-keyboard-device",
-               "-device", "virtio-tablet-device", "-kernel", elf, (char*)NULL);
+        execvp(told[0], told);
         _exit(127);
     }
     atexit(stop);
@@ -193,8 +224,11 @@ void qemu_start(const char* elf, const char* on, const char* pictures, const cha
     }
     answer();                                           // read QMP's greeting
     command("{\"execute\": \"qmp_capabilities\"}");
+    if (by_reads) hold_read(read_held);
+    command("{\"execute\": \"cont\"}");
     free(sock);
     free(qmp_is);
+    free(from);
     free(drive);
     free(second);
 }
@@ -349,18 +383,34 @@ static bool text_on_screen(void) {
     return(black && black < (long)W * H);
 }
 
-// Waits for the desktop to come up, and returns what the console has
-// printed.  A machine that compiles its system from its disk prints each
-// file as it starts it (files.fs, include): the file's label, a space, and
-// its number of blocks.  Once the console has printed a file, the screen
-// is checked for text until it has some or the desktop is up.
-const char* desk_boot(void) {
+// Watches a machine that compiles its system from its disk.  It prints
+// each file as it starts it (files.fs, include): the file's label, a
+// space, and its number of blocks.  Once the console has printed a file,
+// the screen is checked for text at each read of the disk, until it has
+// some or the desktop is up.  The next read is held while the screen is
+// checked, so the boot goes no further.  Then the machine runs freely.
+static void boot_watched(void) {
     const char* said = qemu_said();
-    for(int waited=0; !strstr(said, "desktop") && waited < BOOTS; waited += STEP) {
+    for(int waited=0; !qemu_boot_shown && !strstr(said, "desktop") && waited < BOOTS; waited++) {
         if (strstr(said, ".fs ")) {
             qemu_boot_said = 1;
-            if (!qemu_boot_shown) qemu_boot_shown = text_on_screen();
+            qemu_boot_shown = text_on_screen() && !strstr(qemu_said(), "desktop");
         }
+        hold_read(read_held + 1);
+        let_read(read_held++);
+        wait_ms(1);
+        said = qemu_said();
+    }
+    let_read(read_held);
+    by_reads = false;
+}
+
+// Waits for the desktop to come up, and returns what the console has
+// printed.
+const char* desk_boot(void) {
+    if (by_reads) boot_watched();
+    const char* said = qemu_said();
+    for(int waited=0; !strstr(said, "desktop") && waited < BOOTS; waited += STEP) {
         wait_ms(STEP);
         said = qemu_said();
     }

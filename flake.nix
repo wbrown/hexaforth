@@ -120,7 +120,7 @@
           demo = mkRunner "hexaforth-demo" "-UMIPS -UDISK -USCALE -DKERNEL=hexaforth" "demo";
           # Unthrottled fast kernel in QEMU
           demo-fast = mkRunner "hexaforth-demo-fast" "-DMIPS= -DDISK= -DKERNEL=hexaforth-fast" "demo";
-          # Serial console in QEMU (Ctrl-A X to exit)
+          # Serial console in QEMU (`bye` ends it)
           run = mkRunner "hexaforth-run" "" "run";
           default = demo;
         });

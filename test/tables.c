@@ -157,6 +157,62 @@ int table(const char* file, const char* name, int64_t** numbers, int count) {
     return(n);
 }
 
+int64_t constant(const char* file, const char* name) {
+    char* path;
+    char* source = source_of(file, &path);
+    const size_t whole = strlen(source) + 1;
+    char* word = malloc(3 * whole);                 // room for three words
+    if (word == NULL) {
+        fprintf(stderr, "there is no room for the words of %s\n", path);
+        exit(EXIT_FAILURE);
+    }
+    char *is = word + whole, *called = is + whole;
+    int64_t x;
+    int used, past;
+    for(const char* at = source; sscanf(at, "%s%n", word, &used) == 1; ) {
+        at += used;
+        if (!strcmp(word, "\\")) {                  // a comment, which runs to the end of the line
+            at += strcspn(at, "\n");
+        } else if (number(word, &x) && sscanf(at, "%s %s%n", is, called, &past) == 2 &&
+                   !strcmp(is, "constant") && !strcmp(called, name)) {
+            free(source);
+            free(word);
+            free(path);
+            return(x);
+        }
+    }
+    fprintf(stderr, "%s has no constant called %s\n", path, name);
+    exit(EXIT_FAILURE);
+}
+
+bool own_word(const char* file, const char* name) {
+    char* path;
+    char* source = source_of(file, &path);
+    char* word = malloc(strlen(source) + 1);
+    if (word == NULL) {
+        fprintf(stderr, "there is no room for the words of %s\n", path);
+        exit(EXIT_FAILURE);
+    }
+    bool defined = false, headed = false, colon = false, header = false;
+    int used;
+    for(const char* at = source; sscanf(at, "%s%n", word, &used) == 1; ) {
+        at += used;
+        if (!strcmp(word, "\\")) {                  // a comment, which runs to the end of the line
+            at += strcspn(at, "\n");
+            continue;
+        }
+        const bool is = !strcmp(word, name);
+        defined |= colon && is;
+        headed |= header && is;
+        colon = !strcmp(word, ":");
+        header = !strcmp(word, "header") || !strcmp(word, "header-imm");
+    }
+    free(source);
+    free(word);
+    free(path);
+    return(defined && !headed);
+}
+
 font font_named(const char* name) {
     int64_t* numbers;
     char file[strlen(name) + sizeof(".fs")];        // a font is in the file named after it

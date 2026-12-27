@@ -5,9 +5,11 @@
 \ its stacks, memory, instructions and ports.
 \
 \ An address is the number of a cell; @ and ! move one cell.
-\ c@ c! uw@ w! take the address of a byte: the cell's address
-\ times the bytes in a cell, plus the byte's place in the cell,
-\ lowest byte first.  >c and c> convert between the two.
+\ The standard's words for characters (c@ c! type parse) and w!
+\ take the address of a byte: the cell's address times the bytes
+\ in a cell, plus the byte's place in the cell, lowest byte
+\ first.  >c and c> convert between the two.  Everything else
+\ has its text by the cell (chars.fs).
 \ dp counts bytes; here is the cell dp is in.
 \ An execution token and a branch target are the number of an
 \ instruction; i@ and i! fetch and store one.
@@ -202,8 +204,6 @@ W32? [if]
     d# 4 lshift lshift                      \ a count's low six bits shift
     TOP16 rshift ;
 [then]
-header uw@
-: uw@ ( c-addr -- w ) h# ffff field@ ;
 
 W32+? [if]
 header i!
@@ -219,16 +219,29 @@ header i!
 : i! ( w ia -- ) ! ;
 [then]
 
+\ Text is a cell, which character from there is its first, and
+\ how many it has (chars.fs).
+
+header char@
+: char@ ( a bit -- c ) \ the character that many bits into a's cells
+    dup PXSHIFT rshift rot + @
+    swap PXMASK and rshift
+    h# ff and
+;
+
 header type
 : type ( c-addr u -- )
-    bounds
+    >r  dup (c>) swap OFFSET-MASK and  r>
+;into type-chars
+header type-chars
+: type-chars ( a i u -- )
+    rot >r bounds                           ( end i ) ( R: a )
     begin
         2dup xor
     while
-        dup c@ emit
-        1+
+        r@ over d# 3 lshift char@ emit  1+
     repeat
-    2drop
+    2drop rdrop
 ;
 
 create "cold"
@@ -607,53 +620,6 @@ header sfind
         drop r>
     repeat
     nip
-;
-
-create nbuf #64 allot           \ a name as text, until the next is asked for
-create kpg 0 ,                  \ which lot of the rest the next code is of: 32, 64, or 0 for none
-create kchar chars-of-codes,    \ the plain codes, and then the two lots of the rest
-
-: code> ( code -- ) \ a character, or which lot the next one is of
-    kpg @ ?dup 0= if
-        dup d# 29 > if  d# 29 - d# 5 lshift kpg !  exit then
-        d# 0
-    then
-    +  d# 0 kpg !
-    kchar >c + c@ pack,
-;
-
-header name>
-: name> ( a -- c-addr u ) \ the name whose cells start at a
-    d# 0 kpg !  nbuf d# 8 CELLBITS pack>
-    begin
-        dup @ >r                                    ( a ) ( R: the cell )
-        NAME-SPARE r@ over lshift >r
-        r> swap rshift                              ( a codes )
-        begin
-            dup
-        while
-            dup d# 31 and code>
-            d# 5 rshift
-        repeat
-        drop
-        1+
-        r> 0<
-    until
-    drop
-    nbuf >c  pto @ nbuf - >c  psh @ d# 3 rshift +
-;
-
-\ prints every name: a chain after a chain, each in search order
-header words : words ( -- )
-    forth CHAINS bounds
-    begin
-        2dup xor
-    while
-        dup @
-        begin dup while  dup CELL2 + name> type space  @  repeat
-        drop  1+
-    repeat
-    2drop
 ;
 
 \ In kcode a letter is its place in the alphabet, a figure 33-42.
@@ -1671,6 +1637,55 @@ header quit
 \ the ROM runs one before the image is read (kernel_test, typed)
 meta rom-ends upper-half target
 
+create nbuf #64 allot           \ a name as text, until the next is asked for
+create kpg 0 ,                  \ which lot of the rest the next code is of: 32, 64, or 0 for none
+create kchar chars-of-codes,    \ the plain codes, and then the two lots of the rest
+
+: code> ( code -- ) \ a character, or which lot the next one is of
+    kpg @ ?dup 0= if
+        dup d# 29 > if  d# 29 - d# 5 lshift kpg !  exit then
+        d# 0
+    then
+    +  d# 0 kpg !
+    d# 3 lshift kchar swap char@ pack,
+;
+
+header name>
+: name> ( a -- a' i u ) \ the name whose cells start at a, as text
+    d# 0 kpg !  nbuf d# 8 CELLBITS pack>
+    begin
+        dup @ >r                                    ( a ) ( R: the cell )
+        NAME-SPARE r@ over lshift >r
+        r> swap rshift                              ( a codes )
+        begin
+            dup
+        while
+            dup d# 31 and code>
+            d# 5 rshift
+        repeat
+        drop
+        1+
+        r> 0<
+    until
+    drop
+    nbuf d# 0  pto @ nbuf - BYTESHIFT lshift  psh @ d# 3 rshift +
+;
+
+\ prints every name: a chain after a chain, each in search order
+header words : words ( -- )
+    forth CHAINS bounds
+    begin
+        2dup xor
+    while
+        dup @
+        begin dup while
+            dup CELL2 + name> type-chars space  @
+        repeat
+        drop  1+
+    repeat
+    2drop
+;
+
 header .s
 : .s ( -- ) \ prints the data stack, the top last, and keeps it
     depth dup                       ( x1 .. xn n n )
@@ -1772,6 +1787,9 @@ header bye : bye ( -- ) halt ;
 
 include join.fs
 meta t' pcompile, t' 'compile tvar! target  \ placement.fs puts a word before it
+
+include chars.fs
+
 DISPLAY? [if]
 include-system
 \ what is given out at run time starts above the display's data

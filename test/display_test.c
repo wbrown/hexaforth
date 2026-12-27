@@ -120,41 +120,41 @@ static check SAID[] = {
     {"no clip is no region either", FRAME "rc rgn-clip!  noclip  10 20 300 200 pat-rect"},
 
     // Text.
-    {"text", "t\" Hexaforth\" 20 30 draw-text"},
-    {"text in sans", "sans font !  t\" Hexaforth, and more\" 20 30 draw-text"},
+    {"text", "t\" Hexaforth\" 20 30 draw-chars"},
+    {"text in sans", "sans font !  t\" Hexaforth, and more\" 20 30 draw-chars"},
     {"every character, in mono",
-     "t\"  !\" 8 8 draw-text  34 0 ch tb 1 100 8 draw-text\n"
-     "t\" #$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO\" 8 30 draw-text\n"
-     "t\" PQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" 8 50 draw-text"},
+     "t\"  !\" 8 8 draw-chars  34 0 ch tb 1 100 8 draw-chars\n"
+     "t\" #$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO\" 8 30 draw-chars\n"
+     "t\" PQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" 8 50 draw-chars"},
     {"every character, in sans",
-     "sans font !  t\"  !\" 8 8 draw-text  34 0 ch tb 1 100 8 draw-text\n"
-     "t\" #$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO\" 8 30 draw-text\n"
-     "t\" PQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" 8 50 draw-text"},
-    {"a character that is not in the font is drawn as a space", "7 0 ch 200 1 ch tb 2 20 30 draw-text"},
-    {"text of no characters", "tb 0 20 30 draw-text"},
-    {"text that starts in the middle of a cell", "t\" Hexaforth\" 61 30 draw-text"},
-    {"bold text", "-1 bold !  t\" Hexaforth\" 20 30 draw-text"},
-    {"italic text", "-1 italic !  t\" Hexaforth\" 20 30 draw-text"},
-    {"inverse text", "-1 inverse !  t\" Hexaforth\" 20 30 draw-text"},
+     "sans font !  t\"  !\" 8 8 draw-chars  34 0 ch tb 1 100 8 draw-chars\n"
+     "t\" #$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO\" 8 30 draw-chars\n"
+     "t\" PQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" 8 50 draw-chars"},
+    {"a character that is not in the font is drawn as a space", "7 0 ch 200 1 ch tb 2 20 30 draw-chars"},
+    {"text of no characters", "tb 0 20 30 draw-chars"},
+    {"text that starts in the middle of a cell", "t\" Hexaforth\" 61 30 draw-chars"},
+    {"bold text", "-1 bold !  t\" Hexaforth\" 20 30 draw-chars"},
+    {"italic text", "-1 italic !  t\" Hexaforth\" 20 30 draw-chars"},
+    {"inverse text", "-1 inverse !  t\" Hexaforth\" 20 30 draw-chars"},
     {"bold italic inverse text, in sans",
-     "sans font !  -1 bold !  -1 italic !  -1 inverse !  t\" Hexaforth\" 20 30 draw-text"},
-    {"plain text again", "-1 bold !  -1 italic !  0 bold !  0 italic !  t\" Hexaforth\" 20 30 draw-text"},
-    {"text over gray: its white is drawn too", GROUND "t\" Hexaforth\" 20 30 draw-text"},
-    {"text that only adds its black, over gray", GROUND "-1 text-or !  t\" Hexaforth\" 20 30 draw-text"},
+     "sans font !  -1 bold !  -1 italic !  -1 inverse !  t\" Hexaforth\" 20 30 draw-chars"},
+    {"plain text again", "-1 bold !  -1 italic !  0 bold !  0 italic !  t\" Hexaforth\" 20 30 draw-chars"},
+    {"text over gray: its white is drawn too", GROUND "t\" Hexaforth\" 20 30 draw-chars"},
+    {"text that only adds its black, over gray", GROUND "-1 text-or !  t\" Hexaforth\" 20 30 draw-chars"},
     {"inverse text that only adds its black is drawn whole", GROUND
-     "-1 text-or !  -1 inverse !  t\" Hexaforth\" 20 30 draw-text"},
-    {"text is not drawn through the mode", GROUND "xor-mode  t\" Hexaforth\" 20 30 draw-text"},
-    {"text off the top", "t\" Hexaforth\" 20 -7 draw-text"},
-    {"text off the bottom", "t\" Hexaforth\" 20 -9 fb-h @ + draw-text"},
-    {"text off the right: the character that is cut is drawn", "t\" Hexaforth\" -43 fb-w @ + 30 draw-text"},
-    {"text off the left: the character that is cut is not drawn", "t\" Hexaforth\" -13 30 draw-text"},
-    {"text cut by the clip rectangle", "30 34 50 6 clip!  t\" Hexaforth\" 20 30 draw-text"},
-    {"text in a port that starts elsewhere", "100 50 origin!  t\" Hexaforth\" 20 30 draw-text"},
-    {"text clipped to a frame", FRAME "rc rgn-clip!  sans font !  t\" Hexaforth, and more of it\" 30 55 draw-text"},
-    {"bold text clipped to what is not a frame", CORNERS "re rgn-clip!  -1 bold !  t\" Hexaforth and more\" 30 44 draw-text"},
+     "-1 text-or !  -1 inverse !  t\" Hexaforth\" 20 30 draw-chars"},
+    {"text is not drawn through the mode", GROUND "xor-mode  t\" Hexaforth\" 20 30 draw-chars"},
+    {"text off the top", "t\" Hexaforth\" 20 -7 draw-chars"},
+    {"text off the bottom", "t\" Hexaforth\" 20 -9 fb-h @ + draw-chars"},
+    {"text off the right: the character that is cut is drawn", "t\" Hexaforth\" -43 fb-w @ + 30 draw-chars"},
+    {"text off the left: the character that is cut is not drawn", "t\" Hexaforth\" -13 30 draw-chars"},
+    {"text cut by the clip rectangle", "30 34 50 6 clip!  t\" Hexaforth\" 20 30 draw-chars"},
+    {"text in a port that starts elsewhere", "100 50 origin!  t\" Hexaforth\" 20 30 draw-chars"},
+    {"text clipped to a frame", FRAME "rc rgn-clip!  sans font !  t\" Hexaforth, and more of it\" 30 55 draw-chars"},
+    {"bold text clipped to what is not a frame", CORNERS "re rgn-clip!  -1 bold !  t\" Hexaforth and more\" 30 44 draw-chars"},
 
     // Copies.
-#define PICTURE GROUND "sans font !  t\" Hexaforth\" 20 30 draw-text  60 70 40 9 pat-rect\n"
+#define PICTURE GROUND "sans font !  t\" Hexaforth\" 20 30 draw-chars  60 70 40 9 pat-rect\n"
     {"a copy to elsewhere", PICTURE "screen 10 20 420 30 100 70 copy-bits"},
     {"a copy of one pixel", PICTURE "screen 62 71 500 300 1 1 copy-bits"},
     {"a copy to the right, over itself", PICTURE "screen 10 20 17 20 100 70 copy-bits"},
@@ -389,15 +389,17 @@ static void pixels_do(const char* typed) {
         else if (!strcmp(word, "screen")) v = (value){ 's' };
         else if (!strcmp(word, "fb-w") || !strcmp(word, "fb-h")) v = (value){ 'n', word[3] == 'w' ? W : H };
         if (v.is) {
-            if (sp == 16) cannot(word, "is one more than the stack holds");
+            if (sp >= 15) cannot(word, "is more than the stack holds");
             stack[sp++] = v;
+            if (v.is == 't') stack[sp++] = (value){ 'n', 0 };           // text is a cell and which character from there is its first
             continue;
         }
         if (!strcmp(word, "t\"")) {
             if (*at == ' ') at++;                   // skip the space after the word, which is not part of the text
             const char* close = strchr(at, '"');
-            if (!close || sp > 14) cannot(word, "has no text after it");
+            if (!close || sp > 13) cannot(word, "has no text after it");
             stack[sp++] = (value){ 'q', 0, at };
+            stack[sp++] = (value){ 'n', 0 };
             stack[sp++] = (value){ 'n', close - at };
             at = close + 1;
             continue;
@@ -405,11 +407,10 @@ static void pixels_do(const char* typed) {
 
         // Words that take arguments.  The arguments are numbers, except
         // where a check below requires another kind.
-        int takes = !strcmp(word, "pat-rect") || !strcmp(word, "clip!") || !strcmp(word, "clip-to") ||
-                    !strcmp(word, "draw-text") ? 4 :
+        int takes = !strcmp(word, "pat-rect") || !strcmp(word, "clip!") || !strcmp(word, "clip-to") ? 4 :
                     !strcmp(word, "copy-bits") ? 7 :
                     !strcmp(word, "scroll-rect") ? 6 :
-                    !strcmp(word, "rect-rgn") ? 5 :
+                    !strcmp(word, "rect-rgn") || !strcmp(word, "draw-chars") ? 5 :
                     !strncmp(word, "rgn-", 4) && strcmp(word, "rgn-clip!") ? 3 :
                     !strcmp(word, "origin!") || !strcmp(word, "!") || !strcmp(word, "ch") ||
                     !strcmp(word, "+") ? 2 :
@@ -428,9 +429,9 @@ static void pixels_do(const char* typed) {
             stack[sp++] = (value){ 'n', a[0] + a[1] };
         } else if (!strcmp(word, "pat-rect")) {
             pat_rect((int)a[0], (int)a[1], (int)a[2], (int)a[3]);
-        } else if (!strcmp(word, "draw-text")) {
+        } else if (!strcmp(word, "draw-chars")) {
             if (s[0].is != 't' && s[0].is != 'q') cannot(word, "is not given text");
-            draw_text(s[0].is == 't' ? text : s[0].chars, (int)a[1], (int)a[2], (int)a[3]);
+            draw_text((s[0].is == 't' ? text : s[0].chars) + a[1], (int)a[2], (int)a[3], (int)a[4]);
         } else if (!strcmp(word, "ch")) {
             if (a[1] < 0 || a[1] >= (long)sizeof(text)) cannot(word, "is past the end of the text");
             text[a[1]] = (char)a[0];
@@ -499,7 +500,8 @@ static uint8_t* last;           // the screen at the previous comparison
 static void display_start(void) {
     start();
     line("display-init");
-    line("create tb0 64 allot  : tb tb0 >c ;  : ch tb + c! ;  : t\" 34 parse ;");
+    line("create tb0 64 allot  : tb tb0 0 ;  : ch 3 lshift tb0 swap char! ;");
+    line(": t\" 34 parse >r  dup c> swap 1 >c 1- and  r> ;");      // from where in its cell the text is on the line
     for(int r=0; r < REGIONS; r++) line("new-rgn constant r%c", 'a' + r);
     line("%d", UNDER);
     type();
@@ -651,7 +653,7 @@ static const char* step(void) {
     } else if (!strcmp(what, "text")) {
         int count = ONE_OF(1, 2, 9, 20);
         for(int n=0; n < count; n++) more("%d %d ch\n", between(33, 127), n);
-        more("tb %d %d %d draw-text", count, x - ox, y - oy);
+        more("tb %d %d %d draw-chars", count, x - ox, y - oy);
     } else if (!strcmp(what, "copy")) {
         // Copy from anywhere on the screen, to a random position or to a position near the source.
         int w = between(1, 201), h = between(1, 81);
@@ -814,7 +816,7 @@ int main(int argc, char *argv[]) {
 
     // The random steps.  For each drawing word, count how many steps used
     // it and how many of those changed something visible.
-    static const char* DRAWS[] = { "pat-rect", "draw-text", "copy-bits", "scroll-rect", NULL };
+    static const char* DRAWS[] = { "pat-rect", "draw-chars", "copy-bits", "scroll-rect", NULL };
     // The steps start from a screen that is covered: gray, with rows of
     // text across it.  So the area a step copies, scrolls or fills is not
     // mostly white.
@@ -826,7 +828,7 @@ int main(int argc, char *argv[]) {
             more("p-ltgray pattern !  0 0 %d %d pat-rect  p-black pattern !", W, H);
         } else {
             more("%s font !  %d bold !", FONTS[y / 24 % THERE(FONTS)], y / 48 % 2 ? -1 : 0);
-            for(int x=-(y % 7); x < W; x += 260) more("\nt\" Rows of text, 0123456789, to move.\" %d %d draw-text", x, y);
+            for(int x=-(y % 7); x < W; x += 260) more("\nt\" Rows of text, 0123456789, to move.\" %d %d draw-chars", x, y);
             more("\nmono font !  0 bold !");
         }
         pixels_do(typed);

@@ -51,4 +51,15 @@ desk deskvm_start(const char* image, const char* disk, const char* pictures, con
 // items sent that the machine has read.
 extern long deskvm_turns;
 
+// While the desktop compiles an application, its bar shows the file being
+// read, the block it is on and how many blocks the file has (calc.fs 3/11,
+// forth/desk.fs).  The console has printed the same: the label, the number
+// of blocks, and a dot for each block begun.  With `rom_only`, the machine
+// compares the two, pixel by pixel, each time the desktop has drawn it.
+// These are the number of blocks compared, the number whose bar was wrong,
+// and the number of blocks the files have by what the console said as each
+// began.  Every block was compared if the first and the last are the same.
+// The first few that are wrong are printed.
+extern long deskvm_blocks, deskvm_blocks_wrong, deskvm_blocks_told;
+
 #endif //HEXAFORTH_DESKVM_H

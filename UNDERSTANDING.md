@@ -102,7 +102,7 @@ What a literal or an ALU instruction does is implemented once in the C, in `vm_s
 
 The cross-compiler uses that to ask which single instruction does the work of two or three, and emits that one. The programmer writes standard Forth words, and unnamed instructions are found for them: `over +` is one instruction, and so is `r> @ over !`. Every answer is also run on `vm.c` before it is used.
 
-The field names, the instruction names and the machine's sizes are in the C headers, and the Forth is generated from them. The two AArch64 kernels and the Verilog are tested against `vm.c`, the reference implementation.
+The field names, the instruction names and the machine's sizes are in the C headers, and the Forth is generated from them. The kernels in `baremetal/` and the Verilog are tested against `vm.c`, the reference implementation.
 
 ## Size before speed in the kernel
 

@@ -1,8 +1,8 @@
 # Hexaforth
 
-Hexaforth is a stack machine, a Forth system that runs on it, and three implementations of the machine: `vm.c` (the reference VM, in C), two AArch64 kernels in `baremetal/` that run under QEMU, and Verilog in `rtl/`. The Forth system is a nucleus (kernel, interpreter, compiler, dictionary, tasks) and, where the machine has a display, a desktop of windows and applications.
+Hexaforth is a stack machine, a Forth system that runs on it, and three implementations of the machine: `vm.c` (the reference VM, in C), three kernels in assembly in `baremetal/` that run under QEMU, and Verilog in `rtl/`. The Forth system is a nucleus (kernel, interpreter, compiler, dictionary, tasks) and, where the machine has a display, a desktop of windows and applications.
 
-`MODEL.md` specifies the machine, and the kernels and the Verilog are tested against `vm.c`. If code and `MODEL.md` disagree, report it and leave `MODEL.md` as it is. A change to what the machine does changes `MODEL.md`, `vm.c`, both kernels and the Verilog together.
+`MODEL.md` specifies the machine, and the kernels and the Verilog are tested against `vm.c`. If code and `MODEL.md` disagree, report it and leave `MODEL.md` as it is. A change to what the machine does changes `MODEL.md`, `vm.c`, the kernels and the Verilog together.
 
 ## Rules
 
@@ -630,7 +630,7 @@ A target is run with `cmake --build build/cmake --target NAME`.
 | `util/` | the tools: the disassembler, the image readers, the generators and the disk maker |
 | `test/` | the tests |
 | `bench/` | the benchmarks, the profile and the reports |
-| `baremetal/` | the AArch64 kernels and the QEMU test harness |
+| `baremetal/` | the kernels and the QEMU test harness |
 | `rtl/` | the Verilog CPU, its memory and its test bench |
 | `cmake/` | the build, one file to a subject |
 | `doc/` | the other documents, among them `doc/words.md`, which lists every word with its stack comment, and `doc/formatting.md` on how Forth source is laid out |

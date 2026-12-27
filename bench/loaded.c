@@ -94,10 +94,12 @@ static void ran(context* ctx, int64_t at, int sp, int rsp, int64_t t, int64_t r)
     if (NOW && (uint64_t)at == FILES[NOW].back && rsp == FILES[NOW].deep - 1) NOW = FILES[NOW].inside;
     if (at == INCLUDE) file_begins(ucell(r), rsp);
     file* f = &FILES[NOW];
-    if (NOW && at == FIND && !f->label[0] && sp >= 3) {         // ( c-addr u n )
-        uint64_t from = ucell(ctx->DSTACK[sp - 3]), count = ucell(ctx->DSTACK[sp - 2]);
+    if (NOW && at == FIND && !f->label[0] && sp >= 2) {         // ( label n ): the cell a counted string starts at
+        uint64_t from = ucell(ctx->DSTACK[sp - 2]) * CELL_BYTES;
         const uint8_t* bytes = (const uint8_t*)ctx->memory;
-        for(uint64_t idx=0; idx < count && idx + 1 < DISK_LABEL && from + idx < MEM_BYTES; idx++) f->label[idx] = (char)bytes[from + idx];
+        if (from + DISK_LABEL <= MEM_BYTES) {
+            for(int idx=0; idx < bytes[from] && idx + 1 < DISK_LABEL; idx++) f->label[idx] = (char)bytes[from + 1 + idx];
+        }
     }
     if (at == LOAD) f->blocks++;
     instruction ins = *(instruction*)&ctx->memory[at];

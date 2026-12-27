@@ -496,7 +496,7 @@ create picture-label ," mandrill.tiff"
 
 header picture-blk
 : picture-blk ( -- blk|0 )
-    picture-label >c count labelled drop ;
+    picture-label labelled drop ;
 
 create view-place #48 , #7 , #514 , #532 ,
 create view-small #48 , #7 , #258 , #276 ,  \ a small screen's

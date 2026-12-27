@@ -12,10 +12,15 @@
 : kept-in ( at size edge -- at' )
     swap -  dup 0< if nip 2/ exit then  min ;
 
+\ from x or before it, so that inside the frame the characters
+\ at char-xy are at a multiple of 8 on the screen
+: lined-up ( x -- x' )
+    d# 0 d# 0 char-xy drop 1+ >r  r@ +  d# 7 invert and  r> - ;
+
 header placed
 : placed ( a -- x y w h ) \ where that is, on this screen
     >r
-    fb-w @ r@ @ percent  r@ CELL2 + @  fb-w @ kept-in
+    fb-w @ r@ @ percent  r@ CELL2 + @  fb-w @ kept-in  lined-up
     r@ c# 3 + @  fb-h @ d# 34 -  min               ( x h )
     fb-h @ r@ 1+ @ percent  over fb-h @ kept-in  d# 20 max
     swap  r> CELL2 + @ swap

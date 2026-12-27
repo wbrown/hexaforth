@@ -1,7 +1,9 @@
 //
-// guitest KERNEL.elf DISK.img PICTURES.img PICTURE.tiff FORTH OUT [boot]
+// guitest KERNEL.elf IMAGE.hex DISK.img PICTURES.img PICTURE.tiff FORTH OUT whole|boot QEMU ARG...
 //
-// Runs the desktop's checks on the AArch64 kernel under QEMU.
+// Runs the desktop's checks on a kernel under QEMU.  The kernel's machine is
+// the one IMAGE.hex is for (util/image.h), and QEMU ARG... is the QEMU that
+// runs the kernel's instruction set, as that machine (qemu.h).
 //
 // The machine has two disks: DISK.img, and PICTURES.img, which has
 // PICTURE.tiff under the picture's label (mkdisk --disk).
@@ -13,11 +15,13 @@
 // SCALE is set in the environment, the program also checks that every
 // pixel of every screen it read was a whole block.
 //
-// With `boot`, the kernel has only its ROM in it.  The machine reads its
-// image from the disk and compiles its desktop from the source there
-// (doc/boot.md).  It must print each file as it starts it, and its screen
-// must show that text while it compiles.  The test fails if the boot
-// prints nothing, or if the screen shows nothing until the desktop is up.
+// With `whole`, the kernel has the whole image in it.  With `boot`, it has
+// only its ROM in it.  The machine reads its image from the disk and
+// compiles its desktop from the source there (doc/boot.md).  It must print
+// each file as it starts it, and its screen must show that text while it
+// compiles.  The test fails if the boot prints nothing, or if the screen
+// shows nothing until the desktop is up.  The boot is taken a read of the
+// disk at a time, so it waits while its screen is checked.
 //
 
 #include <stdio.h>
@@ -26,17 +30,20 @@
 #include "../vm_constants.h"
 #include "../test/deskcheck.h"
 #include "../test/tables.h"
+#include "../util/image.h"
 #include "qemu.h"
 #include "symbols.h"
 
 int main(int argc, char *argv[]) {
-    int boots = argc == 8 && !strcmp(argv[7], "boot");
-    if (argc != 7 + boots) {
-        fprintf(stderr, "Usage: %s KERNEL.elf DISK.img PICTURES.img PICTURE.tiff FORTH OUT [boot]\n", argv[0]);
+    int boots = argc > 9 && !strcmp(argv[8], "boot");
+    if (argc < 10 || (!boots && strcmp(argv[8], "whole"))) {
+        fprintf(stderr, "Usage: %s KERNEL.elf IMAGE.hex DISK.img PICTURES.img PICTURE.tiff FORTH OUT whole|boot QEMU ARG...\n",
+                argv[0]);
         return(1);
     }
-    tables_are(argv[5]);
-    qemu_start(argv[1], argv[2], argv[3], argv[6]);
+    machine_from(argv[2]);
+    tables_are(argv[6]);
+    qemu_start(argv + 9, argv[1], argv[3], argv[4], argv[7], boots);
 
     // The kernel's symbols, which are in a file beside the kernel, give
     // the address of the machine's cell 0.  The checks read the machine's
@@ -48,7 +55,7 @@ int main(int argc, char *argv[]) {
     uint64_t image = symbol_at(symbols, "image");
     qemu_image(image);
 
-    desk on = { true, argv[4], argv[6], boots };
+    desk on = { true, argv[5], argv[7], boots };
     int failed = desk_checks(&on);
     // If MEMORY is set in the environment, the machine's memory as the
     // checks left it is written to the file MEMORY names.  The tools that
@@ -67,6 +74,7 @@ int main(int argc, char *argv[]) {
                qemu_inexact ? "FAIL" : "ok  ", qemu_scale, qemu_scale, qemu_inexact, qemu_shots);
         failed += qemu_inexact != 0;
     }
-    printf("the desktop on QEMU: %d checks failed; screens in %s/\n", failed, argv[6]);
+    printf("the desktop on QEMU, cells of %d bits, %d by %d: %d checks failed; screens in %s/\n",
+           CELL_BITS, DISP_W, DISP_H, failed, argv[7]);
     return(failed != 0);
 }

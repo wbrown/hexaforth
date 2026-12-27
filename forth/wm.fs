@@ -212,9 +212,12 @@ nearby
     rd @ rtmp @ rd ! rtmp !
 ;
 
+: dirty? ( -- f ) \ is anything out of date?
+    dirty CELL2 + @ dirty @ > ;
+
 : dirty-box ( x y w h -- ) \ and the rectangle around it
     >r >r
-    dirty CELL2 + @ dirty @ > if
+    dirty? if
         over dirty @ min dirty !
         dup dirty CELL + @ min dirty CELL + !
         swap r> + dirty CELL2 + @ max dirty CELL2 + !
@@ -381,47 +384,59 @@ header status-box
 
 : status-text ( -- )
     app-failed @ ?dup if
-        app-title >c count type  say"  failed"  exit
+        app-title ctype  say"  failed"  exit
     then
     code-free (.)  say"  code free"
 ;
 
-\ what xt prints, in sans and with its end at the box's
+: bar-text ( -- ) \ the bar's font, black added to white
+    sans font !  true text-or ! ;
+: bar-text-end ( -- ) plain-font font !  d# 0 text-or ! ;
+
+\ what xt prints, on white and with its end at the box's
 header status-draw
 : status-draw ( i*x xt -- )
     base @ >r decimal  sb-begin execute sb-end  r> base !
-    sans font !
+    bar-text
     status-box 2drop drop  status-size @ +
-    sbuf d# 0 sbn @ chars-width -  d# 2 sb-draw
-    plain-font font !
+    sb chars-width -  d# 2 sb-draw
+    bar-text-end
 ;
 : draw-status ( -- ) ['] status-text status-draw ;
 
-: status-follow ( -- ) \ once each pass of the event loop
-    cp @  dup cp-seen @ = if drop exit then
+\ once each pass of the event loop: the bytes free are drawn
+\ again in a pass that has nothing else to draw
+: status-follow ( -- )
+    cp @  dup cp-seen @ =  dirty? or if drop exit then
     cp-seen !  status-box inval-rect
 ;
 
 : status-seen ( -- ) \ a press or a key: the bytes free again
-    app-failed @ if d# 0 app-failed !  status-box inval-rect then
+    app-failed @ if
+        d# 0 app-failed !  status-box inval-rect
+    then
 ;
 
 : draw-titles ( -- ) \ the menus' titles
-    sans font !
+    bar-text
     sysmenu d# 0 bar-title menu-tw !
     top-menu ?dup if menu-tw @ bar-title else d# 0 then
     menu-tw2 !
+    bar-text-end
 ;
 
 : stale? ( x y w h -- f ) \ is any of it being painted?
     rwin @ rect-rgn  ru @ rwin @ rtmp @ rgn-and
     rtmp @ rgn-empty? 0= ;
 
-: draw-bar ( -- ) \ the menu bar, or only its lights
+: titles-box ( -- x y w h ) \ the bar as far as the status
+    d# 0 d# 0  status-box 2drop drop  d# 19 ;
+
+: draw-bar ( -- ) \ the menu bar: its lights, and what is stale
     true d# 0 d# 0 fb-w @ d# 19 fill-rect
     false d# 0 d# 19 fb-w @ hline
-    d# 0 d# 0 lights 1- disk-x d# 19 stale?
-    if draw-titles draw-status then
+    titles-box stale? if draw-titles then
+    status-box stale? if draw-status then
     draw-disk
     plain-font font !
 ;
@@ -580,7 +595,7 @@ nearby-end
 ;
 
 header refresh : refresh ( -- ) \ paint what is out of date
-    dirty CELL2 + @ dirty @ > 0= if exit then
+    dirty? 0= if exit then
     take-dirty
     rd @ ru @ rd ! ru !
     rd @ rgn-none
@@ -657,7 +672,7 @@ create closing 0 ,  \ the window whose x was pressed, or 0
 \ old front window and the new are told
 : front-changed ( old -- )
     redraw-top
-    d# 0 d# 0 fb-w @ d# 19 inval-rect  \ the bar has its menu
+    titles-box inval-rect  \ the bar has its menu
     ?dup if dup win-back told then
     top ?dup if dup win-front told then
 ;
@@ -684,8 +699,8 @@ create closing 0 ,  \ the window whose x was pressed, or 0
 
 \ ---- the menu
 
-: menu-inval ( -- ) \ the menu and the bar
-    menu-box inval-rect  d# 0 d# 0 fb-w @ d# 19 inval-rect ;
+: menu-inval ( -- ) \ the menu and the titles
+    menu-box inval-rect  titles-box inval-rect ;
 
 : menu-line ( -- i ) \ the line of it the pointer is on, or -1
     mx @ menu-x @ - d# 4 - menu-w @ u<
