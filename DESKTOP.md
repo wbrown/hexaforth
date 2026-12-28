@@ -75,14 +75,17 @@ The drawing words are all in `display.fs`, `gfx.fs` and `shapes.fs`. Where one t
     pat-rect    ( x y w h -- )          in the current pattern: p-gray pattern !
     fill-oval   ( x y w h -- )          the oval that fills that box
     frame-oval  ( x y w h -- )          its outline, one pixel wide
+    line        ( x0 y0 x1 y1 p -- )    a line, with a pen of p by p pixels
     draw-char   ( c x y -- )
     draw-chars  ( a i u x y -- )        u characters starting at character i of the cells at a
     copy-bits   ( bitmap sx sy dx dy w h -- )
     plot        ( flag x y -- )
 
-`fill-rect`, `frame-rect` and `hline` leave plain white or black as the pattern, so set the pattern again before the next `pat-rect`. The patterns are `p-white`, `p-black`, `p-gray`, `p-ltgray` and `p-dkgray`. `pat-rect` and the ovals draw in the current mode: `copy-mode`, which a window's port starts in, `or-mode`, `xor-mode` or `bic-mode`.
+`fill-rect`, `frame-rect` and `hline` leave plain white or black as the pattern, so set the pattern again before the next `pat-rect`. The patterns are `p-white`, `p-black`, `p-gray`, `p-ltgray` and `p-dkgray`. `pat-rect`, the ovals and `line` draw in the current mode: `copy-mode`, which a window's port starts in, `or-mode`, `xor-mode` or `bic-mode`.
 
 An oval fills its box, which may be any size, odd or even each way. A pixel is in it if the pixel's centre is inside the ellipse that touches the four sides of the box. The box's middle row and column (the middle two, where the number is even) are in it from end to end as well, so a thin oval still reaches the ends of its box. A program that needs an oval's rows for work of its own gives a word to `oval-rows ( i*x w h xt -- j*x )`. It runs xt, a word of `( i*x n -- j*x )`, with how many pixels each row has, from the middle row out, and has nothing of its own on the data stack while xt runs. xt may take the rows of another oval, and may call `pause`.
+
+A line runs from its first place to its second, both included, and the pen's top left pixel is at each place along it. Every pixel the pen covers is drawn once, so a line can be inverted. A line between the same two places the other way round may differ from it by a pixel here and there.
 
 `mono font !` and `sans font !` choose the font. A port starts with the system's plain font, which on the desktop is `mono`, so that is what `draw` gets. Both fonts are 16 pixels high. A `mono` character is 8 pixels wide, and in `sans` each character has its own width, so `chars-width ( a i u -- n )` gives the width of some text. The `x y` of text is its top left. In `draw`, `text-or` is true, so text adds its black to what is already there and leaves the rest alone, which is enough because the window has just been made white. `0 text-or !` makes text paint its white as well, which is what text over a pattern needs.
 

@@ -1,7 +1,7 @@
 //
 // display_test IMAGE.hex FORTH [SEED]
 //
-// Tests the drawing words in forth/display.fs, and the ovals in
+// Tests the drawing words in forth/display.fs, and the ovals and lines in
 // forth/shapes.fs, against the same drawing done one pixel at a time.
 //
 // It is a contrastive test.  The text typed at the machine is also read
@@ -61,7 +61,10 @@
 #define SCREEN  ((size_t)W * H)
 #define STEPS   300             // the number of random steps
 #define OVALS   200             // the number of random ovals
-#define ALIGNED 200             // the number of random copies by whole cells
+#define LINES   200             // the number of random lines
+#define LINE_MOST 7             // a line is drawn to every place this near, in each direction
+#define PEN_MOST 6              // with every pen of up to this many pixels
+#define ALIGNED 200            // the number of random copies by whole cells
 #define OVAL_MOST 30           // every box up to this many pixels a side is drawn as an oval
 #define UNDER   12345           // the number pushed under whatever a check leaves
 
@@ -123,6 +126,21 @@ static check SAID[] = {
      "100 50 origin!  20 15 100 60 clip!  10 10 90 80 fill-oval  0 0 140 70 frame-oval"},
     {"an oval clipped to a frame", FRAME "rc rgn-clip!  30 20 220 120 fill-oval"},
     {"an outline clipped to what is not a frame", CORNERS "re rgn-clip!  25 25 200 110 frame-oval"},
+
+    // Lines.
+    {"a shallow line, a steep one and a diagonal", "10 10 210 50 1 line  10 60 50 260 1 line  60 60 200 200 1 line"},
+    {"level and upright lines, each way", "10 10 200 10 1 line  200 20 10 20 5 line  10 30 10 200 1 line  30 200 30 30 7 line"},
+    {"lines of a thick pen, down and up, to the right and to the left",
+     "20 20 220 70 4 line  240 20 200 120 9 line  20 200 220 150 12 line  300 200 260 90 3 line"},
+    {"a line of one place, with a pen of one pixel and a thick one", "10 10 10 10 1 line  20 20 20 20 12 line"},
+    {"a line of a pen of nothing", "10 10 50 50 0 line  10 10 50 50 -3 line"},
+    {"a thick line, xor-mode, over gray: no pixel is drawn twice", GROUND
+     "xor-mode  30 20 230 90 8 line  260 20 230 150 5 line  30 120 150 121 1 line"},
+    {"a line of light gray", "p-ltgray pattern !  20 20 200 90 12 line"},
+    {"a line off the screen's corners", "-50 -40 9 fb-w @ + 20 fb-h @ + 6 line"},
+    {"a line in a port that starts elsewhere, cut by the clip rectangle",
+     "100 50 origin!  20 15 100 60 clip!  0 0 140 90 6 line  140 0 0 80 1 line"},
+    {"a line clipped to what is not a frame", CORNERS "re rgn-clip!  10 10 300 160 9 line"},
 
     // The origin and the clip rectangle.
     {"a rectangle in a port that starts elsewhere", "100 50 origin!  10 20 100 50 pat-rect"},
@@ -314,6 +332,32 @@ static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, 
     }
 }
 
+// Draws a line with a pen of w by w pixels: every pixel that the pen
+// covers at some place of the line, once.  The places are those of
+// Bresenham's line, from the first end to the second.
+static void draw_line(int x0, int y0, int x1, int y1, int w) {
+    x0 += ox, y0 += oy, x1 += ox, y1 += oy;
+    const int dx = abs(x1 - x0), sx = x1 < x0 ? -1 : 1;
+    const int dy = -abs(y1 - y0), sy = y1 < y0 ? -1 : 1;
+    int err = dx + dy;
+    memset(before, 0, SCREEN);      // the pixels covered
+    for(int x=x0, y=y0; ; ) {
+        for(int yy=high(y, 0); yy < low(y + w, H); yy++) {
+            for(int xx=high(x, 0); xx < low(x + w, W); xx++) before[(size_t)yy * W + xx] = 1;
+        }
+        if (x == x1 && y == y1) break;
+        const int e2 = 2 * err;
+        if (e2 >= dy) err += dy, x += sx;
+        if (e2 <= dx) err += dx, y += sy;
+    }
+    for(int yy=0; yy < H; yy++) {
+        for(int xx=0; xx < W; xx++) {
+            uint8_t* p = px + (size_t)yy * W + xx;
+            if (before[(size_t)yy * W + xx] && visible(xx, yy)) *p = through(mode, *p, pattern_pixel(&patterns[filled], xx, yy));
+        }
+    }
+}
+
 // Draws text: each character's glyph, or the space's glyph for a character
 // the font lacks.  A character is skipped if it lies entirely left of the
 // clip rectangle, if it starts left of the screen, or if it starts at or
@@ -464,7 +508,7 @@ static void pixels_do(const char* typed) {
                     !strcmp(word, "fill-oval") || !strcmp(word, "frame-oval") ? 4 :
                     !strcmp(word, "copy-bits") ? 7 :
                     !strcmp(word, "scroll-rect") ? 6 :
-                    !strcmp(word, "rect-rgn") || !strcmp(word, "draw-chars") ? 5 :
+                    !strcmp(word, "rect-rgn") || !strcmp(word, "draw-chars") || !strcmp(word, "line") ? 5 :
                     !strncmp(word, "rgn-", 4) && strcmp(word, "rgn-clip!") ? 3 :
                     !strcmp(word, "origin!") || !strcmp(word, "!") || !strcmp(word, "ch") ||
                     !strcmp(word, "+") ? 2 :
@@ -485,6 +529,8 @@ static void pixels_do(const char* typed) {
             pat_rect((int)a[0], (int)a[1], (int)a[2], (int)a[3]);
         } else if (!strcmp(word, "fill-oval") || !strcmp(word, "frame-oval")) {
             shape(word[1] == 'i' ? in_oval : on_oval, (int)a[0], (int)a[1], (int)a[2], (int)a[3]);
+        } else if (!strcmp(word, "line")) {
+            draw_line((int)a[0], (int)a[1], (int)a[2], (int)a[3], (int)a[4]);
         } else if (!strcmp(word, "draw-chars")) {
             if (s[0].is != 't' && s[0].is != 'q') cannot(word, "is not given text");
             draw_text((s[0].is == 't' ? text : s[0].chars) + a[1], (int)a[2], (int)a[3], (int)a[4]);
@@ -938,6 +984,45 @@ int main(int argc, char *argv[]) {
         ovals_seen[kind] += drew - was;
     }
 
+    // The lines: from one place to every place of a square around it, with
+    // a pen of each size, a screen to a pen, and then random ones, each
+    // after a random step.
+    int lines = 0, lines_seen = 0;
+    for(int w=1; w <= PEN_MOST; w++) {
+        nothing_typed();
+        more("noclip 0 0 origin! copy-mode p-white pattern ! 0 0 %d %d pat-rect xor-mode p-black pattern !", W, H);
+        const int to = LINE_MOST, apart = 2 * to + w + 1;
+        for(int n=0; n < (2 * to + 1) * (2 * to + 1); n++, lines++) {
+            const int dx = n % (2 * to + 1) - to, dy = n / (2 * to + 1) - to;
+            const int across = (W - apart) / apart, down = (H - apart) / apart;
+            const int x = n % across * apart + to, y = n / across % down * apart + to;
+            more("\n%d %d %d %d %d line", x, y, x + dx, y + dy, w);
+        }
+        char label[48];
+        snprintf(label, sizeof(label), "lines of a pen of %d", w);
+        pixels_do(typed);
+        if (!typed_leaves(label, typed, wrong < 5)) wrong++;
+    }
+    for(int n=0; n < LINES; n++) {
+        const char* does = step();
+        pixels_do(does);
+        if (!typed_leaves("the step before a line", does, wrong < 5)) wrong++;
+        int x, y;
+        somewhere(&x, &y);
+        nothing_typed();
+        if (below(2)) more("%s pattern !  ", PATTERNS[below(THERE(PATTERNS))]);
+        more("%d %d %d %d %d line", x - ox, y - oy, x - ox + between(-300, 301), y - oy + between(-200, 201),
+             ONE_OF(1, 1, 2, 4, 12, 40));
+        char label[80];
+        snprintf(label, sizeof(label), "line %d, %.60s", n, typed);
+        pixels_do(typed);
+        int was = drew;
+        if (!typed_leaves(label, typed, wrong < 5)) wrong++;
+        lines_seen += drew - was;
+    }
+    printf("%d lines, to every place within %d with each pen to %d pixels, and %d by chance: what could be seen changed in %d\n",
+           lines, LINE_MOST, PEN_MOST, LINES, lines_seen);
+
     // Copies by whole cells, near enough that most are over themselves,
     // each after a random step.
     int aligned_seen = 0;
@@ -960,7 +1045,7 @@ int main(int argc, char *argv[]) {
     printf("%d copies by whole cells: what could be seen changed in %d\n", ALIGNED, aligned_seen);
 
     failed += wrong;
-    bool all_seen = seen[0] && seen[1] && seen[2] && seen[3] && ovals_seen[0] && ovals_seen[1] && aligned_seen;
+    bool all_seen = seen[0] && seen[1] && seen[2] && seen[3] && ovals_seen[0] && ovals_seen[1] && lines_seen && aligned_seen;
     printf("%d ovals, each of every box to %d by %d, and %d by chance: what could be seen changed in %d fills and %d outlines\n",
            boxes, OVAL_MOST, OVAL_MOST, OVALS, ovals_seen[0], ovals_seen[1]);
     printf("%s %d steps by chance, each from where the last left the display: %d not as they should be; "

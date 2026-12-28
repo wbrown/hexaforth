@@ -1,4 +1,4 @@
-\ shapes.fs - ovals, drawn in the port
+\ shapes.fs - ovals and lines, drawn in the port
 
 \ An oval fills a box w pixels by h.  A pixel is in it if its
 \ centre is inside the ellipse that touches the box's sides, or
@@ -156,3 +156,134 @@ header frame-oval
     no-box? if 2drop 2drop exit then
     oval-box  >r >r d# 0 r> r>
     ['] frame-row oval-rows  d# 0 edge-row  2drop drop ;
+
+\ ---- lines
+
+\ A line goes from place to place, each beside the last or at a
+\ corner of it, and a pen of p by p pixels has its top left on
+\ each.  Every pixel the pen covers is drawn once.  adx and h
+\ are how many columns and rows it goes.  Along a line to the
+\ left, a column is counted as minus its x, so u always grows.
+
+: sign ( n -- 1|-1 ) 0< 2* 1+ ;
+
+: to-last ( u t h -- u' t' ) \ to the last place in the row
+    2* >r
+    begin dup 0> while  r@ -  swap 1+ swap  repeat
+    rdrop ;
+
+: to-next ( u t adx h -- u' t' ) \ from there to the next row
+    >r  2dup + r@ + 0< if rdrop 2* + exit then
+    r> - 2* +  swap 1+ swap ;
+
+: line-start ( u adx h xt -- xt u t adx h )
+    -rot 2dup 2* - -rot  >r >r rot swap r> r> ;
+
+\ xt ( i*x first last -- j*x ) is run for each row
+: path-rows ( i*x u adx h xt -- j*x )
+    >r  3rd 3rd +  r> swap >r  line-start
+    dup negate >r                           ( R: end -rows )
+    begin r@ while
+        swap >r dup >r  3rd >r to-last  ( R: ... adx h first )
+        r> swap >r  swap dup >r  rot dup >r execute
+        r> r> r> r> r> swap                 ( xt u t adx h )
+        2dup >r >r to-next r> r>
+        r> 1+ >r
+    repeat
+    rdrop  2drop drop r> rot execute ;
+
+\ The same for a pen d and one more high.  Two go along the
+\ line, g being d rows behind l.  A row the pen covers is from
+\ the first place in g's row to the last in l's.
+
+: lead-last ( lu lt adx h -- lu' lt' adx h )
+    swap >r dup >r to-last r> r> swap ;
+: lead-next ( lu lt adx h -- lu' lt' adx h )
+    2dup >r >r to-next r> r> ;
+: behind ( gu gt lu lt adx h -- lu lt gu gt adx h )
+    >r >r 2swap r> r> ;
+\ xt, run for the row they are at
+: swept-row ( i*x xt gu gt lu lt adx h -- j*x xt ... h )
+    >r >r >r dup >r  swap >r over >r  rot dup >r execute
+    r> r> r> r> r> r> r> ;
+
+: swept-rows ( i*x u adx h d xt -- j*x )
+    >r >r  3rd 3rd +  r> r> rot >r  swap >r  line-start
+    2over 2swap  dup negate r> swap >r >r   ( R: end -rows d )
+    begin
+        r> r@ swap >r if lead-last else
+            2swap 2drop  r> r> r@ -rot >r >r  d# 0 2swap
+        then
+        swept-row  dup r@ +
+    while
+        r> r@ swap >r if lead-next  r> r> 1+ >r >r then
+        r@ 0> 0= if behind lead-last lead-next behind then
+        r> 1- >r
+    repeat
+    rdrop rdrop rdrop  2drop 2drop 2drop drop ;
+
+: right-run ( sy p y first last -- sy p y' )
+    over - >r 3rd r> +  >r over r> pat-hline  3rd + ;
+: left-run ( sy p y first last -- sy p y' )
+    tuck swap - >r negate 3rd r> +
+    >r over r> pat-hline  3rd + ;
+
+: right-1 ( sy y first last -- sy y' )
+    over - 1+ >r  over r> pat-hline  over + ;
+: left-1 ( sy y first last -- sy y' )
+    tuck swap - 1+ >r negate  over r> pat-hline  over + ;
+
+\ s is below 0 while the next row's pixel is right below this
+\ one's.  A row adds a to s then, and b if it steps across too.
+: steep-start ( y x dx dy -- sx sy x y s -rows a b )
+    2dup sign swap sign swap  2swap abs swap abs
+    2*  2dup swap - -rot  2dup swap 2* -   ( ... sx sy s h a b )
+    rot negate 1- -rot
+    >r >r >r >r  2swap swap  r> r> r> r> ;
+
+: steep-line ( y x dx dy -- ) \ of one pixel to a row
+    steep-start >r >r >r        ( sx sy x y s ) ( R: b a -rows )
+    begin
+        >r  2dup d# 1 pat-hline  3rd +  r>
+        dup 0< if
+            r> r@ swap >r +
+        else
+            r> r> r@ -rot >r >r +
+            >r >r 3rd + r> r>
+        then
+    r> 1+ dup >r 0= until
+    rdrop rdrop rdrop  2drop 2drop drop ;
+
+: level-line ( y x dx dy p -- ) \ or an upright one
+    >r >r  dup >r d# 0 min + swap  r> r>    ( x y dx dy )
+    rot over d# 0 min + -rot
+    abs r@ + swap abs r> + swap pat-rect ;
+
+: u-start ( x dx -- u adx left? ) \ how the columns are counted
+    dup 0< if abs swap negate swap true else false then ;
+
+: line-args ( y x dx dy -- sy y h x dx )
+    rot >r  rot over sign swap  2swap abs r> rot ;
+
+: shallow-line ( y x dx dy -- ) \ of one pixel, by its rows
+    line-args u-start  >r rot r>          ( sy y u adx h left? )
+    if ['] left-1 else ['] right-1 then
+    path-rows 2drop ;
+
+: thick-line ( y x dx dy p -- )
+    dup 1- >r  >r line-args r>              ( sy y h x dx p )
+    -rot >r >r  swap >r
+    swap 3rd 0< if over + 1- then           ( sy p y' )
+    r> r> r> u-start  >r rot r>  r> swap    ( ... h d left? )
+    if ['] left-run else ['] right-run then
+    swept-rows 2drop drop ;
+
+\ in the pattern and the mode
+header line
+: line ( x0 y0 x1 y1 p -- )
+    dup 0> 0= if drop 2drop 2drop exit then
+    >r  rot tuck -  >r -rot over -  r>      ( y0 x0 dx dy )
+    2dup 0= swap 0= or if r> level-line exit then
+    r@ 1- if r> thick-line exit then
+    rdrop  2dup abs swap abs <
+    if shallow-line else steep-line then ;

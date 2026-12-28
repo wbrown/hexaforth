@@ -27,7 +27,6 @@ create ptool 0 ,  \ the tool in hand: 0 to 7
 create ppat 0 ,   \ the pattern in hand
 create pfill 0 ,  \ the pattern a run is in
 create pen 1 ,    \ how many pixels across and down a dot is
-create 'run 0 ,   \ ( x0 x1 y -- )  to the canvas, or the screen
 
 create px0 0 ,     \ where the button went down, or a stroke
 create py0 0 ,     \ has got to,
@@ -181,160 +180,54 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
     top pwin @ = if pwin @ paint-front then
 ;
 
-\ ---- a run of pixels, in the canvas
+\ ---- drawing in the canvas
 
-create srow 0 ,  \ the row of the canvas a run is in,
-create spat 0 ,  \ and the row of the pattern that goes in it
-
-\ the pixels of x0's cell, from x0 to x1 or its end; how many
-: cmask ( x0 x1 -- m n )
-    over PXMASK and >r  ( x0 x1 ) ( R: where in the cell x0 is )
-    swap - CELLBITS r@ - min                       ( n )
-    d# -1 r@ PIXR                                  ( n m )
-    over r> + CELLBITS swap - d# -1 swap PIXL and
-    swap
-;
-
-: span-cell ( m a p -- ) \ the pixels m at a become those of p
-    over @ xor rot and  over @ xor  swap !
-;
-
-\ row y of the canvas from x0 up to x1, in the pattern
-: span ( x0 x1 y -- )
-    dup cv-h @ u< 0= if drop 2drop exit then
-    dup d# 7 and pfill @ + @ RAW>SRC spat !
-    pcv CELL + @ * pcv @ + srow !
-    cv-w @ min  swap d# 0 max swap
-    begin
-        2dup <
-    while
-        2dup cmask >r                    ( x0 x1 m ) ( R: n )
-        rot dup PXSHIFT rshift srow @ +  ( x1 m x0 a )
-        rot swap spat @ span-cell        ( x1 x0 )
-        r> + swap
-    repeat
-    2drop
-;
-
-: prun ( x0 x1 y -- ) \ the same run, on the screen
-    >r over - swap d# 45 + r> rot pat-hline
-;
-
-: run ( x0 x1 y -- ) 'run @ execute ;
-
-\ ---- a dot of the pen, and a line of them
-
-create dotx 0 ,
-
-: dot ( x y -- ) \ the pen, with its top left there
-    swap dotx !  pen @ bounds
-    begin
-        2dup xor
-    while
-        dup  dotx @ dup pen @ +  rot run
-        1+
-    repeat
-    2drop
-;
-
-create lx 0 ,   create ly 0 ,   create lx1 0 ,  create ly1 0 ,
-create ldx 0 ,  create ldy 0 ,  create lsx 0 ,  create lsy 0 ,
-create lerr 0 ,
-
-: pline ( x0 y0 x1 y1 -- ) \ a dot at every place between
-    ly1 ! lx1 ! ly ! lx !
-    lx1 @ lx @ -  dup abs ldx !
-    0< if d# -1 else d# 1 then lsx !
-    ly1 @ ly @ -  dup abs negate ldy !
-    0< if d# -1 else d# 1 then lsy !
-    ldx @ ldy @ + lerr !
-    begin
-        lx @ ly @ dot
-        lx @ lx1 @ =  ly @ ly1 @ =  and 0=
-    while
-        lerr @ 2*
-        dup ldy @ < 0= if ldy @ lerr +!  lsx @ lx +! then
-        ldx @ > 0= if ldx @ lerr +!  lsy @ ly +! then
-    repeat
-;
-
-\ ---- a rectangle and an oval
-
-\ left, top, right and bottom
-create bx0 0 ,  create by0 0 ,  create bx1 0 ,  create by1 0 ,
-
-: box! ( -- )
-    px0 @ px1 @ 2dup min bx0 ! max bx1 !
-    py0 @ py1 @ 2dup min by0 ! max by1 !
-;
-
-: rect-frame ( -- )
-    bx0 @ bx1 @ 1+ by0 @ run
-    bx0 @ bx1 @ 1+ by1 @ run
-    by1 @ by0 @ 1+
-    begin
-        2dup >
-    while
-        dup  bx0 @ dup 1+  rot run
-        dup  bx1 @ dup 1+  rot run
-        1+
-    repeat
-    2drop
-;
-
-: rect-fill ( -- )
-    by1 @ 1+ by0 @
-    begin
-        2dup xor
-    while
-        dup  bx0 @ bx1 @ 1+  rot run
-        1+
-    repeat
-    2drop
-;
-
-: in-canvas ( xt -- ) \ xt draws in the canvas, in pfill
+: in-canvas ( i*x xt -- ) \ xt draws in the canvas, in pfill
     pcv pport @ port-bitmap!
     port @ >r  pport @ port!
     copy-mode  pfill @ pattern !  execute
     r> port!
 ;
 
-: shape-box ( -- x y w h )
-    box!  bx0 @ by0 @  bx1 @ bx0 @ - 1+  by1 @ by0 @ - 1+ ;
-
-: (oval-fill) ( -- ) shape-box fill-oval ;
-: oval-fill ( -- ) ['] (oval-fill) in-canvas ;
-
-: (oval-frame) ( -- ) shape-box frame-oval ;
-: oval-frame ( -- ) \ in the canvas, or on the screen
-    'run @ ['] span = if ['] (oval-frame) in-canvas exit then
-    shape-box  >r >r  swap d# 45 + swap  r> r> frame-oval
-;
+: pen-line ( x0 y0 x1 y1 -- ) pen @ line ;
+: stroke ( x0 y0 x1 y1 -- ) ['] pen-line in-canvas ;
 
 \ ---- the tools
 
 : shape? ( -- f ) ptool @ d# 2 > ;  \ one that is pulled out
 
 : stroke-pen ( -- ) \ of a tool that draws as it goes
-    ['] span 'run !  true pdirty !
+    true pdirty !
     ptool @ 0= if d# 1 pen !  p-black pfill !  exit then
     ptool @ d# 1 = if d# 4 pen !  ppat @ pfill !  exit then
     d# 12 pen !  p-white pfill !
 ;
 
-: shape ( -- ) \ the outline of the one pulled out
-    d# 1 pen !
-    ptool @ d# 3 = if px0 @ py0 @ px1 @ py1 @ pline exit then
-    box!  ptool @ d# 6 < if rect-frame else oval-frame then
+: between ( p q -- low n ) \ the places from one to the other
+    2dup min -rot - abs 1+ ;
+
+: shape-box ( -- x y w h )
+    px0 @ px1 @ between  py0 @ py1 @ between  >r swap r> ;
+
+\ the outline of the one pulled out, black, where the canvas's
+\ first pixel is the port's
+: shape ( -- )
+    ptool @ d# 3 = if
+        px0 @ py0 @ px1 @ py1 @ d# 1 line exit
+    then
+    ptool @ d# 6 < if false shape-box frame-rect exit then
+    shape-box frame-oval
+;
+
+: shape-fill ( -- ) \ its inside, if it is a filled one
+    ptool @ d# 5 = if shape-box pat-rect then
+    ptool @ d# 7 = if shape-box fill-oval then
 ;
 
 : commit ( -- ) \ the shape, in the canvas
-    ['] span 'run !  true pdirty !
-    ppat @ pfill !
-    ptool @ d# 5 = if box! rect-fill then
-    ptool @ d# 7 = if oval-fill then
-    p-black pfill !  shape
+    true pdirty !
+    ppat @ pfill !  ['] shape-fill in-canvas
+    p-black pfill !  ['] shape in-canvas
 ;
 
 \ the canvas between two places, and a pen more, is out of date
@@ -360,7 +253,7 @@ create bx0 0 ,  create by0 0 ,  create bx1 0 ,  create by1 0 ,
     then
     held @ 0= if 2drop exit then
     stroke-pen
-    2dup px0 @ py0 @ 2swap pline
+    2dup px0 @ py0 @ 2swap stroke
     2dup px0 @ py0 @ cv-inval
     py0 ! px0 !
 ;
@@ -388,7 +281,7 @@ create bx0 0 ,  create by0 0 ,  create bx1 0 ,  create by1 0 ,
         exit
     then
     stroke-pen
-    2dup dot  2dup cv-inval
+    2dup 2dup stroke  2dup cv-inval
 ;
 
 : paint-click ( x y win -- )
@@ -443,8 +336,8 @@ create bx0 0 ,  create by0 0 ,  create bx1 0 ,  create by1 0 ,
 
 : pulled ( -- ) \ the shape being pulled out, over the canvas
     d# 45 d# 0 cv-w @ cv-h @ clip-to
-    ['] prun 'run !  p-black pattern !  copy-mode
-    shape
+    p-black pattern !  copy-mode
+    ox @ oy @  over d# 45 + over origin!  shape  origin!
 ;
 
 : pcanvas ( -- ) \ from memory, or from the disk

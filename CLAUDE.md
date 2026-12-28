@@ -626,7 +626,7 @@ Each compiler implements these in its own way:
 | `gray.fs` | a picture kept as gray in bit planes, which the 16-level dither makes. It is drawn through a mask that is stored on the disk, also as bit planes (Bayer's, or blue noise; `util/bluenoise.h` makes the masks and describes the layout). The viewer keeps its bitmap and its gray on the disk: it makes each a block at a time and writes it to the disk, and paints the window from the blocks its clip needs (`view.fs`) |
 | `mandrill.fs` | the picture by itself |
 | `gfx.fs` | rectangles |
-| `shapes.fs` | ovals, filled and outlined, in any port. Its top says which pixels are in one, and `test/ovals.h` has the same definition for the tests |
+| `shapes.fs` | ovals, filled and outlined, and lines with a square pen, in any port. Its top says which pixels are in one, and `test/ovals.h` has the same definition for the tests |
 | `wm.fs` | windows, the pointer, the menu, the status at the right of the bar, and the event loop (`'poll`, `on-event`, `win-front`, `win-back`, `'track`, `'moved`, and `'whole`, for a window that has the whole screen). It has the form of an application's record (`apps`), which the menu lists |
 | `tasks.fs` | where each task's part of the two stacks starts, and the one task that compiles (`to-compiler`, `attempt`). The menu gives it an application to compile, and the Forth window a typed line |
 | `winplace.fs` | `placed`, which turns an application's table of where its window goes, in percent of the screen, into a position that is on the screen |

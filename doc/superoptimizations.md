@@ -274,6 +274,16 @@ A name is packed into cells at five bits per character, and the first cell holds
 - A font is unpacked once into one cell per row of each glyph, with the glyph at the left of the cell, where reading a row from the strike costs a shift and a mask across two cells (8deea76); the first and last rows with any black are recorded too, so text skips empty rows, and a space skips them all (b2284f1). On the smallest machine this is done when the image is built.
 - The decompiler finds a word by binary search in tables the build makes (`tfind`), which replaces a walk of the dictionary (fca9e2c, 648b5d1).
 
+### Each pixel of a line once
+
+`line` (`shapes.fs`) draws the pixels a square pen covers along a line, each of them once. A dot of the pen at every place draws most of a thick line's pixels as many times as the pen is wide. Two ways without that were timed against the dots, over slopes and pens: a run for each row, found by going along the line twice, once some rows behind; and only the pixels each row adds. Neither was the fastest everywhere, so each kind of line has what is fastest for it:
+
+- A level or an upright line is one rectangle.
+- A thick pen draws a run for each row (`swept-rows`).
+- A pen of one pixel follows the line once (`path-rows`). Where the line goes down at least as far as across, every row has one pixel, and the loop is only that (`steep-line`).
+
+A column is counted from the port's own left side, and as minus its x in a line to the left. The words that draw a row then need nothing under the run but the row and the pen.
+
 ### Decide outside the loop
 
 - The transfer mode is a vector, which takes the test of the mode out of the drawing loops (ed3ac8c).

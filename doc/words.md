@@ -643,6 +643,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `oval-rows` | `( i*x w h xt -- j*x )` |  |
 | `fill-oval` | `( x y w h -- )` | in the pattern and the mode |
 | `frame-oval` | `( x y w h -- )` |  |
+| `line` | `( x0 y0 x1 y1 p -- )` |  |
 
 ## wm.fs
 
