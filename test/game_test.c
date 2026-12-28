@@ -40,6 +40,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "nucleus.h"
+#include "ovals.h"
 #include "tables.h"
 
 enum { FRAMES = 1200,SCREEN = 1024 * 1024 };
@@ -122,13 +123,11 @@ static void table_drawn(void) {
     centred(table_is, half_row(), 1, half_at(TABLE_LONG / 2), true);
 }
 
-// True if the pixel x across and y down from an oval's middle is in it.
-// The oval is rx pixels to each side and ry up and down, its middle row
-// and column besides.
-static bool in_oval(int64_t x, int64_t y, int64_t rx, int64_t ry) {
-    const int64_t high = 2 * ry + 1;
-    if (llabs(y) > ry || llabs(x) > rx) return(false);
-    return(x * x * high * high + 4 * y * y * rx * rx <= rx * rx * high * high);
+// True if the pixel x across and y down from an oval's middle is in it
+// (ovals.h).  The oval is rx pixels to each side and ry up and down, its
+// middle row and column besides.
+static bool about(int64_t x, int64_t y, int64_t rx, int64_t ry) {
+    return(in_oval(x + rx, y + ry, 2 * rx + 1, 2 * ry + 1));
 }
 
 static int64_t puck_half(int64_t z) { return((half_at(z) * RADIUS + HALF_WIDE / 2) / HALF_WIDE); }
@@ -143,8 +142,8 @@ static void puck_drawn(int64_t x, int64_t place) {
     for(int64_t down=-ry; down <= ry + side; down++) {
         for(int64_t right=-rx; right <= rx; right++) {
             const int64_t nearest = down < 0 ? down : down > side ? down - side : 0;
-            if (!in_oval(right, nearest, rx, ry)) continue;
-            pixel(drawn, mid + right, top + down, !in_oval(right, down, rx - 2, most(ry - 1, 0)));
+            if (!about(right, nearest, rx, ry)) continue;
+            pixel(drawn, mid + right, top + down, !about(right, down, rx - 2, most(ry - 1, 0)));
         }
     }
 }

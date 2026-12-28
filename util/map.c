@@ -13,8 +13,8 @@
 //
 //   The kernel's ROM, and each page of code: the code of the words that
 //   start on the page (layout.h).  Also the code compiled
-//   at run time, from where the image left the code pointer (cp) to where
-//   the pointer is now.
+//   at run time, on each page from where the image's code ended to where
+//   the page's code has got to now (pages, nuc.fs).
 //
 //   The data, from VAR_BASE to the data pointer (dp).
 //
@@ -367,7 +367,7 @@ int main(int argc, char *argv[]) {
     // The header pointer holds a cell address, which is converted to a
     // byte address here.
     uint64_t headers_then = cell_of(IMAGE.bytes, hdp) * CELL_BYTES, headers_now = in_memory(hdp) * CELL_BYTES;
-    uint64_t code_then = cell_of(IMAGE.bytes, cp), code_now = in_memory(cp);
+    uint64_t code_now = in_memory(cp);
     uint64_t heap_then = cell_of(IMAGE.bytes, himem), heap_now = in_memory(himem);
     if (!dp || !hdp || !cp || !himem) {
         fprintf(stderr, "memory-map: the image does not say where its data, headers, code or heap are\n");
@@ -397,32 +397,21 @@ int main(int argc, char *argv[]) {
                 "page %ld: %ld words, %ld bytes of code, %ld left",
                 page, has->words, has->code * two, (PAGE - has->end) * two);
     }
-    // Code compiled at run time starts in the space page 1 has left, and
-    // continues on the first page the image left empty (cpn, nuc.fs).  So
-    // it can be in two places.  Its part of page 1 ends at that page's
-    // last non-zero instruction.
-    uint64_t cpn = variable(tables, "cpn"), go_on = cpn ? cell_of(IMAGE.bytes, cpn) : code_then;
-    if (code_now != code_then && code_now / PAGE != code_then / PAGE && go_on != code_then) {
-        const uint16_t* code = (const uint16_t*)memory;
-        uint64_t end = (code_then / PAGE + 1) * PAGE;
-        while (end > code_then && !code[end - 1]) end--;
-        if (end > code_then) {
-            part_is(code_then * two, end * two, 1, "compiled at run time, in what the page had left: %llu bytes",
-                    (unsigned long long)((end - code_then) * two));
+    // Code compiled at run time is on any page that had room for it
+    // (code-room, placement.fs).  On each it goes from where the image's
+    // code ended to where the page's code has got to now (pages, nuc.fs).
+    // The page it is being compiled onto may be past what pages records.
+    uint64_t pages = variable(tables, "pages");
+    long code_end = pushed_named(&IMAGE, "code-base") + pushed_named(&IMAGE, "code-size");
+    for(long page=1; pages && page < code_end / PAGE; page++) {
+        uint64_t then = cell_of(IMAGE.bytes, pages + page), now = in_memory(pages + page);
+        if (!then) then = page * PAGE;
+        if ((long)(code_now / PAGE) == page && code_now > now) now = code_now;
+        if (now <= then) continue;
+        if (page >= IMAGE.npages || !IMAGE.pages[page].words) {
+            part_is(page * PAGE * two, (page + 1) * PAGE * two, 0, "page %ld: code compiled at run time", page);
         }
-        code_then = go_on;
-    }
-    if (code_now > code_then) {
-        long first = (long)(code_then / PAGE), last = (long)((code_now - 1) / PAGE);
-        if (first >= IMAGE.npages || !IMAGE.pages[first].words) {
-            if (last > first) {
-                part_is(first * PAGE * two, (last + 1) * PAGE * two, 0, "pages %ld to %ld: code compiled at run time", first, last);
-            } else {
-                part_is(first * PAGE * two, (first + 1) * PAGE * two, 0, "page %ld: code compiled at run time", first);
-            }
-        }
-        part_is(code_then * two, code_now * two, 1, "compiled at run time: %llu bytes",
-                (unsigned long long)((code_now - code_then) * two));
+        part_is(then * two, now * two, 1, "compiled at run time: %llu bytes", (unsigned long long)((now - then) * two));
     }
 
     // The data, the display and the dictionary.

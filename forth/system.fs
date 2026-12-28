@@ -4,7 +4,9 @@
 \   the kernel's upper half   what other pages call most (nearby)
 \   page 1                    what compiles
 \   the next                  what draws
-\   after them                the applications (apps.fs)
+\   the one after             windows, and the applications that
+\                             are used with them
+\   after them                the other applications (apps.fs)
 
 meta
 : big-page ( n -- ) small if drop else sys-page then ;
@@ -12,10 +14,9 @@ meta
 : small-first ( -- ) small if 1 code-page then ;
 target
 
-\ ---- page 1, after the peephole: what compiles
+\ ---- page 1, after the peephole and placement.fs: what compiles
 
 include machine.fs      \ device registers, and memory above the image
-include placement.fs    \ where data and code are laid
 include blocks.fs       \ block interface, BLOCK UPDATE FLUSH LOAD
 include literals.fs     \ numbers, characters and strings in source
 include conditional.fs  \ [if] [else] [then]
@@ -46,12 +47,13 @@ nearby
 include region.fs       \ shapes that are not rectangles, to clip to
 include gfx.fs          \ rectangles, and text from the output words
 nearby-end
-include wm.fs           \ windows, pointer, event loop
+include shapes.fs       \ ovals
 
-\ ---- the page after, where a boot's code goes on
+\ ---- the page after: windows, and where a boot's code goes on
 
 meta 1 sys-page target
 
+include wm.fs           \ windows, pointer, event loop
 require virtio.fs      \ what the drivers of virtio devices share
 
 \ ---- page 1 again
@@ -59,6 +61,11 @@ require virtio.fs      \ what the drivers of virtio devices share
 meta 1 code-page target
 
 include files.fs        \ a source of the disk's by its label, and a file's own names
+
+\ ---- with the windows again
+
+meta 1 sys-page target
+
 include console.fs      \ the screen as the console, and the boot from a disk
 
 \ apps.fs's names are counted, for the order the image's headers

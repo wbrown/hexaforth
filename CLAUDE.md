@@ -498,6 +498,7 @@ The target `shorter-loops` is a separate step (`bench/shorter.c`). For each loop
 | `fewer_test.c` | the search for a shorter sequence. Its cases are runs and turns written as words, each with the shortest length the search must find |
 | `region_test.c` | regions against their pixels. The text typed at the machine is also applied to a plane of pixels, and every cell of every region is compared with the one form those pixels have as a region. It has the machine's rule for a region that is too long (`bands-fit?`, `region.fs`), with the length read from the source, and tries regions of every length about that limit |
 | `display_test.c` | the drawing words. The text typed at the machine is also drawn one pixel at a time, and every pixel is compared after every step |
+| `ovals.h` | which pixels of a box are in the oval that fills it, asked of each pixel by itself. The tests of the drawing words, of HexaPaint and of the game include it, and it has nothing of how the words work an oval out |
 | `game_test.c` | Shufflepuck Cantina. The game is typed at the machine and also played and drawn here, one pixel at a time, from the constants in its source, and the two are compared after every frame |
 | `tables.c` | reads the system's tables from the Forth source that defines them, for a test that needs a font, a pattern or the windows' positions, and a constant's value (`constant`). It also tells whether a file defines a word that has no header (`own_word`), so that a test which types such a name stops when the word is gone. That source is the only copy of each |
 | `shadowed.shadows` | the list `cross.fs` must write for `forth/shadowed.fs`, a program with a redefinition of each kind that is recorded (the test `shadows`) |
@@ -600,7 +601,7 @@ Each compiler implements these in its own way:
 
 | File | Words |
 |---|---|
-| `placement.fs` | `bulk` and `high`; `meta` and `target`, between which the machine compiles code into the scratch area, the end of the last code page, and frees it when the file has been read; and the words that select a page, which in a block continue that page's code from where it ended (`pages`, `nuc.fs`) and typed at the prompt leave the page as it is |
+| `placement.fs` | `bulk` and `high`; `meta` and `target`, between which the machine compiles code into the scratch area, the end of the last code page, and frees it when the file has been read; the words that select a page, which in a block continue that page's code from where it ended (`pages`, `nuc.fs`) and typed at the prompt leave the page as it is; and `code-room`, which every definition goes through, typed or read from a disk, and which moves off a page that is nearly full to the one with the most room |
 | `macros.fs` | `::`, with `literal` and `s"` as they work in its body |
 | `names.fs` | the kernel's words under `cross.fs`'s names, and a word for each macro, flag and constant that `cross.fs` defines with `both::`, `both-flag::` and `both-constant`, generated from that list |
 
@@ -625,6 +626,7 @@ Each compiler implements these in its own way:
 | `gray.fs` | a picture kept as gray in bit planes, which the 16-level dither makes. It is drawn through a mask that is stored on the disk, also as bit planes (Bayer's, or blue noise; `util/bluenoise.h` makes the masks and describes the layout). The viewer keeps its bitmap and its gray on the disk: it makes each a block at a time and writes it to the disk, and paints the window from the blocks its clip needs (`view.fs`) |
 | `mandrill.fs` | the picture by itself |
 | `gfx.fs` | rectangles |
+| `shapes.fs` | ovals, filled and outlined, in any port. Its top says which pixels are in one, and `test/ovals.h` has the same definition for the tests |
 | `wm.fs` | windows, the pointer, the menu, the status at the right of the bar, and the event loop (`'poll`, `on-event`, `win-front`, `win-back`, `'track`, `'moved`, and `'whole`, for a window that has the whole screen). It has the form of an application's record (`apps`), which the menu lists |
 | `tasks.fs` | where each task's part of the two stacks starts, and the one task that compiles (`to-compiler`, `attempt`). The menu gives it an application to compile, and the Forth window a typed line |
 | `winplace.fs` | `placed`, which turns an application's table of where its window goes, in percent of the screen, into a position that is on the screen |
@@ -677,6 +679,7 @@ Each compiler implements these in its own way:
 | `fields.md` | the fields of a cell: how an instruction or a character is fetched from a cell and stored in one, what a boot spends on that and which targets report it, and the ways to spend less, in the order they are worked |
 | `local-llm-models.md` | running a model served on the same machine as an agent in this tree: the inference server and `omp`, how each is set up, which model finishes a task and how the others did on it, the sampling and reasoning settings for each model, what each server does with a request's fields, and how well a model reads a cell printed with its leading zeros and without them |
 | `hardware.md` | the machine as chips: how deep other Forths' stacks are, where a stack can be kept and what each place costs, the pin count, how the CPU divides among several chips, what the parts cost, how a disk drive or a keyboard would reach the machine, and a controller for each device built from the same CPU. It is notes of what was looked up and worked out, with all of it still to be built |
+| `why-not-variables.md` | why a word's working values go on the stacks: what went wrong in the drawing library when they were in variables, with the measurements, how each case was written without them, and how to test for it |
 | `superoptimizations.md` | each way the machine's work has been made shorter or faster, by hand or by the tools: where it is used, what it replaced, why in the machine's terms, and the commit that measured it. It also has what the search for shorter sequences (`bench/shorter.c`) has found: each loop turn before and after, with the stacks |
 
 ## Writing a program for the cross-compiler

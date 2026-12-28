@@ -78,22 +78,6 @@ nearby-end
 create mx 0 ,
 create my 0 ,
 create cur-on 0 ,
-create arrow  \ twelve rows of eight pixels, a cell each
-    $80 pcell, $c0 pcell, $e0 pcell, $f0 pcell, $f8 pcell,
-    $fc pcell,
-    $fe pcell, $f0 pcell, $d8 pcell, $18 pcell, $0c pcell,
-    $0c pcell,
-
-: cursor-xor ( -- )
-    d# 0
-    begin
-        dup d# 12 <
-    while
-        dup arrow + @  over my @ +  mx @ swap  xor8
-        1+
-    repeat
-    drop
-;
 
 \ ( -- ), or 0: what a front window that has the whole screen
 \ runs each pass, once what is out of date has been painted.
@@ -101,10 +85,10 @@ create arrow  \ twelve rows of eight pixels, a cell each
 header 'whole create 'whole 0 ,
 
 header cursor-off : cursor-off  ( -- )
-    cur-on @ if cursor-xor d# 0 cur-on ! then ;
+    cur-on @ if mx @ my @ cursor-xor d# 0 cur-on ! then ;
 header cursor-show : cursor-show ( -- )
     cur-on @ 'whole @ or 0= if
-        cursor-xor true cur-on !
+        mx @ my @ cursor-xor true cur-on !
     then ;
 
 \ ---- the outline of the front window while it is dragged
@@ -124,9 +108,9 @@ create drag-y 0 ,
     xor-mode  p-gray pattern !
     drag-x @  drag-y @  drag-w  d# 1  pat-rect
     drag-x @  drag-y @ drag-h + 1-  drag-w  d# 1  pat-rect
-    drag-x @  drag-y @ 1+  drag-h d# 2 -  xor-column
-    drag-x @ drag-w + 1-  drag-y @ 1+  drag-h d# 2 -
-    xor-column
+    drag-x @  drag-y @ 1+  d# 1  drag-h d# 2 -  pat-rect
+    drag-x @ drag-w + 1-  drag-y @ 1+  d# 1  drag-h d# 2 -
+    pat-rect
     r> 'mode !  r> pattern !
 ;
 

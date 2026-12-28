@@ -187,6 +187,20 @@ static check CHECKS[] = {
     {"the desktop with two disks: a write of the first has its arrow at the first's light", true, APPS_DISK,
      NOTHING, FORTH_FIRST "1 block drop update flush\r  \x11\x11" "nawin @", true, 1, "desktop", 0, NULL, true, 2,
      WRITE_ARROW, 0},
+    // Code goes on any page with room, so where each page's code has got to
+    // must be known when the prompt leaves a page as well as when a file
+    // does.  `fill` leaves the page too little room for a typed definition,
+    // so `later` and the application are each compiled on another page.
+    // Neither typed word may be laid over.
+    {"the ROM alone, and the disk of the boot image: typed words keep their code as pages fill", true, APPS_DISK,
+     NOTHING, ": fill 4095 cp @ 4095 and - 400 - 0 max cp +! ;\n: early 41 ;\nfill\n: later 42 ;\nfill\n"
+     "include Calculator\n: last 1 ;\nearly later + last +", true, 41 + 42 + 1, "winplace.fs 2 .", 0, NULL},
+    // The scratch is the end of the last page of code, and has the private
+    // words of the file being read.  Code that starts just below it must
+    // go on on another page, and not into it: laid over, those words are
+    // not found, and the file does not compile.
+    {"the ROM alone, and the disk of the boot image: an application compiled from just below the scratch", true, APPS_DISK,
+     NOTHING, "code-on scratch @ 60 - cp !\ninclude Calculator\nscratch @ i@", true, 0, "winplace.fs 2 .", 0, NULL},
     // The word must be one desk.fs has: a name that no file has is never
     // found, whatever the machine does with a file's own names.
     {"the ROM alone, and the disk of the boot image: a word of desk.fs with no header", true, APPS_DISK,

@@ -300,33 +300,12 @@ create beside 0 ,
     dup *  EYE-UP 2* um*  widest EYE-BACK * um/mod nip
     1+ u2/ ;
 
-\ Half an oval's width n at each row from its middle: the most
-\ for which (n/rx)^2 + (2dy/(2ry+1))^2 is no more than 1.  left
-\ is what that leaves, over both of the numbers divided by, and
-\ one more.
-create oval-h 0 ,       \ (2ry+1)^2
-create oval-dy 0 ,      \ what the next row takes from left,
-create oval-ddy 0 ,     \ and how much more the one after takes
-
-: narrowed ( n a left -- n' a left' ) \ until left is above 0
-    begin dup 0> 0= while
-        >r swap dup 2* 1- oval-h @ *  r> +  ( a n left' )
-        >r 1- swap r>
-    repeat ;
-
-: reaches ( rx ry to -- ) \ for rows 0 to ry
-    over 1+ over + >r  >r
-    2* 1+ dup * oval-h !
-    dup dup * d# 2 lshift  dup oval-dy !  2* oval-ddy !
-    d# 1 r>                                 ( n left a )
-    begin
-        rot 2dup swap !                     ( left a n )
-        swap 1+ dup r@ xor
-    while                                   ( left n a )
-        rot oval-dy @ -  oval-ddy @ oval-dy +!
-        narrowed swap
-    repeat
-    drop 2drop rdrop
+\ Half an oval's width at each row from its middle, 0 to ry.  It
+\ has rx pixels each side of its middle and ry above and below.
+: reach, ( a n -- a' ) u2/ over ! 1+ ;
+: reaches ( rx ry to -- )
+    -rot  2* 1+ swap 2* 1+ swap             ( to w h )
+    ['] reach, oval-rows drop
 ;
 
 \ for each row from the middle, half the width

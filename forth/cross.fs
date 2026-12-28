@@ -374,7 +374,6 @@ create page-at code-pages cells allot   page-at code-pages cells erase   \ for e
 : page-up ( byte -- byte' ) $1fff + $2000 negate and ;
 : page-full? ( byte -- f ) $1fff and page-starts 2* u> ;    \ may no definition begin there?
 : next-page ( -- ) code-top page-up  page-min @ max  org ;
-: code-next ( -- byte ) code-top dup page-full? if page-up then ;   \ where the machine's own code goes on (cpn, nuc.fs)
 : code-page ( n -- )
     plain @ if drop exit then
     page-kept  dup cells page-at + @ ?dup if nip else $2000 * then  org
@@ -775,6 +774,11 @@ data-base dict-chains cell-bytes * + tdp !  \ the first cells of the data are `f
 small [if] $4000 [else] $8000 [then] constant code-base
 small [if] $4000 [else] $8000 [then] constant code-size
 code-base 2* page-min !
+: room-left? ( -- f ) \ may a definition begin on a page after page 1?
+    page-kept  false
+    code-base code-size + $1000 /  code-base $1000 / do
+        page-at i cells + @ page-full? 0= or
+    loop ;
 : sys-page ( n -- ) code-base $1000 / + code-page ;    \ the nth page past page 1
 : low-page ( -- ) small if upper-half then ;            \ the kernel's upper half, where pages are few
 : low-page-end ( -- ) small if lower-half then ;

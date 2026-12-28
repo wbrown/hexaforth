@@ -463,7 +463,8 @@ cell-bytes 2/ constant per-cell
 target
 
 : roomy? ( -- f ) \ past the code, for what is kept
-    cp @ h# fff and h# fe0 u< ;
+    cp @ h# fff and h# fe0 u<
+    cpe @ cp @ - h# 20 u< 0=  and ;
 
 : keep ( -- syncpt cp ) \ before a word is tried
     syncpt @ cp @

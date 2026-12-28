@@ -1,7 +1,8 @@
-\ display.fs - the display: a bitmap in memory, a bit a pixel
-\ In the flags these words take, true is white.
+\ display.fs - drawing in a bitmap, a bit a pixel: the display,
+\ or one in memory.  In the flags these words take, true is
+\ white.
 
-header fb-w \ width and height in pixels
+header fb-w \ the display's width and height in pixels
     create fb-w  meta disp-w target ,
 header fb-h create fb-h  meta disp-h target ,
 
@@ -9,7 +10,9 @@ header fb-h create fb-h  meta disp-h target ,
 
 create gstate 0 , 0 ,  0 , 0 , 0 , 0 ,  0 , 0 ,  0 , 0 , 0 ,
               0 ,  0 ,  0 , 0 , 0 , 0 ,  0 ,
-$12 constant PORT-CELLS
+              meta disp-base target ,  meta disp-stride target ,
+              meta disp-w target ,  meta disp-h target ,
+$16 constant PORT-CELLS
 
 header ox      : ox      gstate ;          \ its origin, on the
 header oy      : oy      gstate CELL + ;   \ screen
@@ -22,6 +25,12 @@ header italic  : italic  gstate c# 10 + ;
 header font    : font    gstate c# 11 + ;
 header clip-rgn : clip-rgn gstate c# 12 + ;  \ a region, or 0
 header text-or : text-or gstate c# 17 + ;  \ text adds black
+\ the bitmap drawn in: its first cell, the cells from a row to
+\ the next, and its width and height in pixels
+header port-bits   : port-bits   gstate c# 18 + ;
+header port-stride : port-stride gstate c# 19 + ;
+header port-w      : port-w      gstate c# 20 + ;
+header port-h      : port-h      gstate c# 21 + ;
 
 \ the same, compiled in line; clip0 is the rectangle asked for
 $0 at: gstate ox        $1 at: gstate oy
@@ -32,6 +41,8 @@ $9 at: gstate bold      $a at: gstate italic
     $b at: gstate font
 $c at: gstate clip-rgn  $d at: gstate clip0
     $11 at: gstate text-or
+$12 at: gstate port-bits  $13 at: gstate port-stride
+$14 at: gstate port-w     $15 at: gstate port-h
 
 nearby
 header origin! : origin! ( x y -- ) oy ! ox ! ;
@@ -40,11 +51,12 @@ nearby-end
 nearby
 header row : row ( y -- a ) \ the first cell of row y
 BANKED? [if]
-    DISP-BANKS u/mod DISP-STRIDE *
-    swap DISP-BANK-STEP * + DISP-BASE +
-[else]
-    DISP-STRIDE * DISP-BASE +
+    port-bits @ DISP-BASE = if
+        DISP-BANKS u/mod DISP-STRIDE *
+        swap DISP-BANK-STEP * + DISP-BASE + exit
+    then
 [then]
+    port-stride @ * port-bits @ +
 ;
 nearby-end
 
@@ -135,7 +147,7 @@ create mmask 0 ,   \ true if the mask is to be used
 create mforce 0 ,  \ true if whoever draws does not trim
 
 : mspan ( x0 x1 -- ) \ set those pixels of mrow
-    fb-w @ min swap d# 0 max tuck -                ( x n )
+    port-w @ min swap d# 0 max tuck -              ( x n )
     swap dup PXSHIFT rshift mrow + >r  PXMASK and
     ( n b ) ( R: the cell )
     begin
@@ -190,7 +202,7 @@ meta 2* target constant NEVER
     mrgn @ 0= if drop exit then
     dup row mbase !
     dup mk0 @ < 0=  over mk1 @ <  and if drop exit then
-    d# 0 mrow DISP-STRIDE cells-fill
+    d# 0 mrow port-stride @ cells-fill
     d# 0 mone !
     mfind band-mask
     mforce @  mone @ 0=  or mmask !
@@ -303,8 +315,8 @@ header clip! : clip! ( x y w h -- )
     >r >r >screen
     over d# 0 max clip0 !
     dup d# 0 max clip0 CELL + !
-    swap r> + fb-w @ min clip0 CELL2 + !
-    r> + fb-h @ min clip0 c# 3 + !
+    swap r> + port-w @ min clip0 CELL2 + !
+    r> + port-h @ min clip0 c# 3 + !
     reclip
 ;
 
@@ -313,9 +325,9 @@ header clip-screen! : clip-screen! ( x0 y0 x1 y1 -- )
     reclip
 ;
 
-header noclip : noclip ( -- ) \ the whole screen
+header noclip : noclip ( -- ) \ the whole bitmap
     d# 0 clip-rgn !
-    d# 0 d# 0 fb-w @ fb-h @ clip-screen!
+    d# 0 d# 0 port-w @ port-h @ clip-screen!
 ;
 
 header clip-to : clip-to ( x y w h -- ) \ this and the clip
@@ -364,25 +376,34 @@ BANKED? [if]
 [else]
 
 : col-and! ( x a n -- ) \ in a cell of each of n rows, from a
-    DISP-STRIDE * over + >r             ( x a ) ( R: end )
+    port-stride @ * over + >r           ( x a ) ( R: end )
     dup r@ xor if
-        begin  2dup and!  DISP-STRIDE +  r@ over =  until
+        begin  2dup and!  port-stride @ +  r@ over =  until
     then
     2drop rdrop
 ;
 
 : col-or! ( x a n -- )
-    DISP-STRIDE * over + >r
+    port-stride @ * over + >r
     dup r@ xor if
-        begin  2dup or!  DISP-STRIDE +  r@ over =  until
+        begin  2dup or!  port-stride @ +  r@ over =  until
     then
     2drop rdrop
 ;
 
-: col! ( x a n -- )
-    DISP-STRIDE * over + swap rot >r
-    begin 2dup xor while  r@ over !  DISP-STRIDE +  repeat
-    2drop rdrop
+meta
+:: DOWN! ( x a -- x a' ) s" 2dup !  port-stride @ +" evaluate ;
+target
+
+: col! ( x a n -- ) \ what is left over four, and four at a time
+    dup >r  d# 3 and negate                 ( x a -k ) ( R: n )
+    begin dup while  >r DOWN! r> 1+  repeat  drop
+    r> d# 2 rshift ?dup if
+        d# 2 lshift port-stride @ * over + >r        ( R: end )
+        begin  DOWN! DOWN! DOWN! DOWN!  r@ over =  until
+        rdrop
+    then
+    2drop
 ;
 
 : column ( v mask a n -- ) \ v's pixels the mask says, as above
@@ -410,17 +431,32 @@ BANKED? [if]
     >r 2dup  pattern @ @ RAW>SRC  r> 2swap column
 ;
 
-: plain-rect ( x y n rows -- ) \ on the screen and clipped
-    >r >r prow r> swap >r  ( b n ) ( R: rows a )
-    spans r> r> rot        ( m1 w a rows m0 )
-    ?dup if strip swap 1+ swap then
-    rot negate             ( m1 a rows -w )
+: row-cells ( a rows w -- ) \ w whole cells of each row
+    -rot port-stride @ * over + >r          ( w a ) ( R: end )
+    pattern @ @ RAW>SRC -rot                ( v w a )
+    begin  3dup swap cells-fill  port-stride @ +  dup r@ = until
+    2drop drop rdrop
+;
+
+\ along the rows or down the columns, whichever are fewer
+: whole-cells ( a rows w -- a' rows )
+    2dup < if
+        >r  2dup r@ row-cells  swap r> + swap  exit
+    then
+    negate
     begin
         dup
     while
         >r  d# -1 strip swap 1+ swap  r> 1+
     repeat
     drop
+;
+
+: plain-rect ( x y n rows -- ) \ on the screen and clipped
+    >r >r prow r> swap >r  ( b n ) ( R: rows a )
+    spans r> r> rot        ( m1 w a rows m0 )
+    ?dup if strip swap 1+ swap then
+    rot whole-cells        ( m1 a rows )
     rot ?dup if strip then
     2drop
 ;
@@ -431,11 +467,89 @@ BANKED? [if]
     mmask @ 0= and
 ;
 
+\ ---- a narrow rectangle in any mode and pattern, down its
+\ columns: the rows of the pattern in turn, every eighth row
+\ of the bitmap at a time
+
+: every8 ( mask a n -- mask a' end ) \ n of those rows from a
+    port-stride @ d# 3 lshift * over + ;
+
+: 8-and! ( x a n -- )
+    every8 >r
+    begin  2dup and!  port-stride @ d# 3 lshift +  dup r@ = until
+    2drop rdrop
+;
+: 8-or! ( x a n -- )
+    every8 >r
+    begin  2dup or!  port-stride @ d# 3 lshift +  dup r@ = until
+    2drop rdrop
+;
+: 8-store ( x a n -- )
+    every8 >r
+    begin  2dup !  port-stride @ d# 3 lshift +  dup r@ = until
+    2drop rdrop
+;
+: 8-xor! ( x a n -- )
+    every8 >r
+    begin  2dup xor!  port-stride @ d# 3 lshift +  dup r@ = until
+    2drop rdrop
+;
+
+\ v, whose pixels are of the mask, to n rows
+: 8-ink ( v a n -- )
+INK-BLACK? [if] 8-or! [else] rot invert -rot 8-and! [then] ;
+: 8-paper ( v a n -- )
+INK-BLACK? [if] rot invert -rot 8-and! [else] 8-or! [then] ;
+
+: 8-mode ( src mask a n -- ) \ through the mode
+    'mode @ ['] m-copy = if
+        >r >r                               ( src mask ) ( R: n a )
+        dup invert 0= if drop RAW>SRC r> r> 8-store exit then
+        tuck and swap                       ( v mask )
+        r> r> 2dup >r >r 8-paper  r> r> 8-ink  exit
+    then
+    >r >r and r> r>                         ( v a n )
+    'mode @ ['] m-xor = if 8-xor! exit then
+    'mode @ ['] m-or  = if 8-ink exit then
+    8-paper
+;
+
+\ these pixels of a cell of each of the rows, from row y at a
+: pat-column ( a y rows mask -- )
+    >r rot r> swap 2swap                    ( mask a y rows )
+    dup d# 8 min negate
+    begin dup while  >r >r >r               ( R: -k rows y )
+        2dup  r@ d# 7 and pattern @ + @ -rot
+        r> r@ swap 1+ >r                    ( R: -k rows y' )
+        d# 7 + d# 3 rshift 8-mode
+        port-stride @ +  r> r> 1-
+    r> 1+ repeat
+    drop 2drop 2drop
+;
+
+: pat-strip ( a y rows mask -- a' y rows ) \ and to the next cell
+    >r 3dup r> pat-column  rot 1+ -rot ;
+
+: narrow-rect ( x y n rows -- ) \ clipped, with nothing masked
+    >r >r  tuck prow swap r> spans          ( y a m1 w m0 )
+    swap r> swap negate >r                  ( R: -w )
+    swap >r >r  -rot swap  r> r>            ( m1 a y rows m0 )
+    ?dup if pat-strip then
+    begin r@ while  d# -1 pat-strip  r> 1+ >r  repeat
+    rdrop  >r rot r> swap                   ( a y rows m1 )
+    ?dup if pat-column else 2drop drop then
+;
+
+: narrow? ( n rows -- f ) \ fewer turns that way?
+    swap PXSHIFT rshift 1+ d# 4 lshift > ;
+
 [then]
 
 : rows-fill ( x y n rows -- ) \ on the screen, clipped, unmasked
-
     plain? if plain-rect exit then
+BANKED? [if] [else]
+    2dup narrow? if narrow-rect exit then
+[then]
     >r swap r> over + >r swap
     ( x y n ) ( R: past the last row )
     begin
@@ -505,7 +619,7 @@ nearby-end
 \ ---- copying
 
 \ a bitmap: its first row, and the cells from a row to the next
-header screen create screen 0 , 0 ,  \ the display
+header screen create screen 0 , 0 ,  \ the one that is drawn in
 
 header copy-busy create copy-busy 0 ,
 
@@ -630,7 +744,8 @@ target
     ssx @ PXMASK and  bdx @ PXMASK and -  PXCELL +
     dup PXMASK and  dup boff !  PXCELL swap - boffr !
     PXSHIFT rshift 1- bi0 !
-    sbm @ @ 0=  ssy @ bdy @ =  and  baside !
+    sbm @ @  dup port-bits @ =  swap 0=  or
+    ssy @ bdy @ =  and  baside !
     'mode @ ['] m-copy =  dup boff @ 0<> and  bstore !
     boff @ 0= and  baside @ 0= and  bdirect !
 ;
@@ -658,14 +773,74 @@ target
 
 : copy-row ( row -- )
     mrgn @ if masked-row exit then
-    bdirect @ if bdx @ bw @ row-direct exit then
     dup ssy @ + row-found  whole-row
 ;
+
+BANKED? [if] [else]
+
+: upward? ( -- f ) ssy @ bdy @ < ; \ the last row is copied first
+
+: strides ( -- ds dd ) \ to the source's next row, and to the port's
+    sbm @ @ if sbm @ 1+ @ else port-stride @ then  port-stride @
+    upward? if negate swap negate swap then
+;
+
+\ The cells c past the first, in the row that is copied first, and
+\ where a is after the last row
+: cells-at ( c -- ds s dd a end )
+    upward? if bh @ 1- else d# 0 then >r                ( R: row )
+    dup ssx @ PXSHIFT rshift +  ssy @ r@ + src-row +    ( c s )
+    swap bdx @ PXSHIFT rshift +  bdy @ r> + row +       ( s a )
+    >r  strides >r swap r>  r>                      ( ds s dd a )
+    over bh @ * over +
+;
+
+: rowed ( ds s dd a -- ds s' dd a' ) \ to the next row
+    over + >r >r  over +  r> r> ;
+
+: edge-moved ( c mask -- ) \ those pixels of a cell of each row
+    dup 0= if 2drop exit then
+    >r cells-at r> swap >r >r                   ( R: end mask )
+    begin
+        3rd @ r@ swap under!  rowed
+        r> r@ swap >r over =
+    until
+    2drop 2drop rdrop rdrop
+;
+
+: cells-moved ( c w -- ) \ w whole cells of each row
+    dup 0= if 2drop exit then
+    >r cells-at r> swap >r >r                   ( R: end w )
+    begin
+        3rd over r@ cells-move  rowed
+        r> r@ swap >r over =
+    until
+    2drop 2drop rdrop rdrop
+;
+
+\ Straight across, with nothing masked: the first cells of the
+\ rows, the whole ones and the last.  A copy to the right, which
+\ may be over itself, starts with the last.
+: direct-rows ( -- )
+    bdx @ PXMASK and bw @ spans
+    dup >r  0<> d# 1 and swap                   ( m1 b w ) ( R: m0 )
+    ssx @ bdx @ < if
+        2dup + >r rot r> swap edge-moved  cells-moved
+        d# 0 r> edge-moved  exit
+    then
+    d# 0 r> edge-moved
+    2dup cells-moved  + swap edge-moved
+;
+
+[then]
 
 : (copy-bits) ( bitmap sx sy dx dy w h -- )
     copy-clip
     bw @ 0>  bh @ 0>  and 0= if exit then
     copy-how
+BANKED? [if] [else]
+    mrgn @ 0= bdirect @ and if direct-rows exit then
+[then]
     bh @ negate
     begin dup while
         dup bh @ +  \ from the bottom up if they move down
@@ -675,7 +850,7 @@ target
     drop
 ;
 
-\ a rectangle of a bitmap to the screen, in the mode
+\ a rectangle of a bitmap to the one drawn in, in the mode
 header copy-bits : copy-bits ( bitmap sx sy dx dy w h -- )
     copy-busy @ if
         dp @ >r
@@ -690,9 +865,9 @@ header copy-bits : copy-bits ( bitmap sx sy dx dy w h -- )
     true copy-busy !  (copy-bits)  d# 0 copy-busy !
 ;
 
-: screen-rect ( x y w h -- x0 y0 x1 y1 ) \ cut to the screen
+: screen-rect ( x y w h -- x0 y0 x1 y1 ) \ cut to the bitmap
     >r >r >screen  over r> +  over r> +  ( X0 Y0 X1 Y1 )
-    fb-h @ min >r  fb-w @ min >r
+    port-h @ min >r  port-w @ min >r
     d# 0 max swap d# 0 max swap          ( x0 y0 ) ( R: Y1 X1 )
     over r> max  over r> max
 ;
@@ -705,12 +880,13 @@ header copy-bits : copy-bits ( bitmap sx sy dx dy w h -- )
     row  >r rot r> +  -rot swap  cells-move
 ;
 
-\ the screen's whole cells under the rectangle, into the bitmap
+\ the whole cells under the rectangle, into the bitmap
 header keep-bits : keep-bits ( bitmap x y w h -- )
     screen-rect  ( bm x0 y0 x1 y1 )
-    >r  rot swap kept-cells  ( bm y0 c0 n ) ( R: y1 )
-    dup 0> 0= if 2drop 2drop rdrop exit then
-    2swap swap  dup 1+ @  r> swap >r >r  @ swap
+    >r  rot swap                    ( bm y0 x0 x1 ) ( R: y1 )
+    2dup < 0= if 2drop 2drop rdrop exit then
+    kept-cells  2swap swap          ( c0 n y0 bm )
+    dup 1+ @  r> swap >r >r  @ swap
     ( c0 n a y0 ) ( R: stride y1 )
     begin
         dup r@ <
@@ -744,74 +920,32 @@ nearby
 
 header xor8
 : xor8 ( bits x y -- ) \ invert the pixels where bits are set
-    prow >r  ( bits b ) ( R: the cell )
-    swap EDGE swap over8
+    prow
+;into xor8-at
+: xor8-at ( bits b a -- ) \ from bit b of the cell at a
+    >r  swap EDGE swap over8
     ?dup if r@ 1+ x! then
     r> x!
 ;
 nearby-end
 
-\ the column's pixel in row y, if the pattern has ink there
-: (column-bits) ( x y -- bits a )
-    tuck prow >r          ( y n ) ( R: the cell )
-    d# 1 leftn swap PIXR  ( y pixel )
-    swap d# 7 and pattern @ + @ and  r>
-;
+\ ---- the pointer's picture, inverted: its top left is at x y
 
-BANKED? [if]
+create arrow  \ twelve rows of eight pixels, a cell each
+    $80 pcell, $c0 pcell, $e0 pcell, $f0 pcell, $f8 pcell,
+    $fc pcell,
+    $fe pcell, $f0 pcell, $d8 pcell, $18 pcell, $0c pcell,
+    $0c pcell,
 
-\ invert column x of the screen for n rows from y, where the
-\ pattern has ink
-header xor-column : xor-column ( x y n -- )
-    over + fb-h @ min >r  d# 0 max
-    ( x y ) ( R: the row after the last )
-    over fb-w @ u< 0= if 2drop rdrop exit then
+header cursor-xor : cursor-xor ( x y -- )
+    prow  arrow >r                      ( b a ) ( R: its row )
     begin
-        dup r@ <
-    while
-        2dup (column-bits) x!
-        1+
-    repeat
+        2dup r@ @ -rot xor8-at
+        port-stride @ +
+        r> 1+ dup >r  arrow d# 12 + =
+    until
     2drop rdrop
 ;
-
-[else]
-
-\ invert bits in the cell at a and every 8 rows down, to end
-: column-run ( bits end a -- )
-    rot ?dup 0= if 2drop exit then  >r  ( end a ) ( R: bits )
-    begin
-        2dup u>
-    while
-        r@ over x!
-        DISP-STRIDE d# 3 lshift +
-    repeat
-    2drop rdrop
-;
-
-: column-pass ( x k end -- ) \ rows k, k + 8, ... before end
-    >r  over >r  (column-bits)   ( bits a ) ( R: end x )
-    r> PXSHIFT rshift  r> row +  ( bits a end-cell )
-    swap column-run
-;
-
-\ invert column x of the screen for n rows from y, where the
-\ pattern has ink
-header xor-column : xor-column ( x y n -- )
-    over + fb-h @ min  swap d# 0 max swap           ( x y end )
-    rot dup fb-w @ u< 0= if drop 2drop exit then  -rot
-    d# -8 >r  ( R: minus the passes left )
-    begin
-        r@
-    while
-        3dup column-pass
-        swap 1+ swap
-        r> 1+ >r
-    repeat
-    rdrop drop 2drop
-;
-
-[then]
 
 \ ---- text
 
@@ -1012,7 +1146,7 @@ BANKED? [if] [else]
     tend @ tband                            ( end t ) ( R: a )
     begin
         r@ @ tkeep @ and  over @ tcm @ and or  r@ !
-        false over !  r> DISP-STRIDE + >r
+        false over !  r> port-stride @ + >r
         1+ 2dup =
     until
     2drop rdrop
@@ -1186,7 +1320,7 @@ W32+? [if]
     >r
     begin dup while
         dup LANE hi @ PIXR r@ or!
-        r> DISP-STRIDE + >r  lb @ rshift
+        r> port-stride @ + >r  lb @ rshift
     repeat
     drop rdrop
 ;
@@ -1195,7 +1329,7 @@ W32+? [if]
     >r
     begin dup while
         dup LANE hi @ PIXR tcm @ and r@ or!
-        r> DISP-STRIDE + >r  lb @ rshift
+        r> port-stride @ + >r  lb @ rshift
     repeat
     drop rdrop
 ;
@@ -1204,7 +1338,7 @@ W32+? [if]
     >r
     begin dup while
         dup LANE tk @ PIXL tcm @ and r@ or!
-        r> DISP-STRIDE + >r  lb @ rshift
+        r> port-stride @ + >r  lb @ rshift
     repeat
     drop rdrop
 ;
@@ -1222,7 +1356,7 @@ W32+? [if]
     ra @ rsh @ rshift ga @ + swap          ( p dst )
     over @  ra @ rless @ and lsb @ lshift rshift
     ra @ lanes-cut  over 'lanes @ execute  ( p dst )
-    rless @ 1+ ra @ rless @ and in-place -  DISP-STRIDE * +
+    rless @ 1+ ra @ rless @ and in-place -  port-stride @ * +
     ra @ rless @ or 1+                     ( p dst row )
 ;into screen-rest
 
@@ -1230,7 +1364,7 @@ W32+? [if]
     begin dup rb @ < while
         >r  swap 1+ swap                   ( p dst )
         over @ r@ lanes-cut  over 'lanes @ execute
-        rless @ 1+ DISP-STRIDE * +
+        rless @ 1+ port-stride @ * +
         r> rless @ + 1+
     repeat
     drop 2drop
@@ -1271,7 +1405,7 @@ W32+? [if]
         2dup xor
     while
         dup @ hi @ PIXR  r@ or!
-        r> DISP-STRIDE + >r
+        r> port-stride @ + >r
         1+
     repeat
     2drop rdrop
@@ -1283,7 +1417,7 @@ W32+? [if]
         2dup xor
     while
         dup @ hi @ PIXR tcm @ and  r@ or!
-        r> DISP-STRIDE + >r
+        r> port-stride @ + >r
         1+
     repeat
     2drop rdrop
@@ -1295,7 +1429,7 @@ W32+? [if]
         2dup xor
     while
         dup @ tk @ PIXL tcm @ and  r@ or!
-        r> DISP-STRIDE + >r
+        r> port-stride @ + >r
         1+
     repeat
     2drop rdrop
@@ -1459,17 +1593,30 @@ header port! : port! ( port -- )
 : plain-font ( -- font ) SYSTEM-FONT ;
 nearby-end
 
-\ the whole screen, black, copying, plain text
-header new-port : new-port ( -- port )
+\ a port not in use draws in this bitmap, of the size it was
+header port-bitmap!
+: port-bitmap! ( bitmap port -- )
+    >r  dup @ r@ c# 18 + !  1+ @ r> c# 19 + ! ;
+
+\ all of a bitmap, black, copying, plain text.  A bitmap is no
+\ wider than the display, and its rows have no more cells
+header bitmap-port
+: bitmap-port ( bitmap w h -- port )
     PORT-CELLS halloc >r
     d# 0 r@ PORT-CELLS cells-fill
+    dup r@ c# 5 + !  dup r@ c# 16 + !  r@ c# 21 + !
+    dup r@ c# 4 + !  dup r@ c# 15 + !  r@ c# 20 + !
+    r@ port-bitmap!
     plain-font r@ c# 11 + !                   \ font
-    fb-w @ r@ c# 4 + !  fb-h @ r@ c# 5 + !    \ clip: right, end
-    fb-w @ r@ c# 15 + !  fb-h @ r@ c# 16 + !  \ and clip0's
     p-black r@ c# 6 + !                       \ pattern
     ['] m-copy r@ c# 7 + !                    \ 'mode
     r>
 ;
+
+create display-bits  meta disp-base target ,
+                     meta disp-stride target ,
+header new-port : new-port ( -- port ) \ all of the display
+    display-bits fb-w @ fb-h @ bitmap-port ;
 
 header display-init
 : display-init ( -- )

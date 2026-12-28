@@ -239,10 +239,22 @@ header pushes
     pushes if d# 2 true exit then  false
 ;
 
-: own-rec ( hdr -- ) \ kept as a record, if there is room
-    dup rec-key 0= if drop exit then  >r >r ( R: kind key )
-    dup name-cells CELL2 +                  ( hdr n )
-    dup own-fill @ + BLKCELLS u> if
+\ is it code, and on another page than the block's words?
+: page-left? ( key kind -- f )
+    if drop false exit then
+    own-ix-at 1+ @ ?dup if
+        xor d# 12 rshift 0<> exit
+    then
+    drop false
+;
+
+\ kept as a record, if there is room.  A block has words of one
+\ page, so that its least and its most are near each other
+: own-rec ( hdr -- )
+    dup rec-key 0= if drop exit then
+    2dup page-left? -rot >r >r              ( hdr f ) ( R: kind key )
+    over name-cells CELL2 +                 ( hdr f n )
+    tuck own-fill @ + BLKCELLS u> or if     ( hdr n )
         own-more 0= if 2drop rdrop rdrop exit then
     then
     >r  dup own-buf own-fill @ +            ( hdr hdr to )
@@ -426,7 +438,6 @@ header include-named
     rot own-names                           ( first end label' ) >r >r >r >r >r >r
     ['] file-blocks catch  dup if nip nip nip then
     r> r> r> r> r> r> own-done  r> LABEL-CELLS hgive
-    cp @ SCRATCH0 u< 0= if drop d# -8 then  \ in the scratch
     line-ends  throw
 ;
 
@@ -441,5 +452,5 @@ header require
     >in @  parse-name sfind if 2drop exit then
     2drop  dup >r >in !  include-label
     blk @ ?dup if block drop then       \ the label, read again
-    code-room  r> >in !  public attach exit,
+    r> >in !  public attach exit,
 ;

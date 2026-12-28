@@ -19,6 +19,7 @@ create pcv 0 , 0 ,     \ the canvas, a bitmap, or 0 if on
                        \ the disk
 create cv-w 0 ,        \ its size in pixels
 create cv-h 0 ,
+create pport 0 ,       \ a port that draws in it
 create picons 0 , 0 ,  \ the tools' pictures, as a bitmap
 create ppats 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,  \ the patterns
 create pwin 0 ,   \ the window
@@ -170,6 +171,7 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
     cv-h ! cv-w !
     cv-w @ PXMASK + PXSHIFT rshift  dup pcv CELL + !
     dup pblk CELL + !
+    pcv cv-w @ cv-h @ bitmap-port pport !
     BLKCELLS swap u/mod nip prpb !
     icon-bits picons !  d# 128 PXSHIFT rshift picons CELL + !
     ppats-fill
@@ -291,68 +293,23 @@ create bx0 0 ,  create by0 0 ,  create bx1 0 ,  create by1 0 ,
     2drop
 ;
 
-\ half an oval's width and height, and the root of what a row is
-\ short of the half height, squared: it only comes down
-create oa 0 ,   create ob 0 ,   create os 0 ,
-\ its middle
-create ocx 0 ,  create ocy 0 ,
-\ of its edge at a row: how far out it starts and ends
-create oxo 0 ,  create oin 0 ,
-
-: oval! ( -- ) \ the oval the box holds
-    box!
-    bx1 @ bx0 @ - d# 1 rshift oa !
-    by1 @ by0 @ - d# 1 rshift dup ob ! os !
-    bx0 @ oa @ + ocx !  by0 @ ob @ + ocy !
+: in-canvas ( xt -- ) \ xt draws in the canvas, in pfill
+    pcv pport @ port-bitmap!
+    port @ >r  pport @ port!
+    copy-mode  pfill @ pattern !  execute
+    r> port!
 ;
 
-\ how far it reaches, dy rows from the middle; asked in order
-: xe ( dy -- x )
-    ob @ 0= if drop oa @ exit then
-    ob @ dup *  swap dup * -
-    begin os @ dup * over > while d# -1 os +! repeat
-    drop  oa @ os @ * ob @ u/mod nip
-;
+: shape-box ( -- x y w h )
+    box!  bx0 @ by0 @  bx1 @ bx0 @ - 1+  by1 @ by0 @ - 1+ ;
 
-: orun ( x dy -- ) \ the two rows dy from the middle, x each way
-    >r  ocx @ over -  swap ocx @ + 1+
-    2dup ocy @ r@ - run
-    ocy @ r> + run
-;
+: (oval-fill) ( -- ) shape-box fill-oval ;
+: oval-fill ( -- ) ['] (oval-fill) in-canvas ;
 
-: oval-fill ( -- )
-    oval!  d# 0
-    begin
-        dup ob @ > 0=
-    while
-        dup xe over orun
-        1+
-    repeat
-    drop
-;
-
-: oedge-row ( y -- )
-    >r
-    ocx @ oxo @ -  ocx @ oin @ - 1+  r@ run
-    ocx @ oin @ +  ocx @ oxo @ + 1+  r> run
-;
-
-: oedge ( dy -- )
-    dup ocy @ swap - oedge-row  ocy @ + oedge-row ;
-
-: oval-frame ( -- )
-    oval!  d# 0 xe oxo !
-    d# 0
-    begin
-        dup ob @ > 0=
-    while
-        dup ob @ < if dup 1+ xe else d# -1 then     ( dy next )
-        dup 1+ oxo @ min oin !
-        over oedge
-        dup 0< if drop else oxo ! then
-        1+
-    repeat
-    drop
+: (oval-frame) ( -- ) shape-box frame-oval ;
+: oval-frame ( -- ) \ in the canvas, or on the screen
+    'run @ ['] span = if ['] (oval-frame) in-canvas exit then
+    shape-box  >r >r  swap d# 45 + swap  r> r> frame-oval
 ;
 
 \ ---- the tools

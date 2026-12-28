@@ -253,8 +253,9 @@ create "error:"
 
 \ forth, the first headers of the dictionary's chains, is the first cells of the data (cross.fs)
 create cp       0 ,         \ Code pointer, grows up,
-create cpn      0 ,         \ and where it goes on from after page 1
-create cpr      meta page-starts target ,    \ and how far into a page a definition may begin
+create cpe      0 ,         \ the scratch's first instruction, where other code must stop, or 0 (placement.fs)
+create 'code-room 0 ,       \ ( -- ) what moves it to a page with room (newpage?)
+create cpr     meta page-starts target ,    \ and how far into a page a definition may begin
 \ for each code page, the instruction its code has reached, or 0
 \ for a page with none (pages-laid, cross.fs)
 create pages   meta code-pages cell-bytes * target allot
@@ -905,13 +906,9 @@ inline-operand
 
 header-imm again
 : tagain ( dest -- ) ;into code,    \ a jump is its target's field
-: code,
-    cp @ 1+ h# fff and if           \ the last slot of a page stays empty
-        cp @ i!
-        d# 1 cp +!
-        exit
-    then
-    d# -8 throw
+: code, \ -8 at cpe, and in a page's last slot, which stays empty
+    cp @  dup cpe @ =  over 1+ h# fff and 0= or  d# 8 -throw
+    i!  d# 1 cp +!
 ;
 
 header inline: : inline: \ copy the instruction after the call, and skip it
@@ -921,17 +918,10 @@ header inline: : inline: \ copy the instruction after the call, and skip it
 ;
 inline-operand
 
-\ A definition is all on one page.  Before one starts: if the
-\ code pointer is past cpr in its page, it moves to the next
-\ page, which after page 1 is the page cpn names.
-: newpage? ( -- )
-    cp @ h# fff and cpr @ u> if
-        cp @ h# fff or 1+
-        dup CODE-BASE u< if drop cpn @ then
-        cp !
-    then
-    cp @ CODE-BASE CODE-SIZE + u< 0= d# 8 -throw
-;
+\ A definition is all on one page.  Before one starts, the code
+\ pointer is moved to a page that has room (code-room,
+\ placement.fs).
+: newpage? ( -- ) 'code-room @ execute ;
 
 header-imm begin
 : tbegin ( -- dest ) ;into landing
@@ -1461,14 +1451,6 @@ header '
     sought drop
 ;
 
-\ with a display, ['] is placement.fs's
-DISPLAY? [if] [else]
-header-imm [']
-:noname ( "name" -- )
-    tick tliteral
-;
-[then]
-
 header refill
 : refill ( -- f )
     source-id 0= dup
@@ -1789,6 +1771,7 @@ include join.fs
 meta t' pcompile, t' 'compile tvar! target  \ placement.fs puts a word before it
 
 include chars.fs
+include placement.fs    \ where data and code are laid
 
 DISPLAY? [if]
 include-system
@@ -1810,13 +1793,9 @@ meta
     [then]
     thp @ cell-bytes 1- + byte-shift rshift  t' hdp tvar!
     code-base 2* byte-shift rshift  t' hdl tvar!
-    \ cpn: where the last page's code ends, or the page after, if a
-    \ definition may not begin there.  cp: where page 1's code ends.
-    code-next 2/ code-base max
-    dup code-base code-size + < 0=  plain @ 0= and [if]
+    room-left? plain @ or 0= [if]
         cr .( no code room is left for what is defined at run time) abort
     [then]
-    t' cpn tvar!
-    page-at cell+ @ 2/  t' cp tvar!
+    page-at cell+ @ 2/  t' cp tvar!     \ where page 1's code ends
     t' pages pages-laid
 target

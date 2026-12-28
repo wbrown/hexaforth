@@ -1,8 +1,8 @@
 //
 // display_test IMAGE.hex FORTH [SEED]
 //
-// Tests the drawing words in forth/display.fs against the same drawing
-// done one pixel at a time.
+// Tests the drawing words in forth/display.fs, and the ovals in
+// forth/shapes.fs, against the same drawing done one pixel at a time.
 //
 // It is a contrastive test.  The text typed at the machine is also read
 // here, a word at a time, and drawn on a model of the screen that has one
@@ -30,6 +30,11 @@
 // changes to the origin, the clip rectangle and region, the pattern, the
 // mode, the font and the style.  The display is compared after every step.
 //
+// The ovals are drawn in the model by the definition of an oval (ovals.h),
+// asked of each pixel.  Every box of up to OVAL_MOST pixels a side is
+// filled and outlined, and random ovals follow, each after a random step
+// like those above, so they meet every kind of clip, mode and pattern.
+//
 // A picture drawn in the source (icons.fs) is also typed at the machine,
 // and the bits the machine compiles for it are compared with what the
 // source draws (picture_laid(), below).
@@ -48,12 +53,16 @@
 #include <string.h>
 #include <unistd.h>
 #include "nucleus.h"
+#include "ovals.h"
 #include "tables.h"
 
 #define W       DISP_W
 #define H       DISP_H
 #define SCREEN  ((size_t)W * H)
 #define STEPS   300             // the number of random steps
+#define OVALS   200             // the number of random ovals
+#define ALIGNED 200             // the number of random copies by whole cells
+#define OVAL_MOST 30           // every box up to this many pixels a side is drawn as an oval
 #define UNDER   12345           // the number pushed under whatever a check leaves
 
 typedef struct {
@@ -93,6 +102,27 @@ static check SAID[] = {
     {"black, bic-mode, over gray", GROUND "bic-mode  30 20 90 40 pat-rect"},
     {"dark gray, bic-mode, over gray", GROUND "bic-mode  p-dkgray pattern !  30 20 90 40 pat-rect"},
     {"copy-mode again, after another", GROUND "xor-mode copy-mode  p-ltgray pattern !  30 20 90 40 pat-rect"},
+
+    // Ovals.
+    {"an oval", "10 20 101 51 fill-oval"},
+    {"an oval of an even number of pixels each way", "10 20 100 50 fill-oval"},
+    {"an oval as wide and as high as the screen", "0 0 fb-w @ fb-h @ fill-oval"},
+    {"an oval bigger than the screen", "-100 -80 700 500 fill-oval"},
+    {"an oval's outline", "10 20 101 51 frame-oval"},
+    {"the outline of an oval as wide and as high as the screen", "0 0 fb-w @ fb-h @ frame-oval"},
+    {"flat ovals, filled and outlined", "10 20 400 6 fill-oval  10 40 400 2 frame-oval  10 60 401 9 frame-oval"},
+    {"tall ovals, filled and outlined", "10 10 6 300 fill-oval  40 10 2 300 frame-oval  60 10 9 301 frame-oval"},
+    {"ovals of one pixel, one row and one column", "10 10 1 1 fill-oval  20 10 1 1 frame-oval\n"
+     "10 20 50 1 fill-oval  10 30 50 1 frame-oval  80 10 1 50 fill-oval  90 10 1 50 frame-oval"},
+    {"ovals of nothing", "10 10 0 50 fill-oval  10 10 50 0 frame-oval  10 10 -5 20 fill-oval  10 10 20 -5 frame-oval"},
+    {"an oval of gray", "p-gray pattern !  33 17 150 90 fill-oval"},
+    {"an oval, xor-mode, over gray: no pixel is drawn twice", GROUND "xor-mode  30 20 121 77 fill-oval"},
+    {"an outline, xor-mode, over gray: no pixel is drawn twice", GROUND
+     "xor-mode  30 20 121 77 frame-oval  200 20 30 90 frame-oval  240 20 90 7 frame-oval"},
+    {"an oval in a port that starts elsewhere, cut by the clip rectangle",
+     "100 50 origin!  20 15 100 60 clip!  10 10 90 80 fill-oval  0 0 140 70 frame-oval"},
+    {"an oval clipped to a frame", FRAME "rc rgn-clip!  30 20 220 120 fill-oval"},
+    {"an outline clipped to what is not a frame", CORNERS "re rgn-clip!  25 25 200 110 frame-oval"},
 
     // The origin and the clip rectangle.
     {"a rectangle in a port that starts elsewhere", "100 50 origin!  10 20 100 50 pat-rect"},
@@ -163,6 +193,16 @@ static check SAID[] = {
     {"a copy up, over itself", PICTURE "screen 10 20 10 15 100 70 copy-bits"},
     {"a copy down and to the right, over itself", PICTURE "screen 10 20 13 22 100 70 copy-bits"},
     {"a copy up and to the left by a whole cell", PICTURE "screen 74 20 10 12 100 70 copy-bits"},
+    // A copy by whole cells is made straight across, the ends of the rows
+    // apart from their whole cells, and it reads what it also writes.
+    {"a copy to the right by whole cells, over itself", PICTURE "screen 23 20 87 20 201 70 copy-bits"},
+    {"a copy to the left by whole cells, over itself", PICTURE "screen 87 20 23 20 201 70 copy-bits"},
+    {"a copy down and to the right by whole cells, over itself", PICTURE "screen 23 20 87 27 201 70 copy-bits"},
+    {"a copy down and to the left by whole cells, over itself", PICTURE "screen 87 20 23 27 201 70 copy-bits"},
+    {"a copy up and to the right by whole cells, over itself", PICTURE "screen 23 20 87 13 201 70 copy-bits"},
+    {"a copy up and to the left by whole cells, over itself", PICTURE "screen 87 20 23 13 201 70 copy-bits"},
+    {"a copy down and to the right, of whole cells only", PICTURE "screen 0 20 64 27 256 70 copy-bits"},
+    {"a copy up and to the left, of whole cells only", PICTURE "screen 64 20 0 13 256 70 copy-bits"},
     {"a copy onto itself", PICTURE "screen 10 20 10 20 100 70 copy-bits"},
     {"a copy to off the left and the top", PICTURE "screen 10 20 -30 -20 100 70 copy-bits"},
     {"a copy to off the right and the bottom",
@@ -257,6 +297,19 @@ static void pat_rect(int x, int y, int w, int h) {
             int is = pattern_pixel(&patterns[filled], xx, yy);
             uint8_t* p = px + (size_t)yy * W + xx;
             *p = through(mode, *p, is);
+        }
+    }
+}
+
+// Draws the pixels of a box that `in` says are in a shape, with the
+// current pattern, through the current mode.
+static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, int w, int h) {
+    x += ox, y += oy;
+    for(int yy=high(y, 0); yy < low(y + h, H); yy++) {
+        for(int xx=high(x, 0); xx < low(x + w, W); xx++) {
+            if (!visible(xx, yy) || !in(xx - x, yy - y, w, h)) continue;
+            uint8_t* p = px + (size_t)yy * W + xx;
+            *p = through(mode, *p, pattern_pixel(&patterns[filled], xx, yy));
         }
     }
 }
@@ -407,7 +460,8 @@ static void pixels_do(const char* typed) {
 
         // Words that take arguments.  The arguments are numbers, except
         // where a check below requires another kind.
-        int takes = !strcmp(word, "pat-rect") || !strcmp(word, "clip!") || !strcmp(word, "clip-to") ? 4 :
+        int takes = !strcmp(word, "pat-rect") || !strcmp(word, "clip!") || !strcmp(word, "clip-to") ||
+                    !strcmp(word, "fill-oval") || !strcmp(word, "frame-oval") ? 4 :
                     !strcmp(word, "copy-bits") ? 7 :
                     !strcmp(word, "scroll-rect") ? 6 :
                     !strcmp(word, "rect-rgn") || !strcmp(word, "draw-chars") ? 5 :
@@ -429,6 +483,8 @@ static void pixels_do(const char* typed) {
             stack[sp++] = (value){ 'n', a[0] + a[1] };
         } else if (!strcmp(word, "pat-rect")) {
             pat_rect((int)a[0], (int)a[1], (int)a[2], (int)a[3]);
+        } else if (!strcmp(word, "fill-oval") || !strcmp(word, "frame-oval")) {
+            shape(word[1] == 'i' ? in_oval : on_oval, (int)a[0], (int)a[1], (int)a[2], (int)a[3]);
         } else if (!strcmp(word, "draw-chars")) {
             if (s[0].is != 't' && s[0].is != 'q') cannot(word, "is not given text");
             draw_text((s[0].is == 't' ? text : s[0].chars) + a[1], (int)a[2], (int)a[3], (int)a[4]);
@@ -845,8 +901,68 @@ int main(int argc, char *argv[]) {
         int which = among(DRAWS, strrchr(does, ' ') ? strrchr(does, ' ') + 1 : does);
         if (which >= 0) tried[which]++, seen[which] += drew - was;
     }
+
+    // The ovals: a screen of each height, with every width on it, and then
+    // the random ones.  Each kind must have changed something visible.
+    static const char* OVAL_WORDS[] = { "fill-oval", "frame-oval" };
+    int boxes = 0, ovals_seen[2] = { 0 };
+    for(int h=1; h <= OVAL_MOST; h++) {
+        for(int kind=0; kind < 2; kind++) {
+            nothing_typed();
+            more("noclip 0 0 origin! copy-mode p-white pattern ! 0 0 %d %d pat-rect p-black pattern !", W, H);
+            for(int w=1; w <= OVAL_MOST; w++, boxes++) {
+                more("\n%d %d %d %d %s", 5 + (w - 1) % 15 * 33, 3 + (w - 1) / 15 * 33, w, h, OVAL_WORDS[kind]);
+            }
+            char label[48];
+            snprintf(label, sizeof(label), "%s, %d high", OVAL_WORDS[kind], h);
+            pixels_do(typed);
+            if (!typed_leaves(label, typed, wrong < 5)) wrong++;
+        }
+    }
+    for(int n=0; n < OVALS; n++) {
+        const char* does = step();
+        pixels_do(does);
+        if (!typed_leaves("the step before an oval", does, wrong < 5)) wrong++;
+        const int kind = below(2);
+        int x, y;
+        somewhere(&x, &y);
+        nothing_typed();
+        if (below(2)) more("%s pattern !  ", PATTERNS[below(THERE(PATTERNS))]);
+        more("%d %d %d %d %s", x - ox, y - oy, ONE_OF(1, 2, 9, 25, 26, 60, 151, 300, 512),
+             ONE_OF(1, 2, 5, 25, 26, 77, 120, 342), OVAL_WORDS[kind]);
+        char label[64];
+        snprintf(label, sizeof(label), "oval %d, %.40s", n, typed);
+        pixels_do(typed);
+        int was = drew;
+        if (!typed_leaves(label, typed, wrong < 5)) wrong++;
+        ovals_seen[kind] += drew - was;
+    }
+
+    // Copies by whole cells, near enough that most are over themselves,
+    // each after a random step.
+    int aligned_seen = 0;
+    for(int n=0; n < ALIGNED; n++) {
+        const char* does = step();
+        pixels_do(does);
+        if (!typed_leaves("the step before a copy by whole cells", does, wrong < 5)) wrong++;
+        int w = between(1, 301), h = between(1, 81);
+        int sx = between(0, W - w + 1), sy = between(0, H - h + 1);
+        nothing_typed();
+        more("copy-mode  screen %d %d %d %d %d %d copy-bits", sx - ox, sy - oy,
+             sx + CELL_BITS * between(-3, 4) - ox, sy + between(-9, 10) - oy, w, h);
+        char label[80];
+        snprintf(label, sizeof(label), "copy %d, %.60s", n, typed);
+        pixels_do(typed);
+        int was = drew;
+        if (!typed_leaves(label, typed, wrong < 5)) wrong++;
+        aligned_seen += drew - was;
+    }
+    printf("%d copies by whole cells: what could be seen changed in %d\n", ALIGNED, aligned_seen);
+
     failed += wrong;
-    bool all_seen = seen[0] && seen[1] && seen[2] && seen[3];
+    bool all_seen = seen[0] && seen[1] && seen[2] && seen[3] && ovals_seen[0] && ovals_seen[1] && aligned_seen;
+    printf("%d ovals, each of every box to %d by %d, and %d by chance: what could be seen changed in %d fills and %d outlines\n",
+           boxes, OVAL_MOST, OVAL_MOST, OVALS, ovals_seen[0], ovals_seen[1]);
     printf("%s %d steps by chance, each from where the last left the display: %d not as they should be; "
            "what could be seen changed in %d of %d fills, %d of %d texts, %d of %d copies and %d of %d scrolls\n",
            wrong || !all_seen ? "FAIL" : "ok  ", STEPS, wrong,

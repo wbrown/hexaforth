@@ -599,6 +599,33 @@ static check CHECKS[] = {
      ": one ( n -- flag ) k !  lay  from @ cp !  s\" : t filled 0= 1- 0= ;\" evaluate  right? ;\n"
      ": all ( -- flag ) true 60 20 do i one and loop ;\n"
      "cp @ from !  cp @ 4095 or 1+ next !  all", 1, {-1}},
+    // An oval's rows are given to a word, one at a time (shapes.fs).  That
+    // word may take the rows of another oval, of any size, and the first
+    // oval's rows are what they were.  The word's own cells are under each
+    // row's, where it left them.
+    {"an oval's rows are the same when each row takes the rows of another oval",
+     ": add ( s n -- s' ) swap 31 * + 65535 and ;\n"
+     ": plain ( w h -- s ) 0 -rot ['] add oval-rows ;\n"
+     ": nest ( s n -- s' ) add  60 40 plain 9 7 plain 2drop ;\n"
+     ": nested ( w h -- s ) 0 -rot ['] nest oval-rows ;\n"
+     "101 51 plain 101 51 nested =  20 13 plain 20 13 nested =  60 40 plain 0 =", 3, {-1, -1, 0}},
+    // Two tasks take the rows of an oval each, and each pauses at every
+    // row, so that both are always partway through one.  The task takes its
+    // oval again and again, and counts the times and the times it came out
+    // wrong.  The prompt's comes out right, the task has finished some, and
+    // none of them were wrong.
+    {"an oval's rows are the same when two tasks take one each, a row at a time",
+     "create rec 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,\n"
+     "variable times  variable wrong  variable right\n"
+     ": add ( s n -- s' ) swap 31 * + 65535 and ;\n"
+     ": plain ( w h -- s ) 0 -rot ['] add oval-rows ;\n"
+     ": turn ( s n -- s' ) add pause ;\n"
+     ": shared ( w h -- s ) 0 -rot ['] turn oval-rows ;\n"
+     ": other ( -- ) 60 40 shared right @ <> if 1 wrong +! then 1 times +! ;\n"
+     "60 40 plain right !  ' other 128 128 rec spawn\n"
+     "240 150 shared 240 150 plain =  times @ 1 >  wrong @", 3, {-1, -1, 0}},
+    {"an oval's rows, of a box of one row, of one column and of an even and an odd number",
+     "7 1 ' . oval-rows 1 5 ' . oval-rows 9 6 ' . oval-rows", 0, {0}, "7 1 1 1 9 7 5 "},
     // The longest line the tools type (TYPED_MOST, nucleus.h).  Its last
     // character is a number, which is lost if the machine reads less.
     {"a line as long as the machine reads is read whole", FULL_LINE, 2, {1, 2}},

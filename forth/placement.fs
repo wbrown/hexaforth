@@ -56,14 +56,14 @@ header scratch          \ where the scratch's next code goes
 create scratch  meta scratch-from target ,
 header cp-kept          \ cp while the scratch has it, or 0
 create cp-kept 0 ,
+meta scratch-from t' cpe tvar! target
 
-header-imm meta : cw-meta ( -- ) \ -8 if code has reached it
+header-imm meta : cw-meta ( -- )
     state @ cp-kept @ or if exit then
-    cp @ SCRATCH0 u< 0= d# 8 -throw
-    cp @ cp-kept !  scratch @ cp ! ;
+    cp @ cp-kept !  scratch @ cp !  d# 0 cpe ! ;
 header-imm target : cw-target ( -- )
     cp-kept @ ?dup 0= if exit then
-    cp @ scratch !  cp !  d# 0 cp-kept ! ;
+    cp @ scratch !  cp !  d# 0 cp-kept !  SCRATCH0 cpe ! ;
 
 header scratch-back
 : scratch-back ( x -- ) \ the scratch from x on is given back
@@ -104,34 +104,47 @@ header-imm [']
 : lay-at ( ia -- ) \ code goes on from ia: -8 if past the pages
     dup CODE-BASE CODE-SIZE + u< 0= d# 8 -throw  'cp ! ;
 
-\ after all the code there is: on the page after, if a
-\ definition may not begin where that has got to (newpage?)
-: after-all ( -- ia ) \ no sooner than the pages past page 1
-    page-kept  highest CODE-BASE max
-    dup h# fff and cpr @ u> if h# fff or 1+ then ;
 header code-on
-: code-on ( -- ) after-all lay-at ;
+: code-on ( -- ) \ after the code there is past page 1
+    page-kept  highest CODE-BASE max  'cp ! ;
 
-\ block source is done: cpn is after all the code there is, and
-\ so is code that is past page 1
-header pages-kept
-: pages-kept ( -- )
-    cp @ CODE-BASE u< if after-all cpn ! exit then  code-on ;
+: room-from ( ia -- n ) \ instructions from there to its page's
+    dup h# fff or 1+                        \ end, or the scratch
+    dup SCRATCH0 u> if drop SCRATCH0 then  swap - ;
 
-\ before a definition: off a page newpage? would leave, which
-\ goes to the page after whatever that has
+: got-to ( page -- ia ) \ page is its first instruction
+    dup d# 12 rshift pages + @ ?dup if nip then ;
+
+\ where the page past page 1 with the most room has got to
+: roomiest ( -- ia )
+    page-kept  CODE-BASE dup got-to         ( page ia )
+    begin
+        swap h# 1000 + swap
+        over CODE-BASE CODE-SIZE + xor
+    while
+        over got-to  2dup room-from swap room-from >
+        if nip else drop then
+    repeat
+    nip ;
+
+\ before a definition (newpage?, nuc.fs): off a page that has
+\ less room than one is begun with (cpr), if one has more
 header code-room
 : code-room ( -- )
     cp-kept @ if exit then
-    cp @ h# fff and cpr @ u> if code-on then ;
+    cp @ room-from  dup h# 1000 cpr @ - < if    ( left )
+        roomiest  tuck room-from < if cp ! exit then
+    then
+    drop ;
+meta t' code-room t' 'code-room tvar! target
 
 \ a definition from ia ran off its page: what it laid is zero,
-\ the page has that room again, and code goes on on another
+\ the page has that room again, and code goes on on one that
+\ has more, or -8
 header code-off
 : code-off ( ia -- )
-    cp @ over uncoded  dup cp !  page-kept
-    highest over = if h# fff or 1+ lay-at exit then
-    drop code-on ;
+    cp @ over uncoded  dup cp !  room-from
+    roomiest  dup cp !  room-from < 0= d# 8 -throw ;
 
 header code-free
 : code-free ( -- n ) \ bytes with no code, of the pages past page 1

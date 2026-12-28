@@ -41,6 +41,7 @@
 #include "deskcheck.h"
 #include "dither.h"
 #include "gray.h"
+#include "ovals.h"
 #include "tables.h"
 #include "../util/bluenoise.h"
 
@@ -867,26 +868,10 @@ static void line_of_dots(int x0, int y0, int x1, int y1) {
     }
 }
 
-// box() sets up the rectangle between two corners, and the oval inscribed
-// in it: half its width and height, its centre, and how far the oval
-// extends sideways at each row above or below the centre.
+// box() sets up the rectangle between two corners, which an oval fills.
 static int bx0, by0, bx1, by1;
-static int half_w, half_h, mid_x, mid_y;
-static int* reach;              // one entry per row, from the centre row to the edge, plus one more
 static void box(int x0, int y0, int x1, int y1) {
     bx0 = low(x0, x1), by0 = low(y0, y1), bx1 = high(x0, x1), by1 = high(y0, y1);
-    half_w = (bx1 - bx0) >> 1, half_h = (by1 - by0) >> 1;
-    mid_x = bx0 + half_w, mid_y = by0 + half_h;
-    free(reach);
-    reach = calloc((size_t)half_h + 2, sizeof(int));
-    if (reach == NULL) {
-        fprintf(stderr, "there is no room for an oval %d rows high\n", by1 - by0);
-        exit(EXIT_FAILURE);
-    }
-    for(int dy=0, s=half_h; dy <= half_h; dy++) {
-        while (half_h && s * s > half_h * half_h - dy * dy) s--;
-        reach[dy] = half_h ? half_w * s / half_h : half_w;
-    }
 }
 
 static void rect_frame(void) {
@@ -902,22 +887,14 @@ static void rect_fill(void) {
     for(int y=by0; y <= by1; y++) span(bx0, bx1 + 1, y);
 }
 
-static void oval_fill(void) {
-    for(int dy=0; dy <= half_h; dy++) {
-        span(mid_x - reach[dy], mid_x + reach[dy] + 1, mid_y - dy);
-        span(mid_x - reach[dy], mid_x + reach[dy] + 1, mid_y + dy);
-    }
+// Fills the pixels of the box that `in` says are in a shape (ovals.h).
+static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t)) {
+    const int w = bx1 - bx0 + 1, h = by1 - by0 + 1;
+    for(int y=0; y < h; y++) for(int x=0; x < w; x++) if (in(x, y, w, h)) span(bx0 + x, bx0 + x + 1, by0 + y);
 }
 
-static void oval_frame(void) {
-    for(int dy=0; dy <= half_h; dy++) {
-        int out = reach[dy], in = dy < half_h ? low(out, reach[dy + 1] + 1) : 0;
-        for(int y=mid_y - dy; y <= mid_y + dy; y += dy ? 2 * dy : 1) {
-            span(mid_x - out, mid_x - in + 1, y);
-            span(mid_x + in, mid_x + out + 1, y);
-        }
-    }
-}
+static void oval_fill(void) { shape(in_oval); }
+static void oval_frame(void) { shape(on_oval); }
 
 // Draws a shape's outline, which is black and one pixel wide.
 static void outline(int how, int x0, int y0, int x1, int y1) {

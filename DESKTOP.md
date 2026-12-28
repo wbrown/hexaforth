@@ -67,18 +67,22 @@ In the drawing words, a port is a record of how drawing is done (where the origi
 
 The event loop runs `draw` to paint whatever part of the window is out of date and visible. Before running it, the window manager has made the inside of the frame white, set the clip to the area to be painted, and put the origin at the top left inside the frame, below the title. `draw` paints the whole window, in the window's own coordinates, and whatever is already up to date is clipped away. The inside is 2 pixels narrower than the window and 20 pixels shorter.
 
-The drawing words are all in `display.fs` and `gfx.fs`. Where one takes a flag, true is white and false is black:
+The drawing words are all in `display.fs`, `gfx.fs` and `shapes.fs`. Where one takes a flag, true is white and false is black:
 
     fill-rect   ( flag x y w h -- )
     frame-rect  ( flag x y w h -- )     a one-pixel outline
     hline       ( flag x y n -- )
     pat-rect    ( x y w h -- )          in the current pattern: p-gray pattern !
+    fill-oval   ( x y w h -- )          the oval that fills that box
+    frame-oval  ( x y w h -- )          its outline, one pixel wide
     draw-char   ( c x y -- )
     draw-chars  ( a i u x y -- )        u characters starting at character i of the cells at a
     copy-bits   ( bitmap sx sy dx dy w h -- )
     plot        ( flag x y -- )
 
-`fill-rect`, `frame-rect` and `hline` leave plain white or black as the pattern, so set the pattern again before the next `pat-rect`. The patterns are `p-white`, `p-black`, `p-gray`, `p-ltgray` and `p-dkgray`. `pat-rect` draws in the current mode: `copy-mode`, which a window's port starts in, `or-mode`, `xor-mode` or `bic-mode`.
+`fill-rect`, `frame-rect` and `hline` leave plain white or black as the pattern, so set the pattern again before the next `pat-rect`. The patterns are `p-white`, `p-black`, `p-gray`, `p-ltgray` and `p-dkgray`. `pat-rect` and the ovals draw in the current mode: `copy-mode`, which a window's port starts in, `or-mode`, `xor-mode` or `bic-mode`.
+
+An oval fills its box, which may be any size, odd or even each way. A pixel is in it if the pixel's centre is inside the ellipse that touches the four sides of the box. The box's middle row and column (the middle two, where the number is even) are in it from end to end as well, so a thin oval still reaches the ends of its box. A program that needs an oval's rows for work of its own gives a word to `oval-rows ( i*x w h xt -- j*x )`. It runs xt, a word of `( i*x n -- j*x )`, with how many pixels each row has, from the middle row out, and has nothing of its own on the data stack while xt runs. xt may take the rows of another oval, and may call `pause`.
 
 `mono font !` and `sans font !` choose the font. A port starts with the system's plain font, which on the desktop is `mono`, so that is what `draw` gets. Both fonts are 16 pixels high. A `mono` character is 8 pixels wide, and in `sans` each character has its own width, so `chars-width ( a i u -- n )` gives the width of some text. The `x y` of text is its top left. In `draw`, `text-or` is true, so text adds its black to what is already there and leaves the rest alone, which is enough because the window has just been made white. `0 text-or !` makes text paint its white as well, which is what text over a pattern needs.
 

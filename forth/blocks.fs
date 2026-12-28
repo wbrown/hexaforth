@@ -121,7 +121,7 @@ header stay-xt create stay-xt 0 ,
 
 : ran-off? ( n -- f ) \ and did not begin where its page does
     d# -8 =  state @ 0<> and
-    cp @ 1+ h# fff and 0= and
+    cp @ dup cpe @ =  swap 1+ h# fff and 0= or  and
     thisxt @ h# fff and 0<> and
     cp-kept @ 0= and
 ;
@@ -154,7 +154,6 @@ nearby
     dup its-chain @ =
 ;
 : begins ( -- ) \ a definition may begin here
-    code-room
     >in @ began !  hdp @ began 1+ !  dp @ began CELL2 + !
     depth began c# 3 + !  base @ began c# 4 + !
 ;
@@ -171,8 +170,6 @@ nearby
     2drop rdrop
 ;
 
-\ When the first block read is done, the pages are left as
-\ newpage? needs them (pages-kept, placement.fs).
 header load
 : load ( blk# -- ) \ a throw is printed, and thrown on as -1
     blk @ >r  >in @ >r  source >r >r  source-id >r  cpr @ >r
@@ -182,7 +179,6 @@ header load
     dup 1+ d# 1 u> if r@ said-where d# -1 then  rdrop
     r> cpr !
     r> sourceid !  r> r> source!  r> >in !  r> blk !
-    blk @ 0= if pages-kept then
     throw
 ;
 

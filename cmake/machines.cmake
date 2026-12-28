@@ -502,7 +502,7 @@ endfunction()
 # compiles on both, ran the same instructions for it.  compared.txt has the
 # words.  ONLY in the environment keeps the words to the activities whose
 # names contain its value (bench/profile.c).
-set(DRAWING_FILES display.fs,region.fs,gfx.fs)          # the source that draws, as an image's .sizes names it
+set(DRAWING_FILES display.fs,region.fs,gfx.fs,shapes.fs)         # the source that draws, as an image's .sizes names it
 set(DITHER_WORDS ${CMAKE_SOURCE_DIR}/bench/dither.fs)   # the benchmark's dither, which the profile types last (DITHERS)
 function(worked NAME)
     set(AT ${BUILD}/${NAME})

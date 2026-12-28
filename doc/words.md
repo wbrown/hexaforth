@@ -233,6 +233,33 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `char-add` | `( c cstr -- )` | onto the end of a counted string |
 | `ctype` | `( cstr -- )` | a counted string, typed |
 
+## placement.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `bulk` | `( -- )` |  |
+| `unbulk` | `( -- )` |  |
+| `high` | `( -- )` |  |
+| `unhigh` | `( -- )` |  |
+| `uncoded` | `( end from -- )` | the code between is made zero |
+| `scratch` | `( -- a )` |  |
+| `cp-kept` | `( -- a )` |  |
+| `meta` | `( -- )` | immediate |
+| `target` | `( -- )` | immediate |
+| `scratch-back` | `( x -- )` | the scratch from x on is given back |
+| `[']` | `( "name" -- )` | immediate |
+| `code-on` | `( -- )` | after the code there is past page 1 |
+| `code-room` | `( -- )` |  |
+| `code-off` | `( ia -- )` |  |
+| `code-free` | `( -- n )` | bytes with no code, of the pages past page 1 |
+| `code-page` | `( n -- )` | on from where page n's code had got to |
+| `sys-page` | `( n -- )` |  |
+| `big-page` | `( n -- )` |  |
+| `small-page` | `( n -- )` |  |
+| `small-first` | `( -- )` |  |
+| `low-page` | `( -- )` |  |
+| `low-page-end` | `( -- )` |  |
+
 ## machine.fs
 
 | Word | Stack | Description |
@@ -255,34 +282,6 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `dev-addr!` | `( a n -- )` |  |
 | `cell-addr!` | `( a d -- )` |  |
 | `reg.fs` |  |  |
-
-## placement.fs
-
-| Word | Stack | Description |
-|---|---|---|
-| `bulk` | `( -- )` |  |
-| `unbulk` | `( -- )` |  |
-| `high` | `( -- )` |  |
-| `unhigh` | `( -- )` |  |
-| `uncoded` | `( end from -- )` | the code between is made zero |
-| `scratch` | `( -- a )` |  |
-| `cp-kept` | `( -- a )` |  |
-| `meta` | `( -- )` | immediate: -8 if code has reached it |
-| `target` | `( -- )` | immediate |
-| `scratch-back` | `( x -- )` | the scratch from x on is given back |
-| `[']` | `( "name" -- )` | immediate |
-| `code-on` | `( -- )` |  |
-| `pages-kept` | `( -- )` |  |
-| `code-room` | `( -- )` |  |
-| `code-off` | `( ia -- )` |  |
-| `code-free` | `( -- n )` | bytes with no code, of the pages past page 1 |
-| `code-page` | `( n -- )` | on from where page n's code had got to |
-| `sys-page` | `( n -- )` |  |
-| `big-page` | `( n -- )` |  |
-| `small-page` | `( n -- )` |  |
-| `small-first` | `( -- )` |  |
-| `low-page` | `( -- )` |  |
-| `low-page-end` | `( -- )` |  |
 
 ## blocks.fs
 
@@ -553,6 +552,10 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `font` |  |  |
 | `clip-rgn` |  |  |
 | `text-or` |  |  |
+| `port-bits` |  |  |
+| `port-stride` |  |  |
+| `port-w` |  |  |
+| `port-h` |  |  |
 | `origin!` | `( x y -- )` |  |
 | `row` | `( y -- a )` | the first cell of row y |
 | `ink` | `( mask a -- )` |  |
@@ -575,12 +578,12 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `solid` | `( on? -- )` |  |
 | `clip!` | `( x y w h -- )` |  |
 | `clip-screen!` | `( x0 y0 x1 y1 -- )` |  |
-| `noclip` | `( -- )` | the whole screen |
+| `noclip` | `( -- )` | the whole bitmap |
 | `clip-to` | `( x y w h -- )` | this and the clip |
 | `clip-rows` | `( -- top bottom )` | in the port |
 | `pat-hline` | `( x y n -- )` |  |
 | `pat-rect` | `( x y w h -- )` |  |
-| `screen` | `( -- a )` | the display |
+| `screen` | `( -- a )` | the one that is drawn in |
 | `copy-busy` | `( -- a )` |  |
 | `copy-state` | `( -- a )` | a copy, up to copy-end |
 | `copy-end` | `( -- a )` |  |
@@ -588,7 +591,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `keep-bits` | `( bitmap x y w h -- )` |  |
 | `put-bits` | `( bitmap x y w h -- )` | and back |
 | `xor8` | `( bits x y -- )` | invert the pixels where bits are set |
-| `xor-column` | `( x y n -- )` |  |
+| `cursor-xor` | `( x y -- )` |  |
 | `chars-width` | `( a i u -- n )` | in pixels |
 | `text-busy` | `( -- a )` |  |
 | `text-state` | `( -- a )` | a string, up to text-end |
@@ -598,7 +601,9 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `port` | `( -- a )` |  |
 | `screen-port` | `( -- a )` |  |
 | `port!` | `( port -- )` |  |
-| `new-port` | `( -- port )` |  |
+| `port-bitmap!` | `( bitmap port -- )` |  |
+| `bitmap-port` | `( bitmap w h -- port )` |  |
+| `new-port` | `( -- port )` | all of the display |
 | `display-init` | `( -- )` |  |
 
 ## region.fs
@@ -630,6 +635,14 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `sb-end` | `( -- )` |  |
 | `sb-draw` | `( x y -- )` |  |
 | `char-xy` | `( col row -- x y )` |  |
+
+## shapes.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `oval-rows` | `( i*x w h xt -- j*x )` |  |
+| `fill-oval` | `( x y w h -- )` | in the pattern and the mode |
+| `frame-oval` | `( x y w h -- )` |  |
 
 ## wm.fs
 
