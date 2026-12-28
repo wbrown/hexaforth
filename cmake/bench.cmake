@@ -7,9 +7,13 @@
 # asked for and two (LAT).  A piece of work is a file that is typed at the
 # nucleus's prompt, the same file on every machine:
 #
-#   bench-draw      bench/draw.fs: text, fills and scrolls.  What it leaves
-#                   on the display is compared with what the reference VM
-#                   leaves there when the same is typed at it
+#   bench-draw      bench/draw.fs: text, fills and scrolls.  The fills are
+#                   of several shapes, each a figure of its own: a large
+#                   gray one (`fills`), the same in black, a wide one, a
+#                   tall one, small ones, and columns a pixel wide that are
+#                   inverted.  What it leaves on the display is compared
+#                   with what the reference VM leaves there when the same is
+#                   typed at it
 #   bench-dither    bench/dither.fs: the Mandrill read from a disk a block
 #                   at a time, as the system reads it, and dithered, from
 #                   its three samples and from its grays, at its own size
@@ -260,6 +264,7 @@ function(bench_on NAME)
                 COMMAND           ${T}/tb run ${NUC} ${BENCH_DISKS} ${J}.mem < ${BENCH}/draw.fs > ${J}.out 2> ${J}.err
                 COMMAND           hexaforth ${NUC} ${BENCH_DISKS} ${J}.vm < ${BENCH}/draw.fs > ${J}.vm.out 2>&1
                 COMMAND           bench_check ${NUC} display ${J}.vm ${J}.mem ${J}.err draw "${ON}" text fills scrolls
+                                    plain wide tall small columns
                                     > ${J}.txt 2> ${J}.check
                 COMMAND           ${REMOVE} ${J}.mem ${J}.vm
                 DEPENDS           ${WANTS} hexaforth bench/draw.fs

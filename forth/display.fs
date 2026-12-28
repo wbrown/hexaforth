@@ -375,42 +375,74 @@ BANKED? [if]
 
 [else]
 
-: col-and! ( x a n -- ) \ in a cell of each of n rows, from a
-    port-stride @ * over + >r           ( x a ) ( R: end )
-    dup r@ xor if
-        begin  2dup and!  port-stride @ +  r@ over =  until
-    then
-    2drop rdrop
-;
+\ x to n cells, each s past the last.  In the loops x is in N, a
+\ in T and s in R, and under s is where the loop ends: the cells
+\ over a multiple of four, and then four at a time.
 
-: col-or! ( x a n -- )
-    port-stride @ * over + >r
-    dup r@ xor if
-        begin  2dup or!  port-stride @ +  r@ over =  until
-    then
-    2drop rdrop
+: col-ends ( x a n s -- x a end1 end2 s )
+    >r  2dup d# 3 and r@ * +                ( x a n end1 )
+    swap r@ * 3rd +  r>
 ;
 
 meta
-:: DOWN! ( x a -- x a' ) s" 2dup !  port-stride @ +" evaluate ;
+:: COL-START ( x a n s -- x a ) ( R: -- end2 s end1 s )
+    s" col-ends swap >r dup >r swap >r >r" evaluate ;
+:: COL-END? ( a -- a f ) s" r> r@ swap >r over =" evaluate ;
+:: DOWN ( a -- a' ) s" r@ +" evaluate ;
 target
 
-: col! ( x a n -- ) \ what is left over four, and four at a time
-    dup >r  d# 3 and negate                 ( x a -k ) ( R: n )
-    begin dup while  >r DOWN! r> 1+  repeat  drop
-    r> d# 2 rshift ?dup if
-        d# 2 lshift port-stride @ * over + >r        ( R: end )
-        begin  DOWN! DOWN! DOWN! DOWN!  r@ over =  until
-        rdrop
+: col-and! ( x a n s -- )
+    COL-START
+    begin COL-END? 0= while  2dup and! DOWN  repeat  rdrop rdrop
+    COL-END? 0= if
+        begin
+            2dup and! DOWN  2dup and! DOWN
+            2dup and! DOWN  2dup and! DOWN
+        COL-END? until
     then
-    2drop
+    rdrop rdrop 2drop
 ;
 
-: column ( v mask a n -- ) \ v's pixels the mask says, as above
-    >r >r  ( v mask ) ( R: n a )
-    dup invert 0= if drop r> r> col! exit then
-    dup invert r> r> 2dup >r >r col-and!
-    and ?dup if r> r> col-or! else rdrop rdrop then
+: col-or! ( x a n s -- )
+    COL-START
+    begin COL-END? 0= while  2dup or! DOWN  repeat  rdrop rdrop
+    COL-END? 0= if
+        begin
+            2dup or! DOWN  2dup or! DOWN
+            2dup or! DOWN  2dup or! DOWN
+        COL-END? until
+    then
+    rdrop rdrop 2drop
+;
+
+: col-xor! ( x a n s -- )
+    COL-START
+    begin COL-END? 0= while  2dup xor! DOWN  repeat  rdrop rdrop
+    COL-END? 0= if
+        begin
+            2dup xor! DOWN  2dup xor! DOWN
+            2dup xor! DOWN  2dup xor! DOWN
+        COL-END? until
+    then
+    rdrop rdrop 2drop
+;
+
+: col! ( x a n s -- )
+    COL-START
+    begin COL-END? 0= while  2dup ! DOWN  repeat  rdrop rdrop
+    COL-END? 0= if
+        begin
+            2dup ! DOWN  2dup ! DOWN  2dup ! DOWN  2dup ! DOWN
+        COL-END? until
+    then
+    rdrop rdrop 2drop
+;
+
+: column ( v mask a n s -- ) \ v's pixels the mask says, as above
+    >r >r >r                                ( R: s n a )
+    dup invert 0= if drop r> r> r> col! exit then
+    dup invert  r> r> r> 3dup >r >r >r  col-and!
+    and ?dup if r> r> r> col-or! else rdrop rdrop rdrop then
 ;
 
 \ n pixels from bit b: the first cell's mask, the whole cells,
@@ -428,19 +460,20 @@ target
 ;
 
 : strip ( a n mask -- a n ) \ a column of the pattern
-    >r 2dup  pattern @ @ RAW>SRC  r> 2swap column
+    >r 2dup  pattern @ @ RAW>SRC  r> 2swap  port-stride @ column
 ;
 
 : row-cells ( a rows w -- ) \ w whole cells of each row
-    -rot port-stride @ * over + >r          ( w a ) ( R: end )
-    pattern @ @ RAW>SRC -rot                ( v w a )
-    begin  3dup swap cells-fill  port-stride @ +  dup r@ = until
-    2drop drop rdrop
+    -rot port-stride @ >r  r@ * over +  r> swap >r >r
+    pattern @ @ RAW>SRC -rot        ( v w a ) ( R: end stride )
+    begin  3dup swap cells-fill  DOWN COL-END?  until
+    2drop drop rdrop rdrop
 ;
 
-\ along the rows or down the columns, whichever are fewer
+\ along the rows or down the columns, whichever takes fewer
+\ cycles
 : whole-cells ( a rows w -- a' rows )
-    2dup < if
+    2dup dup u2/ + < if
         >r  2dup r@ row-cells  swap r> + swap  exit
     then
     negate
@@ -471,47 +504,18 @@ target
 \ columns: the rows of the pattern in turn, every eighth row
 \ of the bitmap at a time
 
-: every8 ( mask a n -- mask a' end ) \ n of those rows from a
-    port-stride @ d# 3 lshift * over + ;
+: col-off! ( v a n s -- ) >r >r >r invert r> r> r> col-and! ;
 
-: 8-and! ( x a n -- )
-    every8 >r
-    begin  2dup and!  port-stride @ d# 3 lshift +  dup r@ = until
-    2drop rdrop
-;
-: 8-or! ( x a n -- )
-    every8 >r
-    begin  2dup or!  port-stride @ d# 3 lshift +  dup r@ = until
-    2drop rdrop
-;
-: 8-store ( x a n -- )
-    every8 >r
-    begin  2dup !  port-stride @ d# 3 lshift +  dup r@ = until
-    2drop rdrop
-;
-: 8-xor! ( x a n -- )
-    every8 >r
-    begin  2dup xor!  port-stride @ d# 3 lshift +  dup r@ = until
-    2drop rdrop
-;
-
-\ v, whose pixels are of the mask, to n rows
-: 8-ink ( v a n -- )
-INK-BLACK? [if] 8-or! [else] rot invert -rot 8-and! [then] ;
-: 8-paper ( v a n -- )
-INK-BLACK? [if] rot invert -rot 8-and! [else] 8-or! [then] ;
-
-: 8-mode ( src mask a n -- ) \ through the mode
+: 8-mode ( src mask a n -- ) \ n of those rows, through the mode
+    port-stride @ d# 3 lshift  >r >r >r     ( src mask )
     'mode @ ['] m-copy = if
-        >r >r                               ( src mask ) ( R: n a )
-        dup invert 0= if drop RAW>SRC r> r> 8-store exit then
-        tuck and swap                       ( v mask )
-        r> r> 2dup >r >r 8-paper  r> r> 8-ink  exit
+        swap RAW>SRC swap  r> r> r> column exit
     then
-    >r >r and r> r>                         ( v a n )
-    'mode @ ['] m-xor = if 8-xor! exit then
-    'mode @ ['] m-or  = if 8-ink exit then
-    8-paper
+    and r> r> r>                            ( v a n s )
+    'mode @ ['] m-xor = if col-xor! exit then
+    'mode @ ['] m-or  =
+INK-BLACK? [if] [else] 0= [then]
+    if col-or! else col-off! then
 ;
 
 \ these pixels of a cell of each of the rows, from row y at a
@@ -540,16 +544,21 @@ INK-BLACK? [if] rot invert -rot 8-and! [else] 8-or! [then] ;
     ?dup if pat-column else 2drop drop then
 ;
 
-: narrow? ( n rows -- f ) \ fewer turns that way?
-    swap PXSHIFT rshift 1+ d# 4 lshift > ;
+: narrow? ( n rows -- f ) \ fewer cycles that way?
+    swap PXSHIFT rshift 1+                  ( rows cells )
+    'mode @ ['] m-copy = if
+        d# 7 * d# 19 +
+    else
+        d# 3 * d# 8 + d# 28 min
+    then >
+;
 
 [then]
+
+BANKED? [if]
 
 : rows-fill ( x y n rows -- ) \ on the screen, clipped, unmasked
     plain? if plain-rect exit then
-BANKED? [if] [else]
-    2dup narrow? if narrow-rect exit then
-[then]
     >r swap r> over + >r swap
     ( x y n ) ( R: past the last row )
     begin
@@ -560,6 +569,41 @@ BANKED? [if] [else]
     repeat
     drop 2drop rdrop
 ;
+
+[else]
+
+\ ---- along the rows: n pixels from bit b of the cell at a, and
+\ from one row to the next a goes on by the stride, which is on R
+
+meta
+:: ROWS-START ( x y n rows -- b n y a ) ( R: -- stride -rows )
+    s" >r >r tuck prow r> swap >r rot r>" evaluate
+    s" r> port-stride @ >r negate >r" evaluate ;
+:: ROW-ARGS ( b n y a -- b n y b a row n ) ( R: -- a )
+    s" >r 3dup d# 7 and pattern @ + @ swap r@ -rot" evaluate ;
+:: ROW-NEXT ( b n y -- b n y' a' ) ( R: a -- )
+    s" 1+ r> r> r@ rot + swap 1+ >r" evaluate ;
+target
+
+: copy-rows ( x y n rows -- )
+    ROWS-START
+    begin r@ while  ROW-ARGS fast-slab ROW-NEXT  repeat
+    rdrop rdrop 2drop 2drop
+;
+
+: mode-rows ( x y n rows -- ) \ through the mode
+    ROWS-START
+    begin r@ while  ROW-ARGS slow-slab ROW-NEXT  repeat
+    rdrop rdrop 2drop 2drop
+;
+
+: rows-fill ( x y n rows -- ) \ on the screen, clipped, unmasked
+    plain? if plain-rect exit then
+    2dup narrow? if narrow-rect exit then
+    'mode @ ['] m-copy = if copy-rows else mode-rows then
+;
+
+[then]
 
 : run-fill ( y rows x n -- ) \ n pixels of a run from x, if any
     dup 0> if  2swap >r swap r>  rows-fill exit  then
@@ -1142,14 +1186,15 @@ W32+? [if] [else]
 
 BANKED? [if] [else]
 : rows-plain ( -- ) \ with nothing to mask
+    port-stride @ >r
     r0 @ ty @ + row  cx @ PXSHIFT rshift + >r
-    tend @ tband                            ( end t ) ( R: a )
+    tend @ tband                     ( end t ) ( R: stride a )
     begin
         r@ @ tkeep @ and  over @ tcm @ and or  r@ !
-        false over !  r> port-stride @ + >r
+        false over !  r> r@ + >r
         1+ 2dup =
     until
-    2drop rdrop
+    2drop rdrop rdrop
 ;
 [then]
 
@@ -1317,30 +1362,30 @@ W32+? [if]
 \ the rows in c, the first lowest, hi pixels along, to the cell
 \ at dst and those below it
 : or-plain ( c dst -- )
-    >r
+    port-stride @ >r >r
     begin dup while
         dup LANE hi @ PIXR r@ or!
-        r> port-stride @ + >r  lb @ rshift
+        r> r@ + >r  lb @ rshift
     repeat
-    drop rdrop
+    drop rdrop rdrop
 ;
 
 : or-right ( c dst -- ) \ the same, only the pixels of tcm
-    >r
+    port-stride @ >r >r
     begin dup while
         dup LANE hi @ PIXR tcm @ and r@ or!
-        r> port-stride @ + >r  lb @ rshift
+        r> r@ + >r  lb @ rshift
     repeat
-    drop rdrop
+    drop rdrop rdrop
 ;
 
 : or-left ( c dst -- ) \ what runs over into the next cell
-    >r
+    port-stride @ >r >r
     begin dup while
         dup LANE tk @ PIXL tcm @ and r@ or!
-        r> port-stride @ + >r  lb @ rshift
+        r> r@ + >r  lb @ rshift
     repeat
-    drop rdrop
+    drop rdrop rdrop
 ;
 
 \ c, whose first row is `row`, without its rows from rb on
@@ -1400,39 +1445,42 @@ W32+? [if]
 
 \ the rows of a glyph up to rend, hi pixels along
 : or-plain ( rows dst -- )
-    >r rend @ swap  ( end rows ) ( R: dst )
+    port-stride @ >r >r
+    rend @ swap                 ( end rows ) ( R: stride dst )
     begin
         2dup xor
     while
         dup @ hi @ PIXR  r@ or!
-        r> port-stride @ + >r
+        r> r@ + >r
         1+
     repeat
-    2drop rdrop
+    2drop rdrop rdrop
 ;
 
 : or-right ( rows dst -- ) \ the same, only the pixels of tcm
-    >r rend @ swap
+    port-stride @ >r >r
+    rend @ swap
     begin
         2dup xor
     while
         dup @ hi @ PIXR tcm @ and  r@ or!
-        r> port-stride @ + >r
+        r> r@ + >r
         1+
     repeat
-    2drop rdrop
+    2drop rdrop rdrop
 ;
 
 : or-left ( rows dst -- ) \ what runs over into the next cell
-    >r rend @ swap
+    port-stride @ >r >r
+    rend @ swap
     begin
         2dup xor
     while
         dup @ tk @ PIXL tcm @ and  r@ or!
-        r> port-stride @ + >r
+        r> r@ + >r
         1+
     repeat
-    2drop rdrop
+    2drop rdrop rdrop
 ;
 
 : glyph-over ( rows dst -- ) \ what runs over into the next

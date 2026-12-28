@@ -67,6 +67,27 @@ The saving is the same number on all three machines: 23,760 fewer instructions a
 
 The two versions also go through the rows in a different way, so the table compares two designs. Taking the variables away is what led to the second one.
 
+### A loop that fetched the same value on every turn cost a tenth of the work
+
+When a port got a bitmap of its own, the distance from one row to the next stopped being a constant and became a field of the port. The port is state that many words read, so it belongs in memory. The loops then fetched that field again for every row they drew:
+
+```forth
+begin  2dup or!  port-stride @ +  r@ over =  until
+```
+
+Raising the calculator, in cycles (the instructions that ran, each at the CPU's cost for it):
+
+| Machine | `main`, a constant | Fetched on every row | Fetched once, then on the return stack |
+|---|---|---|---|
+| 16-bit | 350,370 | 389,781 (+11.2%) | 338,843 (-3.3%) |
+| 64-bit | 292,491 | 324,759 (+11.0%) | 285,987 (-2.2%) |
+
+The last version also does four rows for each test of the end, so it changes two things. The return stack is an input of the ALU: the cell and the step to the next row are two instructions, where the fetched version took three and a read of memory.
+
+Text had the same fault in its loops. On the Verilog CPU with 16-bit cells and one-cycle memory, drawing text took 1.5% more cycles than on `main` with the fetch in the loop, and 0.4% more with the value on the return stack.
+
+Fetching from a variable is right once, before the loop.
+
 ### Ovals got slower, and that is the price of being right
 
 Filling one oval, in cycles on the 16-bit Verilog CPU with one-cycle memory:

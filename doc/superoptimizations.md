@@ -98,7 +98,14 @@ Each turn is then the body, the test and the branch, where it used to be the tes
 
 ### Loop-invariant values go on the return stack
 
-R is an ALU input, so a value that is the same on every turn is kept there and used from there directly. `r@ over !` is one instruction (`R->IN ->[T]`): a turn of `cells-fill` is that store, `1+`, the test and the branch. That is four instructions, the shortest turn the search finds (e310347). `fast-slab` stores the pattern row into every whole cell of a fill this way, and `col!` goes down a column of a plain rectangle with the value on R. Where the store is `or!` or `and!`, the value has to be N, because the input is the memory cell, and from R each cell is `r@ over or!`, three instructions. So `col-and!` and `col-or!` keep the value under the address instead, and the end on R (What the search has found, below).
+R is an ALU input, so a value that is the same on every turn is kept there and used from there directly. `r@ over !` is one instruction (`R->IN ->[T]`): a turn of `cells-fill` is that store, `1+`, the test and the branch. That is four instructions, the shortest turn the search finds (e310347). `fast-slab` stores the pattern row into every whole cell of a fill this way. Where the store is `or!` or `and!`, the value has to be N, because the input is the memory cell, and from R each cell is `r@ over or!`, three instructions. So the loops down a column keep the value under the address, and the distance to the next row on R. A cell and the step to the next are then two instructions:
+
+```
+2dup or! dup  ([T]->IN IN|N ->[T] d+1)   the cell with the value added, and the address copied
+r@ nip +      (R->IN IN+N ->T d-1)       the address of the next row
+```
+
+The end is under the distance on R, and is read once for every four cells (`COL-END?`, `display.fs`).
 
 ### A second address is the first plus a distance on R
 
@@ -272,6 +279,8 @@ A name is packed into cells at five bits per character, and the first cell holds
 - The transfer mode is a vector, which takes the test of the mode out of the drawing loops (ed3ac8c).
 - `slab` picks `fast-slab` or `slow-slab`; `tflush` picks `rows-plain` or `rows-masked`; `glyph-or` picks `or-plain`, `or-right` or `or-left` (a3aebd1, 88bceec).
 - Gathered text with no region to mask it goes down its column of the screen by the display's stride (`rows-plain`, `display.fs`). Which pixels stay is one mask for all the rows (`tkeep`), and it covers both ways of drawing: text that replaces what is there and text that only adds its black.
+- A rectangle is filled along its rows or down its columns, whichever takes fewer cycles for its size (`narrow?` and `whole-cells`, `display.fs`). Both ways were timed on the Verilog CPU at every cell size, with both memories, over a range of widths and heights, and the rule follows the height at which the columns begin to win. That height depends on how many cells the rectangle is across and hardly on how wide a cell is. It depends most on the kind of fill, so a plain fill, a pattern that is copied and the other modes have a rule each: along a row, a mode costs a call for every cell. A change to either loop moves these heights, and the rules are then to be timed again.
+- Along the rows, where a row starts is worked out once and goes on by the stride, which is on R, and the mode is asked for once (`copy-rows` and `mode-rows`, `display.fs`).
 - `row-out` asks once for each row whether its whole cells are stored as they come. Where they are, the two shifts and the store are the whole loop (`SHIFTED`, `display.fs`), and the count of each shift is a variable of its own.
 - `CELL-DONE` is written out once per lane when the image is built, which spares every pixel a call and a loop (708238f).
 - The pixel at each end of a dither row is given, when the row is set up, what its missing neighbour would have passed it (`apreset`), so the end pixels are handled like every other.
@@ -296,7 +305,7 @@ A name is packed into cells at five bits per character, and the first cell holds
 - A copy puts a source row aside only where the row is copied within itself (`baside`, `row-found`, `display.fs`). Every other row is shifted straight from where it lies.
 - Gathering the glyphs of a text stops at the right side of the clip (`glyphs`, `display.fs`).
 - A text's lines outside the clip are not drawn: the ones above it are stepped over, and the loop ends at its bottom (`draw-lines`, `text.fs`). A line that is drawn gives the address of the next line, which spares a second search for its end (`line-drawn`), and a run's width is added up only where something follows the run or it is underlined (`text-step`).
-- The loops of `col!`, `move-row` and `cells-move` are left with one cell to a turn. Several cells to a turn would take fewer instructions, and the page of code that draws has no room for it on the 32-bit machine (`examine-32`).
+- The loops down a column (`col!`, `col-and!`, `col-or!` and `col-xor!`, `display.fs`) do four cells to a turn, so one test serves four cells. The cells over a multiple of four are done first, one to a turn. `cells-move`, `cells-fill` and `move-row` do one cell to a turn.
 - Window visibility is recomputed only when a checksum of the layout changes, which costs a few instructions per window (a4f2219).
 - Scrolling moves the existing picture and draws only what comes into view (37819cf, e35dbe6); rows outside the region are left alone (d2ed909).
 - The picture's rows are marked out of date in fours (d31b990, c81146e).
@@ -580,6 +589,8 @@ This is now in `display.fs` and `region.fs`, written in standard words. The word
     until                       x a'
 
 With the value where the operation takes it from, `2dup and!` is one instruction: the cell ANDed with N and stored back, with the data stack held still. R holds only the end, and the test is the end pushed and compared with the address under it. The search's turn and this one are both five instructions, and five is the shortest the search found. `col!`, the same loop with a plain store, is four instructions a turn, which is the shortest the search finds for it.
+
+A port now has a bitmap of its own, so the distance to the next row is no longer a number known when the code is compiled. The loops of `display.fs` have it on R, with the end under it, and do four cells to a turn (Loop-invariant values go on the return stack, above).
 
 ### A count under a value: the value goes to R, and the test pops it
 
