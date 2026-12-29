@@ -104,6 +104,8 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `*` | `( n1 n2 -- n3 )` |  |
 | `um/mod` | `( ud u -- rem quot )` |  |
 | `u/mod` | `( u1 u2 -- rem quot )` |  |
+| `m2*` | `( s q k M -- s' q' )` | twice the number q*M + s, plus k |
+| `m/mod` | `( u M -- s q )` | u/mod, a step for each bit of q |
 | `accept` | `( c-addr n1 -- n2 )` | reads a line of at most n1 characters |
 | `3dup` | `( x1 x2 x3 -- x1 x2 x3 x1 x2 x3 )` |  |
 | `cells-move` | `( from to n -- )` |  |
@@ -252,6 +254,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `file-room` | `( -- )` |  |
 | `code-room` | `( -- )` |  |
 | `code-off` | `( ia -- )` |  |
+| `code-back` | `( -- )` |  |
 | `code-free` | `( -- n )` | bytes with no code, of the pages past page 1 |
 | `code-page` | `( n -- )` | on from where page n's code had got to |
 | `sys-page` | `( n -- )` |  |
@@ -641,13 +644,13 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 
 | Word | Stack | Description |
 |---|---|---|
-| `oval-first` | `( w h -- ww over u n )` | the middle row |
-| `oval-row` | `( ww over u n h -- ww over' u' n' )` | the next out |
-| `oval-drop` | `( ww over u n -- )` |  |
+| `oval-first` | `( w h -- ww over u n )` | starts at the middle row |
+| `oval-row` | `( ww over u n h -- ww over' u' n' )` | moves out a row |
+| `oval-drop` | `( ww over u n h -- )` | ends the walk |
 | `fill-oval` | `( x y w h -- )` | in the pattern and the mode |
-| `frame-oval` | `( x y w h -- )` |  |
-| `line` | `( x0 y0 x1 y1 p -- )` |  |
-| `fill-poly` | `( a n -- )` |  |
+| `frame-oval` | `( x y w h -- )` | draws the oval's edge |
+| `line` | `( x0 y0 x1 y1 p -- )` | in the pattern and the mode |
+| `fill-poly` | `( a n -- )` | in the pattern and the mode |
 
 ## wm.fs
 

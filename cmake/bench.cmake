@@ -17,9 +17,10 @@
 #   bench-shapes    bench/shapes.fs: ovals filled, small, middling and
 #                   nearly the size of the smallest display, and one
 #                   outlined; lines, a stroke of two places, a shallow one,
-#                   a steep one, and two with a broad pen; and polygons, of
-#                   three, eight and four corners.  Its display is compared
-#                   as bench-draw's is
+#                   a steep one, and two with a broad pen; polygons, of
+#                   three, eight and four corners; and a line and a
+#                   polygon that are many times the screen's height.  Its
+#                   display is compared as bench-draw's is
 #   bench-dither    bench/dither.fs: the Mandrill read from a disk a block
 #                   at a time, as the system reads it, and dithered, from
 #                   its three samples and from its grays, at its own size
@@ -286,7 +287,7 @@ function(bench_on NAME)
                 COMMAND           hexaforth ${NUC} ${BENCH_DISKS} ${J}.vm < ${BENCH}/shapes.fs > ${J}.vm.out 2>&1
                 COMMAND           bench_check ${NUC} display ${J}.vm ${J}.mem ${J}.err shapes "${ON}"
                                     small-oval oval large-oval outline stroke shallow steep diagonal broad
-                                    triangle octagon quad
+                                    triangle octagon quad far-line far-polygon
                                     > ${J}.txt 2> ${J}.check
                 COMMAND           ${REMOVE} ${J}.mem ${J}.vm
                 DEPENDS           ${WANTS} hexaforth bench/shapes.fs

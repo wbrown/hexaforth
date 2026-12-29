@@ -310,7 +310,7 @@ create beside 0 ,
         over r@ < while
         r@ oval-row
     repeat
-    oval-drop rdrop rdrop
+    r> oval-drop rdrop
 ;
 
 \ for each row from the middle, half the width

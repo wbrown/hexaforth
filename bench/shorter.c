@@ -71,6 +71,26 @@
 // for each other machine, runs it on the nucleus's peephole with the work
 // of a boot from the disk.
 //
+// shorter IMAGE.hex IMAGE.tables --memory MEMORY [--own DISK] COUNTS [REPORT]
+//
+// Does the same for the words a machine compiled, such as the words of a
+// file typed at its prompt.  MEMORY is the memory the reference VM wrote
+// when it stopped, and COUNTS is the work of that same run.  One run of
+// the VM that counts writes both (bench/counting.c), with `bye` as the
+// file's last line:
+//
+//   RUN_WORK=COUNTS counting IMAGE.hex "" MEMORY < FILE.fs
+//
+// The words searched are those in the machine's dictionary that the image
+// does not have, as the nucleus's own compiler compiled them.
+//
+// With --own, the machine compiled source from DISK, the disk it booted
+// from, and the words searched are all it compiled.  A file's own names
+// leave the dictionary when the file has been read, and the machine keeps
+// them on that disk (kept_of, words.h).  DISK is the disk as that run left
+// it.  The target shorter-booted-16, and the same target for each other
+// machine, runs it on a machine that booted and compiled its applications.
+//
 
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -486,24 +506,101 @@ static long every_run(FILE* out, const char* only) {
     return(looked);
 }
 
+// Cuts the memory of a machine that started from the image `hex`, in place
+// of the image, and lists in SPANS the words the machine compiled, under
+// one file name, so that they are searched as the words of a source file
+// are.  `own` is the disk the machine booted from, as the boot left it, or
+// NULL: the words its boot compiled are named from the names it kept there
+// (kept_of, words.h).  Returns the number of the words the machine
+// compiled, or 0 after printing the reason if there are none.
+#define COMPILED "the code it compiled" // the file name they are listed under
+
+static int cut_memory(const char* hex, const char* tables, const char* memory, const char* own) {
+    uint8_t* image;
+    uint8_t* bytes;
+    word* had;
+    word* has;
+    word* kept = NULL;
+    long kept_room = 0, nkept = 0;
+    size_t len = load_image(hex, &image);
+    if (file_bytes(memory, &bytes) < len) {
+        fprintf(stderr, "shorter: %s is not that machine's memory\n", memory);
+        return(0);
+    }
+    const long instructions = (long)(len / sizeof(uint16_t));
+    int nhad = words_of(image, len, tables, &had), nhas = words_of(bytes, len, tables, &has);
+    if (own) {
+        uint8_t* disk;
+        size_t disk_len = file_bytes(own, &disk);
+        nkept = kept_of(bytes, len, has, nhas, disk, disk_len, &kept, 0, &kept_room);
+        free(disk);
+        if (!nkept) { fprintf(stderr, "shorter: %s has no names that the machine kept\n", own); return(0); }
+    }
+    long pointer = place_of(has, nhas, "cp");
+    if (pointer < 0) { fprintf(stderr, "shorter: %s has no compiler (cp)\n", memory); return(0); }
+    long cp = (long)cell_of(bytes, pushed_at(bytes, pointer));
+    unsigned char* in_image = room_for(instructions + 1, 1);
+    for(int idx=0; idx < nhad; idx++) if (had[idx].at <= instructions) in_image[had[idx].at] = 1;
+
+    // The compiler uses the code space past where a page's code has got to
+    // while it works, and leaves there what it tried.  That is no word's
+    // code, so on each page the machine compiled a word on, clear it to the
+    // end of the page: from the code pointer on its own page, and on any
+    // other from what the machine's table `pages` has for it (nuc.fs).
+    unsigned char* laid_on = room_for(instructions / PAGE + 1, 1);
+    for(int idx=0; idx < nhas; idx++) {
+        if (has[idx].at < instructions && !in_image[has[idx].at]) laid_on[has[idx].at / PAGE] = 1;
+    }
+    for(long idx=0; idx < nkept; idx++) if (kept[idx].at < instructions) laid_on[kept[idx].at / PAGE] = 1;
+    if (cp < instructions) laid_on[cp / PAGE] = 1;
+    uint64_t pages = data_called(tables, "pages");
+    for(long page=0; page * PAGE < instructions; page++) {
+        if (!laid_on[page]) continue;
+        long got = page == cp / PAGE ? cp : pages ? (long)cell_of(bytes, pages + page) : 0;
+        if (got / PAGE != page) continue;               // the table has 0 for a page whose code is as the image has it
+        for(long at=got; at < (page + 1) * PAGE && at < instructions; at++) ((uint16_t*)bytes)[at] = 0;
+    }
+    free(laid_on);
+
+    cut_bytes(&IMAGE, bytes, len, hex, tables, kept, nkept);
+    SPANS = room_for(IMAGE.n + 1, sizeof(span));
+    for(int idx=0; idx < IMAGE.n; idx++) {
+        const word* is = &IMAGE.words[idx];
+        if (!is->size || in_image[is->at]) continue;
+        SPANS[spans++] = (span){ .from = is->at, .to = is->at + is->size, .file = COMPILED, .deep = 1 };
+    }
+    if (!spans) fprintf(stderr, "shorter: %s has no words that %s does not have\n", memory, hex);
+    OF_FILES = COMPILED;
+    free(in_image);
+    free(image);
+    free(had);
+    free(has);
+    free(kept);
+    return(spans);
+}
+
 int main(int argc, char *argv[]) {
     int rom = argc > 3 && !strcmp(argv[3], "--rom"), of_files = argc > 3 && !strcmp(argv[3], "--files");
-    if (argc < (of_files ? 7 : 4)) {
+    int of_memory = argc > 3 && !strcmp(argv[3], "--memory");
+    int own = of_memory && argc > 5 && !strcmp(argv[5], "--own");       // then the disk is the argument after it
+    int reported = of_files ? 7 : of_memory ? (own ? 8 : 6) : 4;        // where the report's name is, if it is given
+    if (argc < (of_files || of_memory ? reported : 4)) {
         fprintf(stderr, "usage: shorter IMAGE.hex IMAGE.tables COUNTS [REPORT]\n"
                         "       shorter IMAGE.hex IMAGE.tables --rom [REPORT]\n"
-                        "       shorter IMAGE.hex IMAGE.tables --files IMAGE.sizes FILE[,FILE...] COUNTS [REPORT]\n");
+                        "       shorter IMAGE.hex IMAGE.tables --files IMAGE.sizes FILE[,FILE...] COUNTS [REPORT]\n"
+                        "       shorter IMAGE.hex IMAGE.tables --memory MEMORY [--own DISK] COUNTS [REPORT]\n");
         return(1);
     }
-    int reported = of_files ? 7 : 4;                    // where the report's name is, if it is given
     const char* report = argc > reported ? argv[reported] : "build/shorter.txt";
-    const char* counted_in = of_files ? argv[6] : argv[3];
+    const char* counted_in = of_files || of_memory ? argv[reported - 1] : argv[3];
     const char* only = getenv("ONLY");
-    int runs_too = rom || of_files;
+    int runs_too = rom || of_files || of_memory;
     machine_from(argv[1]);              // take the cell size from the image before the step is used
     get_ready();
     list_kinds();
     fewer_ready();
-    cut(&IMAGE, argv[1], argv[2]);
+    if (!of_memory) cut(&IMAGE, argv[1], argv[2]);
+    else if (!cut_memory(argv[1], argv[2], argv[4], own ? argv[6] : NULL)) return(1);
     long n = IMAGE.instructions;
     if (of_files) {
         OF_FILES = argv[5];

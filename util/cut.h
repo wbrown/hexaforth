@@ -87,13 +87,17 @@ static int word_starts(const cut_image* m, long at) {
     return(at >= 0 && at < m->instructions && m->lands[at] == 2);
 }
 
-static void cut(cut_image* m, const char* hex, const char* tables) {
-    uint8_t* bytes;
-    size_t len = load_image(hex, &bytes);
+// Cuts an image whose bytes are already loaded: the image `hex`, or the
+// memory of a machine that started from it.  The listing beside `hex` is
+// read, and the image itself is not.  `more` is extra words, each a name
+// and the address of its code: the names a machine kept for the words its
+// boot compiled (kept_of, words.h).
+static void cut_bytes(cut_image* m, uint8_t* bytes, size_t len, const char* hex, const char* tables,
+                      const word* more, long nmore) {
     memset(m, 0, sizeof(cut_image));
     m->code = (uint16_t*)bytes;
     m->instructions = len / sizeof(uint16_t);
-    m->n = words_of(bytes, len, tables, &m->words);
+    m->n = words_and(bytes, len, tables, more, nmore, &m->words);
     m->ndefined = listing_of(hex, &m->defined);
     long execute = place_of(m->words, m->n, "execute");
 
@@ -173,6 +177,12 @@ static void cut(cut_image* m, const char* hex, const char* tables) {
     if (run) add_item(m, 1, start, run);
     free(last);
     free(in_word);
+}
+
+static void cut(cut_image* m, const char* hex, const char* tables) {
+    uint8_t* bytes;
+    size_t len = load_image(hex, &bytes);
+    cut_bytes(m, bytes, len, hex, tables, NULL, 0);
 }
 
 // Returns the index of the word that contains an address, among the

@@ -37,10 +37,11 @@ header to-compiler
     dup CELL2 + @ swap 1+ @ execute
 ;
 
-\ catch, and after an error nothing is being compiled
+\ catch, and after an error nothing is being compiled: the code
+\ of a definition it ended is given back (code-back)
 header attempt
 : attempt ( i*x xt -- j*x 0 | i*x n )
-    catch dup if d# 0 state !  d# 0 sourceid ! then ;
+    catch dup if code-back  d# 0 state !  d# 0 sourceid ! then ;
 
 header compiler-start
 : compiler-start ( -- ) \ once

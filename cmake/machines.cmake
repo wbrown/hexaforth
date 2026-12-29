@@ -323,7 +323,7 @@ machine_tool(region_test test/region_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(dither_test test/dither_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(tiff_test test/tiff_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(display_test test/display_test.c test/tables.c ${TYPED_SOURCES})
-machine_tool(ovals_test test/ovals_test.c ${TYPED_SOURCES})
+machine_tool(ovals_test test/ovals_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(gray_test test/gray_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(game_test test/game_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(desktop_test test/desktop_test.c ${DESK_SOURCES} ${TYPED_SOURCES})
@@ -406,7 +406,7 @@ function(machine_tests NAME)
     endforeach()
     # The rows of an oval in every box the display holds, against the
     # definition of an oval asked of each pixel (test/ovals_test.c).
-    machine_test(ovals-${NAME} ${NAME} ovals_test ${NUC})
+    machine_test(ovals-${NAME} ${NAME} ovals_test ${NUC} forth)
     set_tests_properties(ovals-${NAME} PROPERTIES TIMEOUT ${EVERY_CASE_SECONDS})
     # No word that draws reaches `pause`.  A word that draws keeps its place
     # in the port while it works, so no other task may draw before it is
@@ -648,6 +648,26 @@ function(compiled NAME)
                                 --files ${AT}/boot/nuc.sizes ${PEEPHOLE_FILES} ${CP}/work ${CP}/shorter-peephole.txt
                                 2> ${CP}/shorter-peephole.log
             COMMAND           ${KEEP} shorter-peephole ${AT}/boot/nuc.hex ${CP}/shorter-peephole.txt
+            VERBATIM)
+
+    # `shorter-booted-64` and the like: what would make the code that boot
+    # compiled shorter.  The same machine is run again, for its memory and
+    # the disk as it left it, and every run and every loop of the words it
+    # compiled is searched for the fewest instructions that do it (shorter
+    # --memory, with --own for the names the machine kept on that disk).
+    # It takes as long as its searches do: what is found is in
+    # build/NAME/compiling/shorter-booted.txt, and the run each search is of
+    # in shorter-booted.log there.
+    report(shorter-booted-${NAME}
+            COMMAND           ${MKDIR} ${CP}
+            COMMAND           ${COPY} ${AT}/boot/desk.img ${CP}/booted.img
+            COMMAND           ${WITH} RUN_WORK=${CP}/booted.work
+                                $<TARGET_FILE:counting> ${AT}/boot/nuc.hex ${CP}/booted.img,${PICTURES} ${CP}/booted.memory
+                                < ${APPS_COMPILED} > ${CP}/booted.out 2>&1
+            COMMAND           shorter ${AT}/boot/nuc.hex ${AT}/boot/nuc.tables
+                                --memory ${CP}/booted.memory --own ${CP}/booted.img ${CP}/booted.work
+                                ${CP}/shorter-booted.txt 2> ${CP}/shorter-booted.log
+            COMMAND           ${KEEP} shorter-booted ${AT}/boot/nuc.hex ${CP}/shorter-booted.txt
             VERBATIM)
 
     # `finding-64` and the like: what that boot asks the dictionary for.

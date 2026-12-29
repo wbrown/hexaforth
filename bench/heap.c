@@ -41,6 +41,9 @@
 //   - how much of the heap was allocated from each end, how much was free,
 //     and how much was neither when the machine stopped
 //   - the most cells each stack held
+//   - how many instructions of the scratch held code at the most.  The
+//     scratch is the end of the last code page, where the machine compiles
+//     the code between meta and target (placement.fs)
 //   - one line for each word that asked: the number of pieces, the size
 //     of a piece, the amount it has allocated now and had at most, and
 //     the most cells of any one piece that were stored to
@@ -108,6 +111,10 @@ static int64_t ASKING = -1;     // the address of the jump or call that went to 
 static long given_out;          // the number of pieces allocated so far
 static uint64_t held_now;       // the cells allocated now
 
+static uint64_t SCRATCH;                // the address of the nucleus's variable scratch, or 0 if the image has none
+static uint64_t SCRATCH_FROM, SCRATCH_TO;       // the scratch's first instruction, and the instruction after its last
+static uint64_t SCRATCH_MOST;           // the most instructions from the scratch's start that held code at one time
+
 static int DEEPEST, DEEPEST_RETURN;     // the most cells the data stack has held, and the most the return stack has held
 static int64_t DEEPEST_AT = -1;         // the address of the instruction about to run when the return stack was deepest
 static int64_t DEEPEST_HELD[STACK_CELLS];       // what the return stack held then, oldest first
@@ -149,6 +156,14 @@ static uint64_t variable(const char* tables, const char* name) {
     return(place >= 0 ? pushed_by((const uint8_t*)MACHINE->memory, place) : 0);
 }
 
+// Returns the number that the word with that name pushes, or 0 if the
+// image has no such word.  A constant of cross.fs is such a word
+// (names.fs).
+static uint64_t pushed_called(const char* name) {
+    long place = place_of(WORDS, NWORDS, name);
+    return(place >= 0 ? pushed_by((const uint8_t*)MACHINE->memory, place) : 0);
+}
+
 // Returns the index in WORDS of the word with that name, or -1.
 static long word_called(const char* name) {
     long place = place_of(WORDS, NWORDS, name);
@@ -173,8 +188,12 @@ static void watch(context* ctx) {
         HWORK = word_called("hwork");
         OWN_NAMES = word_called("own-names");
         OWN_DONE = word_called("own-done");
+        SCRATCH = variable(tables, "scratch");
+        SCRATCH_TO = pushed_called("code-base") + pushed_called("code-size");
         TOUCHED = room_for(CELLS, 1);
     }
+    SCRATCH_FROM = SCRATCH ? cell_now(SCRATCH) : 0;
+    SCRATCH_MOST = 0;
     npieces = naskers = given_out = 0;
     held_now = 0;
     DEEPEST = DEEPEST_RETURN = reading = most_reading = reading_then = 0;
@@ -287,8 +306,14 @@ static void ran(context* ctx, int64_t at, int sp, int rsp, int64_t t, int64_t r)
 // vm.c calls this before a store.  `addr` is the cell stored to, `x` is
 // the value, and `next` is the address of the next instruction.
 static void stored(context* ctx, int64_t addr, int64_t x, int64_t next, int rsp, int64_t r) {
-    if (!HIMEM) return;
     uint64_t cell = ucell(addr), was, is = ucell(x);
+    // Code is laid in the scratch by a store of a value other than 0 to
+    // one of its cells.  The scratch is given back by storing 0.
+    const uint64_t per = CELL_BYTES / sizeof(instruction), after = (cell + 1) * per;
+    if (SCRATCH_FROM && is && after > SCRATCH_FROM && cell * per < SCRATCH_TO && after - SCRATCH_FROM > SCRATCH_MOST) {
+        SCRATCH_MOST = after - SCRATCH_FROM;
+    }
+    if (!HIMEM) return;
     if (cell == HIMEM) {
         was = cell_now(HIMEM);
         if (is > was) given(ctx, was, is - was, (HITOP ? top_of(cell_now(HITOP)) : TO) - is, next - 1, rsp, r);
@@ -405,6 +430,10 @@ void heap_said(void) {
     }
     fprintf(out, "\n");
     held_said(out);
+    if (SCRATCH_FROM) {
+        fprintf(out, "  the scratch, %llu instructions for code between meta and target: the first %llu held code at the most\n",
+                (unsigned long long)(SCRATCH_TO - SCRATCH_FROM), (unsigned long long)SCRATCH_MOST);
+    }
     fprintf(out, "\n");
 
     qsort(ASKERS, naskers, sizeof(asker), by_most_held);

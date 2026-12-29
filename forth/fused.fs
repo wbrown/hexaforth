@@ -20,9 +20,9 @@ $644c w, $1 w, hdr, and
 $643c w, $1 w, hdr, +
 $6308 w, $1 w, hdr, !
 $6480 w, $1 w, hdr, invert
-$60dc w, $1 w, hdr, lshift
-
 $60cc w, $1 w, hdr, rshift
+
+$60dc w, $1 w, hdr, lshift
 $6094 w, $1 w, hdr, true
 $64ac w, $1 w, hdr, <
 $645c w, $1 w, hdr, or
@@ -34,8 +34,8 @@ $6d08 w, $1 w, hdr, 2drop
 $6464 w, $2 w, hdr, 2dup hdr, xor
 $6494 w, $2 w, hdr, 2dup hdr, =
 $647c w, $1 w, hdr, *
-$6804 w, $2 w, hdr, dup hdr, @
 $6430 w, $2 w, hdr, over hdr, +
+$6804 w, $2 w, hdr, dup hdr, @
 $6064 w, $1 w, hdr, false
 $636c w, $3 w, hdr, false hdr, swap hdr, !
 
@@ -50,8 +50,8 @@ $683c w, $2 w, hdr, @ hdr, +
 $646c w, $1 w, hdr, xor
 $6060 w, $2 w, hdr, dup hdr, xor
 $600f w, $2 w, hdr, r> hdr, 2drop
-$6539 w, $2 w, hdr, + hdr, >r
 $6111 w, $3 w, hdr, swap hdr, >r hdr, r@
+$6539 w, $2 w, hdr, + hdr, >r
 $6403 w, $1 w, hdr, rdrop
 $606c w, $2 w, hdr, 2drop hdr, false
 $60e4 w, $2 w, hdr, over hdr, @
@@ -86,11 +86,11 @@ $64f0 w, $1 w, hdr, io@
 $6c13 w, $2 w, hdr, nip hdr, r>
 $6f0f w, $3 w, hdr, r> hdr, swap hdr, !
 $600e w, $3 w, hdr, rdrop hdr, r> hdr, 2drop
+$6084 w, $2 w, hdr, over hdr, invert
 $6559 w, $2 w, hdr, or hdr, >r
 $686c w, $2 w, hdr, @ hdr, xor
-$6cd3 w, $3 w, hdr, r> hdr, swap hdr, lshift
 
-$6084 w, $2 w, hdr, over hdr, invert
+$6cd3 w, $3 w, hdr, r> hdr, swap hdr, lshift
 $6880 w, $2 w, hdr, @ hdr, invert
 $6c37 w, $3 w, hdr, over hdr, r> hdr, +
 $6ce4 w, $2 w, hdr, r@ hdr, @
@@ -158,6 +158,7 @@ $6360 w, $3 w, hdr, false hdr, over hdr, !
 $6470 w, $2 w, hdr, over hdr, *
 $64a8 w, $2 w, hdr, < hdr, nip
 
+$64b4 w, $2 w, hdr, 2dup hdr, u<
 $64d0 w, $2 w, hdr, dup hdr, lshift
 $6b8c w, $1 w, hdr, not!
 $6c00 w, $2 w, hdr, r@ hdr, nip
@@ -166,7 +167,6 @@ $6ce7 w, $2 w, hdr, r> hdr, @
 $6f13 w, $4 w, hdr, swap hdr, r> hdr, over hdr, !
 $6498 w, $2 w, hdr, = hdr, nip
 $64a4 w, $2 w, hdr, 2dup hdr, <
-$64b4 w, $2 w, hdr, 2dup hdr, u<
 $6505 w, $3 w, hdr, >r hdr, r@ hdr, r@
 $6515 w, $3 w, hdr, tuck hdr, >r hdr, dup
 $654d w, $3 w, hdr, over hdr, and hdr, >r
@@ -203,12 +203,13 @@ $6b18 w, $3 w, hdr, @ hdr, swap hdr, !
 $6c3f w, $3 w, hdr, r> hdr, nip hdr, +
 $6c47 w, $3 w, hdr, over hdr, r> hdr, and
 $6ca0 w, $4 w, hdr, drop hdr, dup hdr, r@ hdr, <
+$6cb4 w, $3 w, hdr, over hdr, r@ hdr, u<
 $6dd1 w, $4 w, hdr, r@ hdr, over hdr, lshift hdr, >r
 $6f00 w, $3 w, hdr, r@ hdr, over hdr, !
 $6f0b w, $4 w, hdr, nip hdr, r> hdr, swap hdr, !
 $6fe3 w, $4 w, hdr, r> hdr, @ hdr, over hdr, !
-$6067 w, $2 w, hdr, rdrop hdr, false
 
+$6067 w, $2 w, hdr, rdrop hdr, false
 $6074 w, $3 w, hdr, over hdr, dup hdr, *
 $6096 w, $3 w, hdr, rdrop hdr, rdrop hdr, true
 $6098 w, $3 w, hdr, 2drop hdr, dup hdr, =
@@ -224,11 +225,12 @@ $63e0 w, $4 w, hdr, over hdr, @ hdr, over hdr, !
 $6401 w, $2 w, hdr, r@ hdr, >r
 $640b w, $3 w, hdr, nip hdr, nip hdr, rdrop
 $6417 w, $2 w, hdr, tuck hdr, rdrop
-$643f w, $2 w, hdr, + hdr, rdrop
 
+$643f w, $2 w, hdr, + hdr, rdrop
 $6458 w, $2 w, hdr, or hdr, nip
 $645b w, $3 w, hdr, or hdr, nip hdr, rdrop
 $645f w, $2 w, hdr, or hdr, rdrop
+$6488 w, $3 w, hdr, invert hdr, nip hdr, nip
 $64b8 w, $2 w, hdr, u< hdr, nip
 $64d3 w, $3 w, hdr, dup hdr, rdrop hdr, lshift
 $64d8 w, $4 w, hdr, dup hdr, lshift hdr, nip hdr, nip
@@ -240,9 +242,9 @@ $6571 w, $3 w, hdr, 2dup hdr, * hdr, >r
 $6581 w, $3 w, hdr, dup hdr, invert hdr, >r
 $658d w, $2 w, hdr, invert hdr, >r
 $65a1 w, $3 w, hdr, 2dup hdr, < hdr, >r
+
 $65a9 w, $2 w, hdr, < hdr, >r
 $65ad w, $3 w, hdr, over hdr, > hdr, >r
-
 $65b9 w, $2 w, hdr, u< hdr, >r
 $670c w, $2 w, hdr, dup hdr, !
 $6807 w, $3 w, hdr, dup hdr, rdrop hdr, @
@@ -257,9 +259,9 @@ $6898 w, $3 w, hdr, @ hdr, = hdr, nip
 $68a4 w, $3 w, hdr, 2dup hdr, @ hdr, <
 $68ec w, $3 w, hdr, nip hdr, @ hdr, @
 $6908 w, $4 w, hdr, nip hdr, rdrop hdr, @ hdr, >r
+
 $6959 w, $3 w, hdr, @ hdr, or hdr, >r
 $6961 w, $4 w, hdr, 2dup hdr, @ hdr, xor hdr, >r
-
 $699d w, $4 w, hdr, @ hdr, over hdr, = hdr, >r
 $6b40 w, $2 w, hdr, 2dup hdr, and!
 $6b4c w, $3 w, hdr, over hdr, swap hdr, and!
@@ -274,11 +276,10 @@ $6c12 w, $3 w, hdr, nip hdr, r> hdr, rdrop
 $6c27 w, $3 w, hdr, nip hdr, dup hdr, r>
 $6c53 w, $4 w, hdr, drop hdr, dup hdr, r> hdr, or
 $6c54 w, $3 w, hdr, over hdr, r@ hdr, or
+
 $6c60 w, $4 w, hdr, drop hdr, dup hdr, r@ hdr, xor
 $6c74 w, $3 w, hdr, over hdr, r@ hdr, *
-
 $6c86 w, $3 w, hdr, r> hdr, invert hdr, rdrop
-$6cb4 w, $3 w, hdr, over hdr, r@ hdr, u<
 $6cb7 w, $3 w, hdr, over hdr, r> hdr, u<
 $6cd0 w, $3 w, hdr, r@ hdr, swap hdr, lshift
 $6cec w, $3 w, hdr, 2drop hdr, r@ hdr, @
@@ -292,8 +293,8 @@ $60c8 w, $2 w, hdr, rshift hdr, nip
 $61e1 w, $3 w, hdr, over hdr, @ hdr, >r
 $6497 w, $3 w, hdr, rdrop hdr, 2dup hdr, =
 $657d w, $3 w, hdr, over hdr, * hdr, >r
-$659d w, $3 w, hdr, over hdr, = hdr, >r
 
+$659d w, $3 w, hdr, over hdr, = hdr, >r
 $6b1b w, $4 w, hdr, rdrop hdr, @ hdr, swap hdr, !
 $6b60 w, $2 w, hdr, 2dup hdr, xor!
 $6cd4 w, $3 w, hdr, r@ hdr, over hdr, lshift

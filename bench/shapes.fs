@@ -17,6 +17,9 @@ create quad 10 , 10 , 500 , 60 , 420 , 330 , 40 , 300 ,
 
 : p2 40 0 do oct 8 fill-poly loop ;
 : p3 10 0 do quad 4 fill-poly loop ;
+create far 100 , -8000 , 400 , 100 , 250 , 8000 ,
+: f1 10 0 do 10 -8000 300 8000 3 line loop ;
+: f2 10 0 do far 3 fill-poly loop ;
 mark o1 mark o2 mark o3 mark o4 mark l1 mark l2 mark l3 mark l4
-mark l5 mark p1 mark p2 mark p3 mark
+mark l5 mark p1 mark p2 mark p3 mark f1 mark f2 mark
 bye

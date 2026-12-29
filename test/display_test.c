@@ -393,6 +393,25 @@ static bool too_many(long pixels) {
     return(pixels > most);
 }
 
+// On a machine with 16-bit cells, a row of an oval over EXACT-MOST pixels
+// high may be one pixel out at each end (shapes.fs).  `loose` marks the
+// pixels that the ovals drawn since the last comparison may differ at, and
+// `nearly` counts the pixels that did.
+static uint8_t* loose;
+static long nearly;
+static bool may_be_out(long h) {
+    static long exact;
+    if (!exact) exact = (long)constant("shapes.fs", "EXACT-MOST");
+    return(CELL_BITS < 32 && h > exact);
+}
+
+// Returns true for the two pixels at an end of a row of an oval: the last
+// that is in the oval and the first that is outside it.
+static bool row_end(int64_t x, int64_t y, int64_t w, int64_t h) {
+    const bool in = in_oval(x, y, w, h);
+    return(in != in_oval(x - 1, y, w, h) || in != in_oval(x + 1, y, w, h));
+}
+
 // Fills a rectangle with the current pattern, through the current mode.
 static void pat_rect(int x, int y, int w, int h) {
     x += ox, y += oy;
@@ -416,6 +435,21 @@ static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, 
             if (!visible(xx, yy) || !in(xx - x, yy - y, w, h)) continue;
             uint8_t* p = px + (size_t)yy * W + xx;
             *p = through(mode, *p, pattern_pixel(&patterns[filled], xx, yy));
+        }
+    }
+    if (!may_be_out(h)) return;
+    // The ends of its rows may be a pixel out.  An outline is of the pixels
+    // with one outside beside, above or below, so the pixels beside, above
+    // and below a row's end may be out with it.
+    for(int yy=high(y - 1, 0); yy < low(y + h + 1, H); yy++) {
+        for(int xx=high(x - 1, 0); xx < low(x + w + 1, W); xx++) {
+            const int64_t bx = xx - x, by = yy - y;
+            bool out = row_end(bx, by, w, h);
+            if (in == on_oval) {
+                out = out || row_end(bx - 1, by, w, h) || row_end(bx + 1, by, w, h) ||
+                      row_end(bx, by - 1, w, h) || row_end(bx, by + 1, w, h);
+            }
+            if (out && visible(xx, yy)) loose[(size_t)yy * W + xx] = 1;
         }
     }
 }
@@ -827,6 +861,11 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
         for(int x=0; x < W; x++) {
             int is = machine_pixel(x, y), should = px[(size_t)y * W + x];
             if (is == should) continue;
+            if (loose[(size_t)y * W + x]) {             // an end of a row of a tall oval: the machine's pixel stands
+                px[(size_t)y * W + x] = (uint8_t)is;
+                nearly++;
+                continue;
+            }
             differ++;
             if (say && shown++ < 5) {
                 if (shown == 1) printf("FAIL %s%s:\n", label, WHERE);
@@ -836,6 +875,7 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
         }
     }
     if (differ && say) printf("     %d pixels differ\n", differ);
+    memset(loose, 0, SCREEN);
     compared += W * H;
     if (memcmp(last, px, SCREEN)) drew++;
     memcpy(last, px, SCREEN);
@@ -1362,6 +1402,7 @@ int main(int argc, char *argv[]) {
     px = malloc(SCREEN);
     before = malloc(SCREEN);
     last = malloc(SCREEN);
+    loose = calloc(SCREEN, 1);
     screen_was = malloc((size_t)H * ACROSS * sizeof(uint64_t));
     for(int r=0; r < REGIONS; r++) rgn[r] = malloc(SCREEN);
 
@@ -1385,5 +1426,9 @@ int main(int argc, char *argv[]) {
     printf("the display and a bitmap in memory, cells of %d bits, %d by %d, seed %d: %d checks and %d steps, %d failed; "
            "%d pixels compared with the same drawn a pixel at a time\n",
            CELL_BITS, W, H, given, checks, steps, failed, compared);
+    if (CELL_BITS < 32) {
+        printf("     %ld pixels at the ends of the rows of ovals over %ld high are a pixel out\n",
+               nearly, (long)constant("shapes.fs", "EXACT-MOST"));
+    }
     return(failed || !compared);
 }

@@ -130,6 +130,15 @@ static const struct { const char* name; const char* does; } DONE[] = {
     {"the viewer, darker: the gray drawn through the mask again", "picture:darker away"},
     {"the viewer, lighter: and again", "picture:lighter away"},
     {"the viewer, atkinson: the bitmap it dithered when it started, from the disk", "picture:atkinson away"},
+    // HexaPaint's strokes and shapes, pulled with the pointer as the
+    // desktop's checks pull them.  They come after the viewer's, so that
+    // the activities before them are as they were.
+    {"raising HexaPaint", "menu pick:paint away"},
+    {"HexaPaint: the pencil pulled across the canvas", "pull:10,10,60,40 away"},
+    {"HexaPaint: the brush, in gray", "tool:1 pattern:3 pull:20,60,100,70 away"},
+    {"HexaPaint: a line", "tool:3 pull:5,145,230,5 away"},
+    {"HexaPaint: an oval, and one filled",
+     "tool:6 pull:30,80,110,140 tool:7 pattern:4 pull:130,100,220,145 away"},
     {NULL}};
 
 // ---- the word, the file and the kind of an address

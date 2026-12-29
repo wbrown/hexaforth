@@ -621,14 +621,14 @@ static check CHECKS[] = {
      "  begin dup r> r@ swap >r mixed  pause\n"
      "    over r@ < while r@ oval-row\n"
      "  repeat\n"
-     "  oval-drop rdrop r> @ ;\n"
+     "  r> oval-drop r> @ ;\n"
      "variable mine  variable its  variable out\n"
      ": nested ( w h -- s )\n"
      "  0 out !  dup >r oval-first\n"
      "  begin dup out mixed  60 40 mine walked 9 7 mine walked 2drop\n"
      "    over r@ < while r@ oval-row\n"
      "  repeat\n"
-     "  oval-drop rdrop out @ ;\n"
+     "  r> oval-drop out @ ;\n"
      "101 51 its walked 101 51 nested =  20 13 its walked 20 13 nested =  60 40 its walked 0 =", 3, {-1, -1, 0}},
     // Two tasks take the rows of an oval each, and each pauses at every
     // row, so that both are always partway through one.  The task takes its
@@ -644,7 +644,7 @@ static check CHECKS[] = {
      "  begin dup r> r@ swap >r mixed  pause\n"
      "    over r@ < while r@ oval-row\n"
      "  repeat\n"
-     "  oval-drop rdrop r> @ ;\n"
+     "  r> oval-drop r> @ ;\n"
      ": other ( -- ) 60 40 its walked right @ <> if 1 wrong +! then 1 times +! ;\n"
      "60 40 mine walked right !  240 150 mine walked\n"
      "' other 128 128 rec spawn\n"
@@ -653,8 +653,27 @@ static check CHECKS[] = {
      ": rows. ( w h -- )\n"
      "  dup >r oval-first\n"
      "  begin dup .  over r@ < while r@ oval-row repeat\n"
-     "  oval-drop rdrop ;\n"
+     "  r> oval-drop ;\n"
      "7 1 rows. 1 5 rows. 9 6 rows.", 0, {0}, "7 1 1 1 9 7 5 "},
+    // A definition that an error ends has laid code.  After `attempt` has
+    // caught the error, code goes on from where that definition began: a
+    // second such definition begins where the first did.  The text that
+    // was being read when the error came is still the source afterwards,
+    // so it ends at the error, and each `try` is the last word of its line.
+    {"an error in a definition gives back the code it laid",
+     ": try s\" : zz 1 2 3 qqqq\" ['] evaluate attempt >r 2drop r> ;\n"
+     "try\n"
+     "cp @ try\n"
+     "drop cp @ =", 2, {-13, -1}},
+    // m/mod is u/mod with a step for each bit of the quotient, and m2* is
+    // the step: it doubles a remainder and its quotient, and adds.
+    {"m/mod leaves the remainder and the quotient", "17 5 m/mod  65535 7 m/mod  5 9 m/mod  0 3 m/mod", 8,
+     {2, 3, 1, 9362, 5, 0, 0, 0}},
+    {"m/mod gives what u/mod gives, at the limits of a cell and over a range",
+     ": s? ( u m -- f ) 2dup m/mod 2swap u/mod rot = -rot = and ;\n"
+     ": sw ( -- n ) 0  200 1 do 5000 0 do i j s? 0= - 7 +loop loop ;\n"
+     "-1 -1 s?  -2 -1 s?  -1 dup 1 rshift s?  0 1 s?  sw", 5, {-1, -1, -1, -1, 0}},
+    {"m2* doubles a remainder and its quotient, and adds", "3 2 1 7 m2*  1 2 0 7 m2*", 4, {0, 5, 2, 4}},
     // The longest line the tools type (TYPED_MOST, nucleus.h).  Its last
     // character is a number, which is lost if the machine reads less.
     {"a line as long as the machine reads is read whole", FULL_LINE, 2, {1, 2}},

@@ -150,6 +150,12 @@ header code-off
     cp @ over uncoded  dup cp !  room-from
     roomiest  dup cp !  room-from < 0= d# 8 -throw ;
 
+\ an error ended a definition: what it laid is zero, and its
+\ page has that room again
+header code-back
+: code-back ( -- )
+    state @ if  cp @ thisxt @ uncoded  thisxt @ cp !  then ;
+
 header code-free
 : code-free ( -- n ) \ bytes with no code, of the pages past page 1
     page-kept  SCRATCH0 CODE-BASE - >r

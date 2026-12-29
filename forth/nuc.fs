@@ -435,6 +435,21 @@ W32+? [if]
 [then]
 ;
 
+header m2*
+: m2* ( s q k M -- s' q' ) \ twice the number q*M + s, plus k
+    >r  swap dup + >r  over + +  r>
+    over r@ u< if rdrop exit then
+    1+ swap r>  over invert over + invert nip nip  swap
+;
+
+\ Each bit of q takes three cells of the return stack.
+header m/mod
+: m/mod ( u M -- s q ) \ u/mod, a step for each bit of q
+    2dup u< if drop d# 0 exit then
+    over >r swap d# 1 rshift  over >r swap  m/mod
+    r> r> d# 1 and swap m2*
+;
+
 \ Unicode-friendly ACCEPT contibuted by Matthias Koch
 
 : delchar ( addr len -- addr len )
