@@ -210,11 +210,13 @@ enable_testing()
 
 # How long a test may run before it is stopped and fails, so that a hung
 # test (a machine running wild, a desktop that never comes up) does not
-# hang check.  Tests on the host take seconds and QEMU's take minutes; each
-# limit is at least ten times that.  A test that hits its limit has hung,
-# or has got much slower, which is worth looking into either way.  What a
-# test needs built may take as long as building does.
+# hang check.  Tests on the host take seconds, one that tries every case of
+# something takes tens of seconds, and QEMU's take minutes; each limit is
+# at least ten times that.  A test that hits its limit has hung, or has got
+# much slower, which is worth looking into either way.  What a test needs
+# built may take as long as building does.
 set(TEST_SECONDS 60)
+set(EVERY_CASE_SECONDS 300)
 set(QEMU_TEST_SECONDS 600)
 set(BUILD_SECONDS 3600)
 

@@ -76,6 +76,7 @@ The drawing words are all in `display.fs`, `gfx.fs` and `shapes.fs`. Where one t
     fill-oval   ( x y w h -- )          the oval that fills that box
     frame-oval  ( x y w h -- )          its outline, one pixel wide
     line        ( x0 y0 x1 y1 p -- )    a line, with a pen of p by p pixels
+    fill-poly   ( a n -- )              the polygon whose n corners are at a
     draw-char   ( c x y -- )
     draw-chars  ( a i u x y -- )        u characters starting at character i of the cells at a
     copy-bits   ( bitmap sx sy dx dy w h -- )
@@ -83,9 +84,13 @@ The drawing words are all in `display.fs`, `gfx.fs` and `shapes.fs`. Where one t
 
 `fill-rect`, `frame-rect` and `hline` leave plain white or black as the pattern, so set the pattern again before the next `pat-rect`. The patterns are `p-white`, `p-black`, `p-gray`, `p-ltgray` and `p-dkgray`. `pat-rect`, the ovals and `line` draw in the current mode: `copy-mode`, which a window's port starts in, `or-mode`, `xor-mode` or `bic-mode`.
 
-An oval fills its box, which may be any size, odd or even each way. A pixel is in it if the pixel's centre is inside the ellipse that touches the four sides of the box. The box's middle row and column (the middle two, where the number is even) are in it from end to end as well, so a thin oval still reaches the ends of its box. A program that needs an oval's rows for work of its own gives a word to `oval-rows ( i*x w h xt -- j*x )`. It runs xt, a word of `( i*x n -- j*x )`, with how many pixels each row has, from the middle row out, and has nothing of its own on the data stack while xt runs. xt may take the rows of another oval, and may call `pause`.
+An oval fills its box, which may be any size, odd or even each way. A pixel is in it if the pixel's centre is inside the ellipse that touches the four sides of the box. The box's middle row and column (the middle two, where the number is even) are in it from end to end as well, so a thin oval still reaches the ends of its box. A program that needs an oval's rows for work of its own takes them one at a time, from the middle row out. `oval-first ( w h -- ... u n )` starts at the middle row, `oval-row ( ... u n h -- ... u' n' )` goes to the next row out, and `oval-drop ( ... u n -- )` ends it. The top two cells are always `u`, how many rows there are from this row to the one opposite it, both counted, and `n`, how many pixels the row has, and the last row is the one whose `u` is `h`. The cells under those two are the oval's own, and how many there are depends on the machine. Everything is on the data stack, so between two rows the program may take the rows of another oval, and may call `pause`.
 
 A line runs from its first place to its second, both included, and the pen's top left pixel is at each place along it. Every pixel the pen covers is drawn once, so a line can be inverted. A line between the same two places the other way round may differ from it by a pixel here and there.
+
+A polygon's corners are cells at `a`, an x and then a y for each, and they turn one way all round. A corner is a place between pixels: the corner x y is the top left of pixel x y. A pixel is in the polygon if its centre is inside, or on an edge that has the inside to its right, so two polygons that share an edge share no pixel and leave none between them. `fill-poly` takes a few cells of memory while it draws and gives them back, and it throws -8 where there are none.
+
+A shape is drawn only where its arithmetic holds on every machine. Its places are no further from the port's origin than `FARTHEST` each way, and an oval's box and a line's pen are at most `BOX-MOST` pixels each way (`shapes.fs` gives both). A shape outside these is not drawn.
 
 `mono font !` and `sans font !` choose the font. A port starts with the system's plain font, which on the desktop is `mono`, so that is what `draw` gets. Both fonts are 16 pixels high. A `mono` character is 8 pixels wide, and in `sans` each character has its own width, so `chars-width ( a i u -- n )` gives the width of some text. The `x y` of text is its top left. In `draw`, `text-or` is true, so text adds its black to what is already there and leaves the rest alone, which is enough because the window has just been made white. `0 text-or !` makes text paint its white as well, which is what text over a pattern needs.
 

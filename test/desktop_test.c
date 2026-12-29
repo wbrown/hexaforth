@@ -28,7 +28,9 @@
 // with the VM that watches the heap (bench/heap.c), that VM's report is
 // printed.  If BOOTED is set, the memory of a machine started from its ROM
 // alone is written to the file it names once every application has been
-// picked from the menu, and so compiled (deskcheck.c, desk_begins).
+// picked from the menu, and so compiled (deskcheck.c, desk_begins), and the
+// program ends there: a report that reads that memory does not wait on the
+// checks, or fail with them.
 //
 
 #include <stdio.h>
@@ -54,6 +56,10 @@ int main(int argc, char *argv[]) {
     setvbuf(stdout, NULL, _IOLBF, 0);   // line-buffer stdout, so everything printed before that has been written
     tables_are(argv[5]);
     desk on = deskvm_start(argv[1], argv[2], argv[3], argv[4], argv[6], argc > 7, argc > 8);
+    // With BOOTED set the program is run for the memory of the machine as
+    // it booted, which a report reads (booted-NAME).  That is written when
+    // every application has been picked, and the checks are not run.
+    if (getenv("BOOTED")) return(!desk_begins(&on));
     int failed = desk_checks(&on);
     if (on.empty) {
         bool right = deskvm_blocks && deskvm_blocks == deskvm_blocks_told && !deskvm_blocks_wrong;

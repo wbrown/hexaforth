@@ -47,8 +47,11 @@
 // Compares the two images' words by length alone, whether or not any work
 // ran them.  It prints each word whose length differs, the ones that grew
 // most first, and then how many words grew and how many shrank, and by how
-// many instructions.  A word that only one image has is left out.  It
-// fails if no word's length differs.
+// many instructions.  After those it prints the words that only IS has and
+// the words that only WAS has, the longest first, each with its length, and
+// how many instructions each list is: code that a change added or took out
+// is in those two lists and not among the words that grew.  It fails if no
+// word's length differs and each image has only words the other has.
 //
 // compared --profiles WAS.txt IS.txt
 //
@@ -186,8 +189,28 @@ static int by_growth(const void* a, const void* b) {
     return(strcmp(x->name, y->name));
 }
 
-// Prints each word that both images have and whose length differs, and the
-// totals.  Returns the number of such words.
+// Prints the words that only one image has and that have code, the longest
+// first, each with its length.  `which` is the image that has them: 0 for
+// WAS and 1 for IS.  LINES is in order of growth, where a word only IS has
+// grew by its length and a word only WAS has shrank by its length, so the
+// longest are first in that order for IS and last for WAS.  Stores in
+// `*long_in_all` the instructions they are, and returns how many there are.
+static long only_in(int which, long* long_in_all) {
+    long found = 0;
+    *long_in_all = 0;
+    for(long k=0; k < lines; k++) {
+        const line* l = &LINES[which ? k : lines - 1 - k];
+        if (!l->in[which] || l->in[!which] || !l->size[which]) continue;
+        if (!found++) printf("\n%-24s %6s\n", which ? "only the second has" : "only the first has", "long");
+        printf("%-24s %6ld\n", l->name, l->size[which]);
+        *long_in_all += l->size[which];
+    }
+    return(found);
+}
+
+// Prints each word that both images have and whose length differs, then
+// the words that only one image has, and the totals.  Returns the number
+// of words printed.
 static long lengths(void) {
     long differ = 0, grew = 0, shrank = 0, more = 0, fewer = 0;
     qsort(LINES, lines, sizeof(line), by_growth);
@@ -200,8 +223,13 @@ static long lengths(void) {
         if (l->size[1] > l->size[0]) grew++, more += l->size[1] - l->size[0];
         else shrank++, fewer += l->size[0] - l->size[1];
     }
+    long added, gone;
+    long new_words = only_in(1, &added), old_words = only_in(0, &gone);
     printf("\n%ld words are longer, by %ld instructions; %ld are shorter, by %ld\n", grew, more, shrank, fewer);
-    return(differ);
+    printf("%ld words are only in the second, %ld instructions; %ld are only in the first, %ld\n",
+           new_words, added, old_words, gone);
+    printf("in all the second has %+ld instructions\n", more - fewer + added - gone);
+    return(differ + new_words + old_words);
 }
 
 static int by_change(const void* a, const void* b) {
@@ -366,7 +394,7 @@ int main(int argc, char *argv[]) {
         weigh(0, argv[1], NULL, NULL, NULL);
         weigh(1, is_in, NULL, NULL, NULL);
         if (lengths()) return(0);
-        fprintf(stderr, "compared: every word is as long in both: there is nothing to compare\n");
+        fprintf(stderr, "compared: both have the same words, each as long in both: there is nothing to compare\n");
         return(1);
     }
     weigh(0, argv[1], argv[2], NULL, NULL);

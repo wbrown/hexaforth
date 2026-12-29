@@ -41,6 +41,7 @@
 #include "deskcheck.h"
 #include "dither.h"
 #include "gray.h"
+#include "lines.h"
 #include "ovals.h"
 #include "tables.h"
 #include "../util/bluenoise.h"
@@ -854,19 +855,9 @@ static void dot(int x, int y) {
     for(int row=y; row < y + pen; row++) span(x, x + pen, row);
 }
 
-// Draws a line of dots from x0, y0 to x1, y1.
-static void line_of_dots(int x0, int y0, int x1, int y1) {
-    int dx = abs(x1 - x0), sx = x1 < x0 ? -1 : 1;
-    int dy = -abs(y1 - y0), sy = y1 < y0 ? -1 : 1;
-    int err = dx + dy;
-    for(int x=x0, y=y0; ; ) {
-        dot(x, y);
-        if (x == x1 && y == y1) return;
-        int e2 = 2 * err;
-        if (e2 >= dy) err += dy, x += sx;
-        if (e2 <= dx) err += dx, y += sy;
-    }
-}
+// Draws a line of dots from x0, y0 to x1, y1: a dot at each place of the
+// line (lines.h).
+static void line_of_dots(int x0, int y0, int x1, int y1) { line_places(x0, y0, x1, y1, dot); }
 
 // box() sets up the rectangle between two corners, which an oval fills.
 static int bx0, by0, bx1, by1;

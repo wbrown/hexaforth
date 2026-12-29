@@ -1,8 +1,9 @@
 //
 // display_test IMAGE.hex FORTH [SEED]
 //
-// Tests the drawing words in forth/display.fs, and the ovals and lines in
-// forth/shapes.fs, against the same drawing done one pixel at a time.
+// Tests the drawing words in forth/display.fs, and the ovals, lines and
+// polygons in forth/shapes.fs, against the same drawing done one pixel at
+// a time.
 //
 // It is a contrastive test.  The text typed at the machine is also read
 // here, a word at a time, and drawn on a model of the screen that has one
@@ -22,7 +23,15 @@
 // the text to type, starting from a freshly initialized display.  After
 // the text is typed, every pixel of the display is read out of the
 // machine's memory and compared, and the machine must have left nothing on
-// its stack.
+// its stack.  The memory that is free must also be where it was: a word
+// that takes memory to work in gives it back (himem and hitop,
+// forth/machine.fs).
+//
+// Everything is done twice.  The first time the port in use is the
+// display's.  The second time it is a port with a bitmap of its own, as
+// big as the display and in memory (bitmap-port), which the same words
+// draw in: the pixels compared are that bitmap's, and no cell of the
+// display may change.
 //
 // After the listed checks come random steps, the same every time for a
 // given seed.  Each step is typed at the machine in the state the previous
@@ -34,15 +43,24 @@
 // asked of each pixel.  Every box of up to OVAL_MOST pixels a side is
 // filled and outlined, and random ovals follow, each after a random step
 // like those above, so they meet every kind of clip, mode and pattern.
+// Random lines and polygons follow in the same way: a line is a pen at
+// each place of the line (lines.h), and a pixel is in a polygon by its
+// centre (fill_poly(), below).
+//
+// A shape drawn by chance in white, or outside the clip, changes nothing
+// that is seen, and then nothing was compared.  So two random shapes in
+// three are drawn to be seen: black, inverting what is there, over a pixel
+// that can be drawn (shape_begun(), below).  The test fails if one of
+// those changed nothing.
 //
 // A picture drawn in the source (icons.fs) is also typed at the machine,
 // and the bits the machine compiles for it are compared with what the
 // source draws (picture_laid(), below).
 //
 // It prints how many checks and steps it made and how many pixels it
-// compared.  It also prints, for each of the four drawing words, how many
-// steps changed something visible.  It fails if that number is 0 for any
-// of them, because then that word was not tested.
+// compared.  It also prints, for each of the four drawing words and each
+// kind of shape, how many steps changed something visible.  It fails if
+// that number is 0 for any of them, because then that word was not tested.
 //
 
 #include <ctype.h>
@@ -53,6 +71,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "nucleus.h"
+#include "lines.h"
 #include "ovals.h"
 #include "tables.h"
 
@@ -61,7 +80,10 @@
 #define SCREEN  ((size_t)W * H)
 #define STEPS   300             // the number of random steps
 #define OVALS   200             // the number of random ovals
-#define LINES   200             // the number of random lines
+#define CORNERS_MOST 12         // the most corners of a polygon
+#define STACK_MOST (2 * CORNERS_MOST + 8)       // the most values the model's stack holds
+#define POLYS   300             // the number of random polygons
+#define LINES   200            // the number of random lines
 #define LINE_MOST 7             // a line is drawn to every place this near, in each direction
 #define PEN_MOST 6              // with every pen of up to this many pixels
 #define ALIGNED 200            // the number of random copies by whole cells
@@ -141,6 +163,57 @@ static check SAID[] = {
     {"a line in a port that starts elsewhere, cut by the clip rectangle",
      "100 50 origin!  20 15 100 60 clip!  0 0 140 90 6 line  140 0 0 80 1 line"},
     {"a line clipped to what is not a frame", CORNERS "re rgn-clip!  10 10 300 160 9 line"},
+    // A line takes no memory, so one many times as long as the screen is
+    // drawn as a short one is.
+    {"lines from far above the screen to far below it, steep and thick",
+     "10 -8000 300 8000 3 line  400 8000 20 -8000 1 line  200 -8000 210 8000 12 line"},
+    {"shallow lines from far to the left of the screen to far to its right",
+     "-8000 10 8000 300 1 line  8000 20 -8000 200 5 line"},
+    {"a line that ends above the screen, and one that starts below it", "10 -8000 300 -20 4 line  10 8000 300 400 4 line"},
+    {"a long line cut by the clip rectangle", "100 50 200 100 clip!  10 -8000 300 8000 6 line  -8000 100 8000 110 2 line"},
+
+    // Polygons.
+    {"a triangle, its corners given one way round and the other",
+     "10 10 120 40 50 130 3 poly  210 10 250 130 320 40 3 poly"},
+    {"a polygon that is a rectangle", "10 20 110 20 110 70 10 70 4 poly"},
+    {"a triangle that starts at each of its corners",
+     "10 10 60 30 20 80 3 poly  160 30 120 80 110 10 3 poly  220 80 210 10 260 30 3 poly"},
+    {"a triangle with a level top, and one with a level bottom", "10 10 110 10 40 90 3 poly  150 90 250 90 190 10 3 poly"},
+    {"a diamond, whose sides turn in the same row", "100 10 180 90 100 170 20 90 4 poly"},
+    {"a polygon of eight corners", "60 10 110 10 150 50 150 90 110 130 60 130 20 90 20 50 8 poly"},
+    {"corners along an edge, and one given twice", "10 10 60 10 110 10 110 60 110 110 60 60 6 poly  200 10 200 10 260 40 210 90 4 poly"},
+    {"triangles that share edges, xor-mode: no pixel is in two, and none is in neither",
+     "xor-mode  100 100 20 30 170 10 3 poly  100 100 170 10 230 120 3 poly\n"
+     "100 100 230 120 90 190 3 poly  100 100 90 190 20 30 3 poly"},
+    {"long thin triangles", "10 10 400 14 200 13 3 poly  10 40 14 300 12 150 3 poly  30 40 400 300 31 42 3 poly"},
+    {"polygons of no height and of no width", "10 10 100 10 50 10 3 poly  10 20 10 90 10 50 3 poly  40 40 1 poly  50 50 90 90 2 poly"},
+    {"a triangle of gray, over gray, or-mode", GROUND "or-mode  p-dkgray pattern !  30 20 200 60 80 150 3 poly"},
+    {"a polygon off every side of the screen", "-60 -40 700 -50 900 500 -80 600 4 poly"},
+    // A polygon takes the same memory whatever its height.
+    {"a polygon many times as high as the screen", "100 -8000 400 100 250 8000 3 poly"},
+    {"a polygon that is all above the screen, and one all below it", "10 -8000 300 -700 200 -10 3 poly  10 8000 300 700 200 400 3 poly"},
+    {"a polygon many times as high as the clip rectangle", "100 50 200 100 clip!  -500 -8000 600 20 900 8000 100 7000 4 poly"},
+    {"a polygon with an edge that goes left nearly as far as it goes down, both many times the screen",
+     "8000 -8000 -7500 8000 8000 8000 3 poly"},
+
+    // The limits of a shape (shapes.fs): at each it is drawn, and one
+    // past each it is not.
+    {"lines to the last places of the space, each way",
+     "10 10 8191 300 2 line  300 20 -8192 200 1 line  20 30 100 8191 3 line  40 300 200 -8192 1 line"},
+    {"lines to a place past the space are not drawn",
+     "10 10 8192 300 2 line  300 20 -8193 200 1 line  20 30 100 8192 3 line  40 300 200 -8193 1 line"},
+    {"a line from a place past the space is not drawn", "8192 10 20 300 2 line  30 -8193 200 40 1 line"},
+    {"a pen of the most pixels", "-900 -900 -880 -890 1024 line"},
+    {"a pen of one more is not drawn", "-900 -900 -880 -890 1025 line"},
+    {"ovals of the most pixels each way", "-500 -600 1024 1024 fill-oval  100 -900 30 1024 frame-oval  -900 40 1024 60 frame-oval"},
+    {"an oval of one more is not drawn", "-500 -600 1025 1024 fill-oval  -500 -600 1024 1025 fill-oval  100 -900 30 1025 frame-oval"},
+    {"an oval whose box starts past the space is not drawn", "-8193 10 100 100 fill-oval  10 8192 100 100 frame-oval"},
+    {"a polygon with corners at the last places of the space", "-8192 -8192 8191 8191 -8192 8191 3 poly"},
+    {"a polygon with a corner past the space is not drawn",
+     "-8193 -8192 8191 8191 -8192 8191 3 poly  -8192 -8192 8191 8192 -8192 8191 3 poly"},
+    {"a polygon in a port that starts elsewhere, cut by the clip rectangle",
+     "100 50 origin!  20 15 100 60 clip!  0 0 140 20 90 110 3 poly"},
+    {"a polygon clipped to what is not a frame", CORNERS "re rgn-clip!  10 10 300 60 120 170 3 poly"},
 
     // The origin and the clip rectangle.
     {"a rectangle in a port that starts elsewhere", "100 50 origin!  10 20 100 50 pat-rect"},
@@ -306,6 +379,20 @@ static int through(int how, int was, int is) {
 static int low(int a, int b) { return(a < b ? a : b); }
 static int high(int a, int b) { return(a > b ? a : b); }
 
+// The limits of a shape, from the source that sets them (shapes.fs): one
+// with a place further out than the farthest, or with a box or a pen of
+// more pixels than the most, is not drawn.
+static bool outside(long x, long y) {
+    static long far;
+    if (!far) far = (long)constant("shapes.fs", "FARTHEST");
+    return(x < -far || x >= far || y < -far || y >= far);
+}
+static bool too_many(long pixels) {
+    static long most;
+    if (!most) most = (long)constant("shapes.fs", "BOX-MOST");
+    return(pixels > most);
+}
+
 // Fills a rectangle with the current pattern, through the current mode.
 static void pat_rect(int x, int y, int w, int h) {
     x += ox, y += oy;
@@ -322,6 +409,7 @@ static void pat_rect(int x, int y, int w, int h) {
 // Draws the pixels of a box that `in` says are in a shape, with the
 // current pattern, through the current mode.
 static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, int w, int h) {
+    if (outside(x, y) || too_many(w) || too_many(h)) return;
     x += ox, y += oy;
     for(int yy=high(y, 0); yy < low(y + h, H); yy++) {
         for(int xx=high(x, 0); xx < low(x + w, W); xx++) {
@@ -332,28 +420,52 @@ static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, 
     }
 }
 
-// Draws a line with a pen of w by w pixels: every pixel that the pen
-// covers at some place of the line, once.  The places are those of
-// Bresenham's line, from the first end to the second.
-static void draw_line(int x0, int y0, int x1, int y1, int w) {
-    x0 += ox, y0 += oy, x1 += ox, y1 += oy;
-    const int dx = abs(x1 - x0), sx = x1 < x0 ? -1 : 1;
-    const int dy = -abs(y1 - y0), sy = y1 < y0 ? -1 : 1;
-    int err = dx + dy;
-    memset(before, 0, SCREEN);      // the pixels covered
-    for(int x=x0, y=y0; ; ) {
-        for(int yy=high(y, 0); yy < low(y + w, H); yy++) {
-            for(int xx=high(x, 0); xx < low(x + w, W); xx++) before[(size_t)yy * W + xx] = 1;
-        }
-        if (x == x1 && y == y1) break;
-        const int e2 = 2 * err;
-        if (e2 >= dy) err += dy, x += sx;
-        if (e2 <= dx) err += dx, y += sy;
+// Marks in `before` the pixels a pen of `pen` by `pen` pixels covers with
+// its top left at x, y.
+static int pen;
+static void pen_at(int x, int y) {
+    for(int yy=high(y, 0); yy < low(y + pen, H); yy++) {
+        for(int xx=high(x, 0); xx < low(x + pen, W); xx++) before[(size_t)yy * W + xx] = 1;
     }
+}
+
+// Draws a line with a pen of w by w pixels: every pixel that the pen
+// covers at some place of the line (lines.h), once.
+static void draw_line(int x0, int y0, int x1, int y1, int w) {
+    if (outside(x0, y0) || outside(x1, y1) || too_many(w)) return;
+    pen = w;
+    memset(before, 0, SCREEN);      // the pixels covered
+    line_places(x0 + ox, y0 + oy, x1 + ox, y1 + oy, pen_at);
     for(int yy=0; yy < H; yy++) {
         for(int xx=0; xx < W; xx++) {
             uint8_t* p = px + (size_t)yy * W + xx;
             if (before[(size_t)yy * W + xx] && visible(xx, yy)) *p = through(mode, *p, pattern_pixel(&patterns[filled], xx, yy));
+        }
+    }
+}
+
+// Fills a polygon of n corners, which are places between pixels.  A pixel
+// is in it if the edges that cross the row of its centre, at the centre or
+// to the left of it, are an odd number.  So a centre that is on an edge
+// belongs to the polygon on the right of the edge.
+static void fill_poly(const long* corners, int n) {
+    for(int k=0; k < n; k++) {
+        if (outside(corners[2 * k], corners[2 * k + 1])) return;
+    }
+    for(int y=0; y < H; y++) {
+        for(int x=0; x < W; x++) {
+            if (!visible(x, y)) continue;
+            const long cx = 2 * (x - ox) + 1, cy = 2 * (y - oy) + 1;    // the centre, in halves of a pixel
+            bool in = false;
+            for(int k=0; k < n; k++) {
+                const long *a = corners + 2 * k, *b = corners + 2 * ((k + 1) % n);
+                if (a[1] > b[1]) { const long* c = a; a = b, b = c; }
+                if (cy < 2 * a[1] || cy > 2 * b[1]) continue;           // cy is odd, so it is at neither end
+                if ((cx - 2 * a[0]) * (b[1] - a[1]) >= (b[0] - a[0]) * (cy - 2 * a[1])) in = !in;
+            }
+            if (!in) continue;
+            uint8_t* p = px + (size_t)y * W + x;
+            *p = through(mode, *p, pattern_pixel(&patterns[filled], x, y));
         }
     }
 }
@@ -459,7 +571,7 @@ static void cannot(const char* word, const char* why) {
 // arguments here as on the machine.  t" is the test's own word: it gives
 // the text up to the next " on the line.
 static void pixels_do(const char* typed) {
-    value stack[16];
+    value stack[STACK_MOST + 1];
     int sp = 0;
     reading = typed;
     for(const char* at = typed; ; ) {
@@ -486,7 +598,7 @@ static void pixels_do(const char* typed) {
         else if (!strcmp(word, "screen")) v = (value){ 's' };
         else if (!strcmp(word, "fb-w") || !strcmp(word, "fb-h")) v = (value){ 'n', word[3] == 'w' ? W : H };
         if (v.is) {
-            if (sp >= 15) cannot(word, "is more than the stack holds");
+            if (sp >= STACK_MOST) cannot(word, "is more than the stack holds");
             stack[sp++] = v;
             if (v.is == 't') stack[sp++] = (value){ 'n', 0 };           // text is a cell and which character from there is its first
             continue;
@@ -494,11 +606,23 @@ static void pixels_do(const char* typed) {
         if (!strcmp(word, "t\"")) {
             if (*at == ' ') at++;                   // skip the space after the word, which is not part of the text
             const char* close = strchr(at, '"');
-            if (!close || sp > 13) cannot(word, "has no text after it");
+            if (!close || sp > STACK_MOST - 2) cannot(word, "has no text after it");
             stack[sp++] = (value){ 'q', 0, at };
             stack[sp++] = (value){ 'n', 0 };
             stack[sp++] = (value){ 'n', close - at };
             at = close + 1;
+            continue;
+        }
+
+        // poly is the test's own word: it takes the corners and how many
+        // there are, and gives them to fill-poly.
+        if (!strcmp(word, "poly")) {
+            const long n = sp ? stack[--sp].n : 0;
+            if (n < 1 || n > CORNERS_MOST || sp < 2 * n) cannot(word, "has not the corners it takes");
+            sp -= 2 * (int)n;
+            long corners[2 * CORNERS_MOST];
+            for(int k=0; k < 2 * n; k++) corners[k] = stack[sp + k].n;
+            fill_poly(corners, (int)n);
             continue;
         }
 
@@ -595,38 +719,85 @@ static void pixels_do(const char* typed) {
 
 static int checks, steps, compared, drew, failed;
 static uint8_t* last;           // the screen at the previous comparison
+static bool in_bitmap;          // true while the port in use has a bitmap of its own, in memory
+static uint64_t bitmap_at, bitmap_stride;       // that bitmap's first cell, and the cells from a row to the next
+static uint64_t* screen_was;    // the display's cells when that port came into use
+static uint64_t heap_cells[2], heap_was[2];     // the cells that say where the free memory starts and ends, and what they held
+
+#define ACROSS  (W / CELL_BITS)                 // the cells of the display's rows that have pixels
+#define WHERE   (in_bitmap ? ", in a port with a bitmap of its own" : "")      // put after a label
 
 // Starts the machine and its display, and defines the words the test uses
 // besides the display's own: a text buffer, a word that stores a character
-// in it, a word that quotes text from the line, and five regions.
+// in it, a word that quotes text from the line, room for a polygon's
+// corners with a word that fills it, and five regions.  With in_bitmap, it
+// also makes a bitmap as big as the display, all white, and a port that
+// draws in it, and brings that port into use.
 static void display_start(void) {
     start();
     line("display-init");
     line("create tb0 64 allot  : tb tb0 0 ;  : ch 3 lshift tb0 swap char! ;");
     line(": t\" 34 parse >r  dup c> swap 1 >c 1- and  r> ;");      // from where in its cell the text is on the line
+    line("create pb %d >c allot", 2 * CORNERS_MOST);                // allot takes bytes, and >c makes cells of them
+    line(": poly dup >r 2* begin dup while 1- swap over pb + ! repeat drop  pb r> fill-poly ;");
     for(int r=0; r < REGIONS; r++) line("new-rgn constant r%c", 'a' + r);
+    // scroll-rect makes a region the first time it is used, and keeps it
+    // (scroll-update, region.fs).  A scroll of one pixel by nothing has it
+    // made now, so that the free memory compared after each check is what
+    // a word took and gave back.  A scroll leaves the pattern white.
+    line("0 0 1 1 0 0 scroll-rect  p-black pattern !");
+    if (in_bitmap) {
+        line("create tbits 0 , 0 ,  : tcells fb-w @ PXMASK + PXSHIFT rshift dup tbits 1+ !  fb-h @ * ;");
+        line(": tmade tcells dup halloc dup tbits !  swap 0 RAW>SRC -rot cells-fill ;");
+        line("tmade  tbits fb-w @ fb-h @ bitmap-port port!");
+    }
     line("%d", UNDER);
     type();
     if (machine.SP != 1 || left(0) != UNDER) {
-        printf("FAIL the machine did not start its display.  It said:\n%s\n", said);
+        printf("FAIL the machine did not start its display%s.  It said:\n%s\n", WHERE, said);
         exit(EXIT_FAILURE);
+    }
+    line("himem hitop");
+    type_more();
+    for(int n=0; n < 2; n++) heap_cells[n] = left(1 - n), heap_was[n] = fetch(heap_cells[n]);
+    if (in_bitmap) {
+        line("tbits @  tbits 1+ @");
+        type_more();
+        bitmap_at = left(1), bitmap_stride = left(0);
+        for(int y=0; y < H; y++) {
+            for(int c=0; c < ACROSS; c++) screen_was[y * ACROSS + c] = fetch(DISP_ROW(y) + c);
+        }
     }
     screen_start();
     memset(last, 0, SCREEN);
 }
 
-// Returns 1 if a pixel of the machine's display is black.
+// Returns 1 if a pixel of the bitmap the machine draws in is black: the
+// display's, or that of the port made for the test.
 static int machine_pixel(int x, int y) {
-    uint64_t cell = fetch(DISP_ROW(y) + x / CELL_BITS);
+    uint64_t row = in_bitmap ? bitmap_at + (uint64_t)y * bitmap_stride : (uint64_t)DISP_ROW(y);
+    uint64_t cell = fetch(row + x / CELL_BITS);
     int bit = x % CELL_BITS;
     int set = cell >> (DISP_LEFT_LOW ? bit : CELL_BITS - 1 - bit) & 1;
     return(DISP_INK_BLACK ? set : !set);
 }
 
+// Returns how many cells of the display are not what they were when the
+// port with a bitmap of its own came into use.
+static int display_touched(void) {
+    int touched = 0;
+    for(int y=0; y < H; y++) {
+        for(int c=0; c < ACROSS; c++) touched += fetch(DISP_ROW(y) + c) != screen_was[y * ACROSS + c];
+    }
+    return(touched);
+}
+
 // Types text at the machine in the state it was left in.  The text has
-// already been applied to the model.  Every pixel is then compared, and
-// the machine must have left nothing on its stack.  Returns true if
-// everything matched.  With `say`, it prints each mismatch.
+// already been applied to the model.  Every pixel is then compared.  The
+// machine must have left nothing on its stack, and its free memory where
+// it was.  In a port with a bitmap of its own, no cell of the display may
+// have changed.  Returns true if all of that held.  With `say`, it prints
+// each thing that did not.
 static bool typed_leaves(const char* label, const char* typed, bool say) {
     for(const char* row = typed; row; row = strchr(row, '\n') ? strchr(row, '\n') + 1 : NULL) {
         if (strcspn(row, "\n") > 120) {             // the machine accepts lines of at most this length
@@ -640,9 +811,17 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
 
     bool kept = machine.SP == 1 && left(0) == UNDER;
     if (!kept && say) {
-        printf("FAIL %s: the machine left %d cells, and is to leave what was there.  It said:\n%s\n",
-               label, machine.SP, said);
+        printf("FAIL %s%s: the machine left %d cells, and is to leave what was there.  It said:\n%s\n",
+               label, WHERE, machine.SP, said);
     }
+    bool given_back = fetch(heap_cells[0]) == heap_was[0] && fetch(heap_cells[1]) == heap_was[1];
+    if (!given_back && say) {
+        printf("FAIL %s%s: the free memory was from cell %llu to %llu, and is from %llu to %llu\n", label, WHERE,
+               (unsigned long long)heap_was[0], (unsigned long long)heap_was[1],
+               (unsigned long long)fetch(heap_cells[0]), (unsigned long long)fetch(heap_cells[1]));
+    }
+    int touched = in_bitmap ? display_touched() : 0;
+    if (touched && say) printf("FAIL %s%s: %d cells of the display changed\n", label, WHERE, touched);
     int differ = 0, shown = 0;
     for(int y=0; y < H; y++) {
         for(int x=0; x < W; x++) {
@@ -650,7 +829,7 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
             if (is == should) continue;
             differ++;
             if (say && shown++ < 5) {
-                if (shown == 1) printf("FAIL %s:\n", label);
+                if (shown == 1) printf("FAIL %s%s:\n", label, WHERE);
                 printf("     the pixel at %d, %d is %s and should be %s\n", x, y,
                        is ? "black" : "white", should ? "black" : "white");
             }
@@ -660,7 +839,7 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
     compared += W * H;
     if (memcmp(last, px, SCREEN)) drew++;
     memcpy(last, px, SCREEN);
-    return(kept && !differ);
+    return(kept && given_back && !touched && !differ);
 }
 
 // ---- random numbers
@@ -739,6 +918,63 @@ static void somewhere(int* x, int* y) {
     }
 }
 
+// Begins the text of a random shape, and chooses a pixel for it.  Two
+// shapes in three are drawn to be seen: black, inverting what is there,
+// and laid by whoever asked over the pixel chosen, which can be drawn, in
+// whatever clip the steps before left.  If that clip leaves no pixel that
+// can be drawn, the shape has none.  The others are anywhere, in the
+// pattern and the mode the steps before left or in ones chosen here.
+// Returns true for a shape drawn to be seen.
+static bool shape_begun(int* x, int* y) {
+    nothing_typed();
+    if (below(3)) {
+        if (!can_be_seen(x, y)) {
+            more("noclip  ");
+            *x = below(W), *y = below(H);
+        }
+        more("xor-mode  p-black pattern !  ");
+        return(true);
+    }
+    somewhere(x, y);
+    if (below(2)) more("%s  ", MODES[below(THERE(MODES))]);
+    if (below(2)) more("%s pattern !  ", PATTERNS[below(THERE(PATTERNS))]);
+    return(false);
+}
+
+// What was done with the random shapes of one kind: how many were drawn,
+// how many of them changed what is seen, how many were drawn to be seen,
+// and how many of those changed nothing, which is to be none.
+typedef struct { int drawn, seen, sure, unseen; } shapes;
+
+// Types a random shape's text, which is in `typed`, and counts it.
+static void shape_typed(shapes* of, bool sure, const char* label, int* wrong) {
+    pixels_do(typed);
+    int was = drew;
+    if (!typed_leaves(label, typed, *wrong < 5)) ++*wrong;
+    of->drawn++, of->seen += drew - was, of->sure += sure;
+    if (sure && drew == was) {
+        if (!of->unseen++) printf("FAIL %s%s: it was drawn to be seen, and nothing that is seen changed\n", label, WHERE);
+    }
+}
+
+// Prints what was done with the random shapes of one kind.
+static void shapes_said(const char* what, const shapes* of) {
+    printf("%d %s by chance%s: what could be seen changed in %d; %d were drawn to be seen, and %d of those changed nothing\n",
+           of->drawn, what, WHERE, of->seen, of->sure, of->unseen);
+}
+
+// Returns a side for a random oval's box, where `most` is the display's:
+// any size the display has, often a small one, sometimes one past the
+// display, and sometimes one of four that are fixed.
+static int oval_side(int most) {
+    switch (below(8)) {
+        case 0: return(ONE_OF(1, 2, 25, 26));
+        case 1: return(between(most + 1, most + 201));
+        case 2: case 3: return(between(1, 41));
+        default: return(between(1, most + 1));
+    }
+}
+
 // Builds one random step, which draws something or changes a drawing
 // setting.  Fills and text are the most common.
 static const char* step(void) {
@@ -812,6 +1048,33 @@ static const char* step(void) {
     return(typed);
 }
 
+// Which side of the line from a to b a place c is on.
+static long side(const long* a, const long* b, const long* c) {
+    return((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+}
+
+static int by_place(const void* a, const void* b) {
+    const long *p = a, *q = b;
+    return(p[0] != q[0] ? (p[0] > q[0]) - (p[0] < q[0]) : (p[1] > q[1]) - (p[1] < q[1]));
+}
+
+// Makes the convex polygon around n places: its corners, one way round.
+// Returns how many there are.
+static int around(long places[][2], int n, long corners[][2]) {
+    qsort(places, n, sizeof(places[0]), by_place);
+    int count = 0;
+    for(int pass=0; pass < 2; pass++) {
+        const int from = count;
+        for(int k=0; k < n; k++) {
+            const long* p = places[pass ? n - 1 - k : k];
+            while (count - from >= 2 && side(corners[count - 2], corners[count - 1], p) <= 0) count--;
+            corners[count][0] = p[0], corners[count++][1] = p[1];
+        }
+        count--;                // the last corner of a pass is the first of the other
+    }
+    return(count);
+}
+
 // ---- a picture drawn in the source, as the machine compiles it
 
 // A picture is rows of # and . in the source, and cross.fs compiles it
@@ -872,26 +1135,14 @@ static bool picture_laid(const char* dir, const char* file, const char* name) {
     return(right && !differ);
 }
 
-int main(int argc, char *argv[]) {
-    if (argc < 3) {
-        fprintf(stderr, "Usage: %s IMAGE.hex FORTH [SEED]\n", argv[0]);
-        return(1);
-    }
-    if (!W) {
-        fprintf(stderr, "this machine has no display\n");
-        return(1);
-    }
-    int given = argc > 3 ? atoi(argv[3]) : 1;
+// Makes every check on the port in use, which is the display's, or with
+// in_bitmap one that has a bitmap of its own: the listed checks, each from
+// a display freshly started, and then the steps and the shapes by chance,
+// each from where the last left things.  The steps are the same for a
+// given seed, whichever port it is.
+static void drawn_all(int given) {
     seed = 0x9e3779b97f4a7c15ull * (uint64_t)(given + 1);
     if (!seed) seed = 1;        // a zero seed would produce only zeros
-    alarm(1200);                // kill the test if the machine never stops
-
-    nucleus_is(argv[1]);
-    tables(argv[2]);
-    px = malloc(SCREEN);
-    before = malloc(SCREEN);
-    last = malloc(SCREEN);
-    for(int r=0; r < REGIONS; r++) rgn[r] = malloc(SCREEN);
 
     for(check* test = SAID; strlen(test->label); test++) {
         display_start();
@@ -901,19 +1152,8 @@ int main(int argc, char *argv[]) {
         for(size_t idx=0; idx < SCREEN; idx++) black += px[idx];
         checks++;
         if (!right) failed++;
-        printf("%s %s: %d pixels are black\n", right ? "ok  " : "FAIL", test->label, black);
-    }
-
-    // A picture drawn in the source, compiled by the machine: the picture
-    // of the tools, which is drawn in pieces side by side and is wider than
-    // 64 pixels.
-    static const char* PICTURES[][2] = { { "icons.fs", "icon-bits" } };
-    for(size_t n=0; n < sizeof(PICTURES) / sizeof(PICTURES[0]); n++) {
-        bool right = picture_laid(argv[2], PICTURES[n][0], PICTURES[n][1]);
-        checks++;
-        if (!right) failed++;
-        printf("%s the picture %s of %s, typed at the machine, is laid as the source draws it\n",
-               right ? "ok  " : "FAIL", PICTURES[n][1], PICTURES[n][0]);
+        if (right && getenv("FAILED_ONLY")) continue;      // a run that is read for what failed leaves the rest out
+        printf("%s %s%s: %d pixels are black\n", right ? "ok  " : "FAIL", test->label, WHERE, black);
     }
 
     // The random steps.  For each drawing word, count how many steps used
@@ -951,7 +1191,7 @@ int main(int argc, char *argv[]) {
     // The ovals: a screen of each height, with every width on it, and then
     // the random ones.  Each kind must have changed something visible.
     static const char* OVAL_WORDS[] = { "fill-oval", "frame-oval" };
-    int boxes = 0, ovals_seen[2] = { 0 };
+    int boxes = 0;
     for(int h=1; h <= OVAL_MOST; h++) {
         for(int kind=0; kind < 2; kind++) {
             nothing_typed();
@@ -965,29 +1205,30 @@ int main(int argc, char *argv[]) {
             if (!typed_leaves(label, typed, wrong < 5)) wrong++;
         }
     }
+    // An oval drawn to be seen is laid over its pixel: a filled one with
+    // the pixel in the middle of its box, and an outline with it in the
+    // middle of the box's top row, which is in every oval's outline.
+    shapes ovals[2] = { { 0 } };
     for(int n=0; n < OVALS; n++) {
         const char* does = step();
         pixels_do(does);
         if (!typed_leaves("the step before an oval", does, wrong < 5)) wrong++;
         const int kind = below(2);
         int x, y;
-        somewhere(&x, &y);
-        nothing_typed();
-        if (below(2)) more("%s pattern !  ", PATTERNS[below(THERE(PATTERNS))]);
-        more("%d %d %d %d %s", x - ox, y - oy, ONE_OF(1, 2, 9, 25, 26, 60, 151, 300, 512),
-             ONE_OF(1, 2, 5, 25, 26, 77, 120, 342), OVAL_WORDS[kind]);
+        const bool sure = shape_begun(&x, &y);
+        const int w = oval_side(W), h = oval_side(H);
+        if (sure) x -= w / 2, y -= kind ? 0 : h / 2;
+        const size_t from = typed_len;
+        more("%d %d %d %d %s", x - ox, y - oy, w, h, OVAL_WORDS[kind]);
         char label[64];
-        snprintf(label, sizeof(label), "oval %d, %.40s", n, typed);
-        pixels_do(typed);
-        int was = drew;
-        if (!typed_leaves(label, typed, wrong < 5)) wrong++;
-        ovals_seen[kind] += drew - was;
+        snprintf(label, sizeof(label), "oval %d, %.40s", n, typed + from);
+        shape_typed(&ovals[kind], sure, label, &wrong);
     }
 
     // The lines: from one place to every place of a square around it, with
     // a pen of each size, a screen to a pen, and then random ones, each
     // after a random step.
-    int lines = 0, lines_seen = 0;
+    int lines = 0;
     for(int w=1; w <= PEN_MOST; w++) {
         nothing_typed();
         more("noclip 0 0 origin! copy-mode p-white pattern ! 0 0 %d %d pat-rect xor-mode p-black pattern !", W, H);
@@ -1003,28 +1244,67 @@ int main(int argc, char *argv[]) {
         pixels_do(typed);
         if (!typed_leaves(label, typed, wrong < 5)) wrong++;
     }
+    // A line drawn to be seen starts at its pixel, which the pen covers.
+    shapes lined = { 0 };
     for(int n=0; n < LINES; n++) {
         const char* does = step();
         pixels_do(does);
         if (!typed_leaves("the step before a line", does, wrong < 5)) wrong++;
         int x, y;
-        somewhere(&x, &y);
-        nothing_typed();
-        if (below(2)) more("%s pattern !  ", PATTERNS[below(THERE(PATTERNS))]);
+        const bool sure = shape_begun(&x, &y);
+        const size_t from = typed_len;
         more("%d %d %d %d %d line", x - ox, y - oy, x - ox + between(-300, 301), y - oy + between(-200, 201),
              ONE_OF(1, 1, 2, 4, 12, 40));
         char label[80];
-        snprintf(label, sizeof(label), "line %d, %.60s", n, typed);
-        pixels_do(typed);
-        int was = drew;
-        if (!typed_leaves(label, typed, wrong < 5)) wrong++;
-        lines_seen += drew - was;
+        snprintf(label, sizeof(label), "line %d, %.60s", n, typed + from);
+        shape_typed(&lined, sure, label, &wrong);
     }
-    printf("%d lines, to every place within %d with each pen to %d pixels, and %d by chance: what could be seen changed in %d\n",
-           lines, LINE_MOST, PEN_MOST, LINES, lines_seen);
+    printf("%d lines, to every place within %d with each pen to %d pixels%s\n", lines, LINE_MOST, PEN_MOST, WHERE);
+    shapes_said("lines", &lined);
+
+    // The polygons: each goes around some random places in a box, with its
+    // corners one way round or the other and starting from any of them,
+    // and is drawn after a random step.  One drawn to be seen has three of
+    // its places at corners of the box, so that the pixel at the box's
+    // first corner is inside it.
+    shapes polys = { 0 };
+    int corners_drawn = 0;
+    for(int n=0; n < POLYS; n++) {
+        const char* does = step();
+        pixels_do(does);
+        if (!typed_leaves("the step before a polygon", does, wrong < 5)) wrong++;
+        int x, y;
+        const bool sure = shape_begun(&x, &y);
+        const int w = ONE_OF(3, 12, 60, 200, 500), h = ONE_OF(3, 12, 60, 200, 340);
+        long places[CORNERS_MOST][2], corners[CORNERS_MOST + 2][2];
+        const int count = ONE_OF(3, 3, 3, 5, 9);
+        for(int k=0; k < count; k++) places[k][0] = x - ox + below(w), places[k][1] = y - oy + below(h);
+        if (sure) {
+            places[0][0] = x - ox, places[0][1] = y - oy;
+            places[1][0] = x - ox + w, places[1][1] = y - oy;
+            places[2][0] = x - ox, places[2][1] = y - oy + h;
+        }
+        const int many = around(places, count, corners);
+        if (many < 1) continue;                 // every place was the same one
+        const size_t from = typed_len;
+        const int first = below(many), way = below(2);
+        for(int k=0; k < many; k++) {
+            const long* c = corners[(way ? first + k : first + many - k) % many];
+            more("%ld %ld ", c[0], c[1]);
+        }
+        more("%d poly", many);
+        char label[96];
+        snprintf(label, sizeof(label), "polygon %d, %.76s", n, typed + from);
+        shape_typed(&polys, sure, label, &wrong);
+        corners_drawn += many;
+    }
+    printf("the polygons had %d corners in all\n", corners_drawn);
+    shapes_said("polygons", &polys);
 
     // Copies by whole cells, near enough that most are over themselves,
-    // each after a random step.
+    // each after a random step.  Two in three are made to where a pixel can
+    // be drawn, if the clip leaves one: a copy that is all clipped away
+    // compares nothing.
     int aligned_seen = 0;
     for(int n=0; n < ALIGNED; n++) {
         const char* does = step();
@@ -1032,9 +1312,15 @@ int main(int argc, char *argv[]) {
         if (!typed_leaves("the step before a copy by whole cells", does, wrong < 5)) wrong++;
         int w = between(1, 301), h = between(1, 81);
         int sx = between(0, W - w + 1), sy = between(0, H - h + 1);
+        int across = CELL_BITS * between(-3, 4), down = between(-9, 10);
+        int x, y;
+        if (below(3) && can_be_seen(&x, &y)) {          // the source is to be on the screen, and the pixel in what is copied to
+            const int first = high(0, x - w + 1 - across), last_x = low(W - w, x - across);
+            const int top = high(0, y - h + 1 - down), last_y = low(H - h, y - down);
+            if (first <= last_x && top <= last_y) sx = between(first, last_x + 1), sy = between(top, last_y + 1);
+        }
         nothing_typed();
-        more("copy-mode  screen %d %d %d %d %d %d copy-bits", sx - ox, sy - oy,
-             sx + CELL_BITS * between(-3, 4) - ox, sy + between(-9, 10) - oy, w, h);
+        more("copy-mode  screen %d %d %d %d %d %d copy-bits", sx - ox, sy - oy, sx + across - ox, sy + down - oy, w, h);
         char label[80];
         snprintf(label, sizeof(label), "copy %d, %.60s", n, typed);
         pixels_do(typed);
@@ -1042,19 +1328,62 @@ int main(int argc, char *argv[]) {
         if (!typed_leaves(label, typed, wrong < 5)) wrong++;
         aligned_seen += drew - was;
     }
-    printf("%d copies by whole cells: what could be seen changed in %d\n", ALIGNED, aligned_seen);
+    printf("%d copies by whole cells%s: what could be seen changed in %d\n", ALIGNED, WHERE, aligned_seen);
 
-    failed += wrong;
-    bool all_seen = seen[0] && seen[1] && seen[2] && seen[3] && ovals_seen[0] && ovals_seen[1] && lines_seen && aligned_seen;
-    printf("%d ovals, each of every box to %d by %d, and %d by chance: what could be seen changed in %d fills and %d outlines\n",
-           boxes, OVAL_MOST, OVAL_MOST, OVALS, ovals_seen[0], ovals_seen[1]);
-    printf("%s %d steps by chance, each from where the last left the display: %d not as they should be; "
+    printf("%d ovals, each of every box to %d by %d%s\n", boxes, OVAL_MOST, OVAL_MOST, WHERE);
+    shapes_said("filled ovals", &ovals[0]);
+    shapes_said("ovals' outlines", &ovals[1]);
+    // Every drawing word and every kind of shape must have changed what is
+    // seen, and so must every shape that was drawn to be seen.
+    bool all_seen = seen[0] && seen[1] && seen[2] && seen[3] && aligned_seen &&
+                    ovals[0].seen && ovals[1].seen && lined.seen && polys.seen &&
+                    !ovals[0].unseen && !ovals[1].unseen && !lined.unseen && !polys.unseen;
+    printf("%s %d steps by chance%s, each from where the last left things: %d not as they should be; "
            "what could be seen changed in %d of %d fills, %d of %d texts, %d of %d copies and %d of %d scrolls\n",
-           wrong || !all_seen ? "FAIL" : "ok  ", STEPS, wrong,
+           wrong || !all_seen ? "FAIL" : "ok  ", STEPS, WHERE, wrong,
            seen[0], tried[0], seen[1], tried[1], seen[2], tried[2], seen[3], tried[3]);
+    failed += wrong + !all_seen;
+}
 
-    printf("the display, cells of %d bits, %d by %d, seed %d: %d checks and %d steps, %d failed; "
+int main(int argc, char *argv[]) {
+    if (argc < 3) {
+        fprintf(stderr, "Usage: %s IMAGE.hex FORTH [SEED]\n", argv[0]);
+        return(1);
+    }
+    if (!W) {
+        fprintf(stderr, "this machine has no display\n");
+        return(1);
+    }
+    int given = argc > 3 ? atoi(argv[3]) : 1;
+    alarm(1200);                // kill the test if the machine never stops
+
+    nucleus_is(argv[1]);
+    tables(argv[2]);
+    px = malloc(SCREEN);
+    before = malloc(SCREEN);
+    last = malloc(SCREEN);
+    screen_was = malloc((size_t)H * ACROSS * sizeof(uint64_t));
+    for(int r=0; r < REGIONS; r++) rgn[r] = malloc(SCREEN);
+
+    drawn_all(given);
+
+    // A picture drawn in the source, compiled by the machine: the picture
+    // of the tools, which is drawn in pieces side by side and is wider than
+    // 64 pixels.
+    static const char* PICTURES[][2] = { { "icons.fs", "icon-bits" } };
+    for(size_t n=0; n < sizeof(PICTURES) / sizeof(PICTURES[0]); n++) {
+        bool right = picture_laid(argv[2], PICTURES[n][0], PICTURES[n][1]);
+        checks++;
+        if (!right) failed++;
+        printf("%s the picture %s of %s, typed at the machine, is laid as the source draws it\n",
+               right ? "ok  " : "FAIL", PICTURES[n][1], PICTURES[n][0]);
+    }
+
+    in_bitmap = true;
+    drawn_all(given);
+
+    printf("the display and a bitmap in memory, cells of %d bits, %d by %d, seed %d: %d checks and %d steps, %d failed; "
            "%d pixels compared with the same drawn a pixel at a time\n",
            CELL_BITS, W, H, given, checks, steps, failed, compared);
-    return(failed || !compared || !all_seen);
+    return(failed || !compared);
 }

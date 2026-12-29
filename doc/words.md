@@ -249,6 +249,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `scratch-back` | `( x -- )` | the scratch from x on is given back |
 | `[']` | `( "name" -- )` | immediate |
 | `code-on` | `( -- )` | after the code there is past page 1 |
+| `file-room` | `( -- )` |  |
 | `code-room` | `( -- )` |  |
 | `code-off` | `( ia -- )` |  |
 | `code-free` | `( -- n )` | bytes with no code, of the pages past page 1 |
@@ -640,10 +641,13 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 
 | Word | Stack | Description |
 |---|---|---|
-| `oval-rows` | `( i*x w h xt -- j*x )` |  |
+| `oval-first` | `( w h -- ww over u n )` | the middle row |
+| `oval-row` | `( ww over u n h -- ww over' u' n' )` | the next out |
+| `oval-drop` | `( ww over u n -- )` |  |
 | `fill-oval` | `( x y w h -- )` | in the pattern and the mode |
 | `frame-oval` | `( x y w h -- )` |  |
 | `line` | `( x0 y0 x1 y1 p -- )` |  |
+| `fill-poly` | `( a n -- )` |  |
 
 ## wm.fs
 

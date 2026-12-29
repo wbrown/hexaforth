@@ -52,7 +52,14 @@ void nucleus_is(const char* path) {
     }
     stop_at = nothing_at();
     nucleus_path = path;
+    // What is typed at the machine always ends with the word that stops it.
+    // So a machine that runs on without reading a key, or that reads one
+    // when it has read all it was typed, would never stop: it is stopped
+    // there, and reported (vm_stopped.h).
     stops_from_env();
+    if (!STOPS.budget) STOPS.budget = STOP_BUDGET_DEFAULT;
+    STOPS.at_end = 1;
+    STOPS.on = 1;
     start();
     line("' quit");
     type();

@@ -348,9 +348,9 @@ desk deskvm_start(const char* image, const char* disk, const char* pictures, con
     nucleus_is(image);
     start();
     if (rom_only) memset((uint8_t*)machine.memory + KROM_BYTES, 0, MEM_BYTES - KROM_BYTES);
-    // Besides a halt, two things stop the machine (vm_stopped.h): running
-    // an address that was never written, and running past the budget.
-    if (!STOPS.budget) STOPS.budget = STOP_BUDGET_DEFAULT;
+    // Besides a halt and what stops any machine a test types at
+    // (nucleus.c), running an address that was never written stops this
+    // one (vm_stopped.h).
     stops_watch_code(&machine);
     stopped_short = stopped_wrong;
     disk_is(disk, copy);

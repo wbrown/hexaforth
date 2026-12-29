@@ -431,6 +431,7 @@ meta t' dotted t' 'block-said tvar! target
 \ before it is typed.
 header include-named
 : include-named ( label -- ) \ the source of that label
+    file-room
     LABEL-CELLS halloc  tuck LABEL-CELLS cells-move  dup >r
     line-ends  dup ctype space  true line-said !
     dup ['] source-blocks catch

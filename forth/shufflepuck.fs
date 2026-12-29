@@ -302,10 +302,15 @@ create beside 0 ,
 
 \ Half an oval's width at each row from its middle, 0 to ry.  It
 \ has rx pixels each side of its middle and ry above and below.
-: reach, ( a n -- a' ) u2/ over ! 1+ ;
 : reaches ( rx ry to -- )
-    -rot  2* 1+ swap 2* 1+ swap             ( to w h )
-    ['] reach, oval-rows drop
+    >r  2* 1+ swap 2* 1+ swap               ( w h ) ( R: to )
+    dup >r oval-first
+    begin
+        2dup u2/ swap u2/  r> r@ swap >r + !
+        over r@ < while
+        r@ oval-row
+    repeat
+    oval-drop rdrop rdrop
 ;
 
 \ for each row from the middle, half the width

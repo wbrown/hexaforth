@@ -14,6 +14,12 @@
 #                   inverted.  What it leaves on the display is compared
 #                   with what the reference VM leaves there when the same is
 #                   typed at it
+#   bench-shapes    bench/shapes.fs: ovals filled, small, middling and
+#                   nearly the size of the smallest display, and one
+#                   outlined; lines, a stroke of two places, a shallow one,
+#                   a steep one, and two with a broad pen; and polygons, of
+#                   three, eight and four corners.  Its display is compared
+#                   as bench-draw's is
 #   bench-dither    bench/dither.fs: the Mandrill read from a disk a block
 #                   at a time, as the system reads it, and dithered, from
 #                   its three samples and from its grays, at its own size
@@ -49,8 +55,8 @@
 #                   and fetches Musashi, which is the 68000
 #   gates           how big the CPU is beside a Z80 and a 68000
 #
-#   bench           bench-draw, bench-dither, bench-gray, bench-view and
-#                   bench-m68k
+#   bench           bench-draw, bench-shapes, bench-dither, bench-gray,
+#                   bench-view and bench-m68k
 #
 # One is counted on the reference VM, in instructions:
 #
@@ -273,6 +279,22 @@ function(bench_on NAME)
         set_property(GLOBAL APPEND PROPERTY DRAW_KEPT
                      COMMAND ${KEEP} draw-${NAME}-${LAT} ${NUC} ${J}.txt ${BENCH}/draw.fs)
 
+        set(J ${BB}/shapes-${NAME}-${LAT})
+        add_custom_command(
+                OUTPUT            ${J}.txt
+                COMMAND           ${T}/tb run ${NUC} ${BENCH_DISKS} ${J}.mem < ${BENCH}/shapes.fs > ${J}.out 2> ${J}.err
+                COMMAND           hexaforth ${NUC} ${BENCH_DISKS} ${J}.vm < ${BENCH}/shapes.fs > ${J}.vm.out 2>&1
+                COMMAND           bench_check ${NUC} display ${J}.vm ${J}.mem ${J}.err shapes "${ON}"
+                                    small-oval oval large-oval outline stroke shallow steep diagonal broad
+                                    triangle octagon quad
+                                    > ${J}.txt 2> ${J}.check
+                COMMAND           ${REMOVE} ${J}.mem ${J}.vm
+                DEPENDS           ${WANTS} hexaforth bench/shapes.fs
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY SHAPES_FIGURES ${J}.txt)
+        set_property(GLOBAL APPEND PROPERTY SHAPES_KEPT
+                     COMMAND ${KEEP} shapes-${NAME}-${LAT} ${NUC} ${J}.txt ${BENCH}/shapes.fs)
+
         foreach(DITHER ${DITHERS})
             string(REPLACE ":" ";" DITHER ${DITHER})
             list(GET DITHER 0 PIC)
@@ -411,6 +433,26 @@ function(bench_on NAME)
             DEPENDS           ${K}/work
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
+    # Where the shapes' clocks go (shapes-costs-NAME): bench/shapes.fs typed
+    # at the machine's counting VM, and then the cost of each word, loop and
+    # variable, in build/bench/shapes-costs-NAME/.  `disasm_hex IMAGE.hex
+    # NAME --counts` reads the work there, to say how often each instruction
+    # of a word was run.
+    set(K ${BB}/shapes-costs-${NAME})
+    add_custom_command(
+            OUTPUT            ${K}/work
+            COMMAND           ${MKDIR} ${K}
+            COMMAND           ${WITH} RUN_WORK=${K}/work
+                                $<TARGET_FILE:counting> ${NUC} < ${BENCH}/shapes.fs > ${K}/typed.out 2>&1
+            DEPENDS           counting machine-${NAME} ${NUC} bench/shapes.fs
+            VERBATIM)
+    add_custom_target(shapes-costs-${NAME}
+            COMMAND           ${ECHO} "the shapes, cells of ${CELL} bits:"
+            COMMAND           costs ${NUC} ${BUILD}/${NAME}/nuc.tables ${BUILD}/${NAME}/nuc.sizes ${K}/work ${K}
+            COMMAND           ${KEEP} shapes-costs ${NUC} ${K}/work ${BENCH}/shapes.fs ${K}/paths.txt ${K}/loops.txt ${K}/vars.txt
+            DEPENDS           ${K}/work
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
     # What a game costs (playing-NAME): the game's source typed at the
     # machine that boots from a disk, and then a fixed game of it
     # (bench/shufflepuck.fs), on the counting VM.  In build/bench/playing-NAME/
@@ -504,7 +546,7 @@ endif()
 # them, each under the image it is of (KEEP): every time, since a figure
 # that is already kept is not kept again.  The 68000's are of no image of
 # this machine's, and change only when its program does.
-foreach(KIND DRAW DITHER GRAY VIEW)
+foreach(KIND DRAW SHAPES DITHER GRAY VIEW)
     get_property(${KIND}_FIGURES GLOBAL PROPERTY ${KIND}_FIGURES)
     get_property(${KIND}_KEPT GLOBAL PROPERTY ${KIND}_KEPT)
     string(TOLOWER ${KIND} KIND_OF)
@@ -529,8 +571,9 @@ function(figures TARGET)                                # and the kinds it print
     endforeach()
 endfunction()
 figures(bench-draw DRAW)
+figures(bench-shapes SHAPES)
 figures(bench-dither DITHER)
 figures(bench-gray GRAY)
 figures(bench-view VIEW)
 figures(bench-m68k M68K)
-figures(bench DRAW DITHER GRAY VIEW M68K)
+figures(bench DRAW SHAPES DITHER GRAY VIEW M68K)

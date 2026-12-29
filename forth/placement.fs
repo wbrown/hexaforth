@@ -115,17 +115,21 @@ header code-on
 : got-to ( page -- ia ) \ page is its first instruction
     dup d# 12 rshift pages + @ ?dup if nip then ;
 
-\ where the page past page 1 with the most room has got to
+: roomier ( ia ia' -- ia'' ) \ the one whose page has more room
+    2dup room-from swap room-from > if nip else drop then ;
+
+\ where the page with the most room has got to: page 1, or one
+\ of the pages past it
 : roomiest ( -- ia )
-    page-kept  CODE-BASE dup got-to         ( page ia )
-    begin
-        swap h# 1000 + swap
-        over CODE-BASE CODE-SIZE + xor
-    while
-        over got-to  2dup room-from swap room-from >
-        if nip else drop then
+    page-kept  h# 1000 got-to  CODE-BASE    ( ia page )
+    begin dup CODE-BASE CODE-SIZE + xor while
+        tuck got-to roomier  swap h# 1000 +
     repeat
-    nip ;
+    drop ;
+
+\ a file begins: its code goes on the page with the most room
+header file-room
+: file-room ( -- ) cp-kept @ if exit then  roomiest cp ! ;
 
 \ before a definition (newpage?, nuc.fs): off a page that has
 \ less room than one is begun with (cpr), if one has more

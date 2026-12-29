@@ -21,7 +21,7 @@ Nothing stops and nothing is reported. The result is wrong only when two tasks m
 
 ### An oval came out wrong, and the whole test suite passed
 
-An oval is worked out a row at a time, and a word given by the caller runs on each row (`oval-rows`, `shapes.fs`). With 16-bit cells, a large oval's sums take two cells each. The first version kept every value in variables, on all three machines. The second had them on the stacks, except for a large oval on 16 bits, which still used eight fixed cells:
+An oval is worked out a row at a time (`oval-row`, `shapes.fs`). With 16-bit cells, a large oval's sums take two cells each. The first version kept every value in variables, on all three machines. The second had them on the stacks, except for a large oval on 16 bits, which still used eight fixed cells:
 
 ```forth
 : oval2-row ( k less -- k' less' ) \ to the next row out
@@ -118,7 +118,7 @@ The first version on the stacks took 60,900 cycles for that oval. It called `2ov
 ## How to do it
 
 - **Ask which values are needed at all.** Many variables hold something that one instruction can work out again, or that is already part of the port.
-- **Run a word on each item.** `oval-rows` takes a word and runs it on each row, with nothing of its own on the data stack while that word runs. The caller's values stay under each row's length, so neither side needs a variable. The alternative, a word that starts an oval and another that gives the next row, forces the oval to be kept somewhere between the two calls.
+- **Leave what is carried under what is used.** `oval-row` goes from one row of an oval to the next. The row's two numbers are the top two cells, and the oval's sums stay under them from call to call, so the caller works on the top of the stack between rows, and neither side needs a variable or a word passed in.
 - **Split the work into passes that need fewer values.** The aligned copy needed eight values for a row with two ends and a middle. One pass needs six.
 - **Go down a column instead of across a row** when that leaves less to carry. The narrow rectangle's three variables (two masks and a count) went away this way (`narrow-rect`, `display.fs`).
 - **Give values that are stepped together the same shape.** In an oval, a row and a step inwards are each "add d to the total, and dd to d", so one word does both (`added`, `shapes.fs`).

@@ -1,8 +1,8 @@
-\ apps.fs - the applications and their pages, the front one first
+\ apps.fs - the applications and their pages, the front
+\ one first
 meta 1 sys-page target  require text.fs
 require tasks.fs  require winplace.fs
-require term.fs
-meta 3 small-page target  require calc.fs
+require term.fs  require calc.fs
 meta 3 sys-page target  require see.fs
 meta 1 sys-page target  require edit.fs
 meta 2 sys-page target  require tiff.fs

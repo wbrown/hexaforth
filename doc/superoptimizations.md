@@ -276,13 +276,12 @@ A name is packed into cells at five bits per character, and the first cell holds
 
 ### Each pixel of a line once
 
-`line` (`shapes.fs`) draws the pixels a square pen covers along a line, each of them once. A dot of the pen at every place draws most of a thick line's pixels as many times as the pen is wide. Two ways without that were timed against the dots, over slopes and pens: a run for each row, found by going along the line twice, once some rows behind; and only the pixels each row adds. Neither was the fastest everywhere, so each kind of line has what is fastest for it:
+`line` (`shapes.fs`) draws the pixels a square pen covers along a line, each of them once. A dot of the pen at every place draws most of a thick line's pixels as many times as the pen is wide.
 
 - A level or an upright line is one rectangle.
-- A thick pen draws a run for each row (`swept-rows`).
-- A pen of one pixel follows the line once (`path-rows`). Where the line goes down at least as far as across, every row has one pixel, and the loop is only that (`steep-line`).
+- Any other line is taken a run at a time: the places it has in one row, or in one column where it goes down more than across. A run draws what the pen newly covers there, which is a row or a column as long as the run and the pen, and a block beside it (`across-runs`, `down-runs`).
 
-A column is counted from the port's own left side, and as minus its x in a line to the left. The words that draw a row then need nothing under the run but the row and the pen.
+A line drawn this way takes no memory, and between two runs it keeps only where the next one starts, which is the port's origin while the line is drawn. It was timed against a run for each row, found by going along the line twice, once some rows behind (`bench-shapes`), and it is the slower of the two: a run for each row calls the word that draws a row once a row, and this calls a word that draws a rectangle once or twice a run.
 
 ### Decide outside the loop
 

@@ -323,6 +323,7 @@ machine_tool(region_test test/region_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(dither_test test/dither_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(tiff_test test/tiff_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(display_test test/display_test.c test/tables.c ${TYPED_SOURCES})
+machine_tool(ovals_test test/ovals_test.c ${TYPED_SOURCES})
 machine_tool(gray_test test/gray_test.c test/dither.c ${TYPED_SOURCES})
 machine_tool(game_test test/game_test.c test/tables.c ${TYPED_SOURCES})
 machine_tool(desktop_test test/desktop_test.c ${DESK_SOURCES} ${TYPED_SOURCES})
@@ -403,6 +404,15 @@ function(machine_tests NAME)
         machine_test(display-${NAME}-${SEED} ${NAME} display_test ${NUC} forth ${SEED})
         machine_test(gray-${NAME}-${SEED} ${NAME} gray_test ${NUC} ${SEED})
     endforeach()
+    # The rows of an oval in every box the display holds, against the
+    # definition of an oval asked of each pixel (test/ovals_test.c).
+    machine_test(ovals-${NAME} ${NAME} ovals_test ${NUC})
+    set_tests_properties(ovals-${NAME} PROPERTIES TIMEOUT ${EVERY_CASE_SECONDS})
+    # No word that draws reaches `pause`.  A word that draws keeps its place
+    # in the port while it works, so no other task may draw before it is
+    # done (test/kernel_test.c, never).
+    machine_test(drawing-never-pauses-${NAME} ${NAME} kernel_test ${NUC} ${AT}/nuc.tables never pause ${AT}/nuc.sizes
+                 display.fs region.fs gfx.fs shapes.fs)
 
     # The desktop, with the system's disk for it (system); and the pictures'
     # disk as its second, which has the Mandrill.  The test keeps its
