@@ -514,13 +514,14 @@ report(size
         COMMAND           ${KEEP} size ${KERNEL_FILE}.bin ${KERNEL_FILE}.size.txt)
 
 # The desktop on QEMU with a display: the target NAME boots the kernel last
-# said (kernel) with a disk, the pictures' disk, the games' disk, a
-# keyboard and a pointer.
+# said (kernel) with a disk, the pictures' disk, the games' disk, the
+# demos' disk, a keyboard and a pointer.
 # The disk is its own, a copy of FROM: it is made of that when that is made
 # again, and is otherwise as the desktop left it.  The machine's disks are
 # its block devices in the order of their places (forth/virt-disk.fs), so
 # each is said its place: the disk it is given or starts from in the first,
-# and the pictures' and the games', which nothing writes to, in the next.
+# and the pictures', the games' and the demos', which nothing writes to, in
+# the next.
 set(SLOW_READ)
 if(DISK)
     set(SLOW_READ ",throttling.bps-read=${RATE}")
@@ -539,6 +540,8 @@ function(desktop_shown NAME CELL FROM)
                                 -device virtio-blk-device,drive=hd1,bus=virtio-mmio-bus.1
                                 -drive "file=${GAMES},if=none,format=raw,id=hd2,readonly=on${SLOW_READ}"
                                 -device virtio-blk-device,drive=hd2,bus=virtio-mmio-bus.2
+                                -drive "file=${DEMOS},if=none,format=raw,id=hd3,readonly=on${SLOW_READ}"
+                                -device virtio-blk-device,drive=hd3,bus=virtio-mmio-bus.3
                                 -device virtio-keyboard-device -device virtio-tablet-device
                                 -kernel ${KERNEL_FILE}.elf
             DEPENDS           ${KB}/${NAME}.img

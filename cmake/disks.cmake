@@ -79,6 +79,18 @@ add_custom_command(
 add_custom_target(games DEPENDS ${GAMES})
 owned(games ${GAMES})
 
+# The demos' disk: demoscene applications, given to the desktop in the same
+# way and compiled from its menu when picked.
+set(DEMOS ${BUILD}/demos.img)
+set(DEMOS_SOURCES ${CMAKE_SOURCE_DIR}/forth/demoscene.fs)
+add_custom_command(
+        OUTPUT            ${DEMOS}
+        COMMAND           ${MKDIR} ${BUILD}
+        COMMAND           mkdisk --disk ${DEMOS} ${DEMOS_SOURCES} > ${BUILD}/demos.log 2>&1
+        DEPENDS           mkdisk ${DEMOS_SOURCES})
+add_custom_target(demos DEPENDS ${DEMOS})
+owned(demos ${DEMOS})
+
 # The Mandrill as one-sample gray TIFFs, using the dither's own grays: at
 # full size, and at half size.  bench/grays.c writes them; the benchmarks
 # have them on a disk of their own, and demo-time times the desktop with
