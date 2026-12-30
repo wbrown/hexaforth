@@ -94,8 +94,7 @@ A shape is drawn only where its arithmetic holds. On every machine its places ar
 
 A machine with 16-bit cells works an oval out in single cells, from the ratio of the box's sides, and has limits of its own for one (`shapes.fs` gives each):
 
-- A box up to `EXACT-MOST` pixels high is exact. A taller one is worked from a ratio near that of its sides, in terms that fit a cell, and a row of it may be one pixel out at each end. Where that ratio is the sides' own, as a circle's is, the taller one is exact too.
-- A box over `TALL-MOST` high is drawn only if the ratio is the sides' own.
+- A box up to `EXACT-MOST` pixels high, or whose ratio reduces to terms up to `EXACT-MOST` (as a circle's does), is exact. A taller one is worked from `w` squared in units of `h` squared over `TALL-MOD`, and a row of it may be one pixel out at each end.
 - A box under `FLAT-ROWS` high is drawn only if it is no wider than the table `flat-most` has for its height.
 
 `oval-first` takes any box, and its rows are an oval's for a box that `fill-oval` draws.

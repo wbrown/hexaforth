@@ -29,8 +29,6 @@
 //     So where the number of such boxes differs, the machine keeps the rows
 //     of each box in its memory, and each row is compared here: a row of a
 //     box whose ratio is not its own may have 2 pixels more or 2 fewer.
-//   - It draws a box over TALL-MOST high only if the ratio is the sides'
-//     own.
 //   - It draws a box under FLAT-ROWS high only if it is no wider than the
 //     table flat-most has for its height.
 //
@@ -51,7 +49,7 @@
 #define KEPT_CELLS  10944       // the cells of the machine's memory that hold the rows kept at a time
 
 static int BOX_MOST;                        // the most pixels a box has each way (shapes.fs)
-static int EXACT_MOST, TALL_MOST, FLAT_ROWS;    // the limits of a machine with 16-bit cells (shapes.fs),
+static int EXACT_MOST, FLAT_ROWS;           // the limits of a machine with 16-bit cells (shapes.fs),
 static int64_t* flat_most;                  // and the widest box it draws of each height under FLAT_ROWS
 
 static uint64_t kept;           // where the machine keeps rows, on a machine with 16-bit cells
@@ -73,9 +71,8 @@ static int own_ratio(int w, int h) {
 // Returns true if the library draws the oval of w by h.
 static int drawn(int w, int h) {
     if (w > BOX_MOST || h > BOX_MOST) return(0);
-    if (CELL_BITS >= 32) return(1);
-    if (h < FLAT_ROWS) return(w <= flat_most[h]);
-    return(h <= TALL_MOST || own_ratio(w, h));
+    if (CELL_BITS >= 32 || h >= FLAT_ROWS) return(1);
+    return(w <= flat_most[h]);
 }
 
 // Returns true if a row of the box may be a pixel out at each end.
@@ -200,7 +197,7 @@ static void at_the_limits(int wide, int high) {
     height_tested(BOX_MOST, 1, BOX_MOST);
     if (CELL_BITS >= 32) return;
     for(int h=1; h <= BOX_MOST; h++) {
-        const int a_side = h == FLAT_ROWS || h == EXACT_MOST || h == EXACT_MOST + 1 || h == TALL_MOST || h == TALL_MOST + 1;
+        const int a_side = h == FLAT_ROWS || h == EXACT_MOST || h == EXACT_MOST + 1;
         if (h >= FLAT_ROWS && !a_side) continue;
         if (h > high) height_tested(h, 1, BOX_MOST);
         else if (wide < BOX_MOST) height_tested(h, wide + 1, BOX_MOST);
@@ -228,7 +225,6 @@ int main(int argc, char *argv[]) {
     tables_are(argv[2]);
     BOX_MOST = (int)constant("shapes.fs", "BOX-MOST");
     EXACT_MOST = (int)constant("shapes.fs", "EXACT-MOST");
-    TALL_MOST = (int)constant("shapes.fs", "TALL-MOST");
     FLAT_ROWS = (int)constant("shapes.fs", "FLAT-ROWS");
     table("shapes.fs", "flat-most", &flat_most, FLAT_ROWS);
     start();

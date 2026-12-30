@@ -217,8 +217,9 @@ static check SAID[] = {
     {"flat ovals: the widest that cells of 16 bits draw 4 rows high and 14, one wider than each, and the widest of all, 15 high",
      "-200 10 662 4 fill-oval  -200 30 663 4 fill-oval  -300 50 1001 14 frame-oval\n"
      "-300 80 1002 14 frame-oval  -300 110 1024 15 frame-oval"},
-    {"tall ovals: the tallest that cells of 16 bits draw whatever its sides, one taller, and one taller whose sides are as 1 to 2",
-     "10 -200 295 545 fill-oval  -150 -250 295 546 fill-oval  320 -250 273 546 frame-oval"},
+    {"tall ovals whose sides do not reduce, and one whose sides are as 1 to 2",
+     "10 -200 295 545 fill-oval  -150 -250 295 546 fill-oval\n"
+     "-100 -250 543 546 frame-oval  320 -250 273 546 frame-oval"},
     {"a tall oval whose sides are as 5 to 4, and a circle of the most pixels", "-400 -300 1000 800 frame-oval  -500 -500 1024 1024 fill-oval"},
     {"a polygon with corners at the last places of the space", "-8192 -8192 8191 8191 -8192 8191 3 poly"},
     {"a polygon with a corner past the space is not drawn",
@@ -429,19 +430,16 @@ static bool may_be_out(long w, long h) {
 
 // The limits a machine with 16-bit cells has for an oval besides
 // (shapes.fs): a box under FLAT-ROWS high is drawn only if it is no wider
-// than the table flat-most has for its height, and a box over TALL-MOST
-// high only if the ratio it is worked from is the sides' own.
+// than the table flat-most has for its height.
 static bool beyond(long w, long h) {
-    static long rows, tall;
+    static long rows;
     static int64_t* flat;
     if (!rows) {
         rows = (long)constant("shapes.fs", "FLAT-ROWS");
-        tall = (long)constant("shapes.fs", "TALL-MOST");
         table("shapes.fs", "flat-most", &flat, (int)rows);
     }
-    if (CELL_BITS >= 32 || w < 1 || h < 1) return(false);
-    if (h < rows) return(w > flat[h]);
-    return(h > tall && !own_ratio(w, h));
+    if (CELL_BITS >= 32 || w < 1 || h < 1 || h >= rows) return(false);
+    return(w > flat[h]);
 }
 
 // Returns true for the two pixels at an end of a row of an oval: the last
