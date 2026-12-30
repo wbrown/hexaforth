@@ -17,6 +17,12 @@ if echo "$command" | grep -qE "(^|&&|;)\s*rm\s"; then
     exit 2
 fi
 
+# Block destructive git working-tree discard / history reset without user confirmation
+if echo "$command" | grep -qE "(^|&&|;)\s*git\b.*([[:space:]](checkout[[:space:]]+--|restore\b|reset[[:space:]]+--hard|clean[[:space:]]+-[a-zA-Z]*f))"; then
+    echo "ERROR: Do not discard working-tree changes with 'git checkout --', 'git restore', 'git reset --hard', or 'git clean -f'. Run 'git diff' first and ask the user before discarding changes." >&2
+    exit 2
+fi
+
 # Block decorated/scaffolded bash. Commands must be BARE so they match the
 # allowlist and auto-approve. Decoration (echo headers, && chaining, piping
 # into a pager) defeats prefix-matching and forces a manual confirmation every
@@ -86,10 +92,16 @@ if echo "$bare" | grep -q '<'; then
     exit 2
 fi
 
-# Programs that search, slice, count, compare, script or debug, as the
-# command itself, or after `env` and what it sets
-if echo "$bare" | grep -qE '(^|;)[[:space:]]*(env[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)?(rg|ack|ag|sort|uniq|tr|cut|wc|diff|cmp|comm|xargs|printf|tee|lldb|gdb|python[0-9.]*|perl|ruby|node)([[:space:]]|$)'; then
-    echo "ERROR: Don't use rg/ack/ag, sort, uniq, tr, cut, wc, diff, cmp, comm, xargs, printf, tee, a debugger or a scripting language in Bash. Read files with the Read tool; ask the tree's tools (disasm_hex-N with --typed and --counts, typed-N word, the targets examine, compiling-N, peephole, pairs, profile), and extend one if none answers." >&2
+# Block cmake -P / cmake -E scripting and shell-command wrappers
+if echo "$bare" | grep -qE '(^|;)[[:space:]]*cmake([[:space:]]+[^[:space:]]+)*[[:space:]]+-(P|E)([[:space:]]|$)'; then
+    echo "ERROR: Do not use 'cmake -P' or 'cmake -E' to script or run commands in Bash. Read files with the Read tool and run bare build or tool commands." >&2
+    exit 2
+fi
+
+# Programs that search, slice, count, compare, script, debug or spawn a subshell,
+# as the command itself, or after `env` and what it sets
+if echo "$bare" | grep -qE '(^|;)[[:space:]]*(env[[:space:]]+([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)?(sh|bash|zsh|dash|ksh|eval|rg|ack|ag|sort|uniq|tr|cut|wc|diff|cmp|comm|xargs|printf|tee|lldb|gdb|python[0-9.]*|perl|ruby|node)([[:space:]]|$)'; then
+    echo "ERROR: Don't use a subshell (sh/bash/zsh/eval), rg/ack/ag, sort, uniq, tr, cut, wc, diff, cmp, comm, xargs, printf, tee, a debugger or a scripting language in Bash. Read files with the Read tool; ask the tree's tools (disasm_hex-N with --typed and --counts, typed-N word, the targets examine, compiling-N, peephole, pairs, profile), and extend one if none answers." >&2
     exit 2
 fi
 

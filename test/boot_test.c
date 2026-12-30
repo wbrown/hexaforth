@@ -139,6 +139,8 @@ static check CHECKS[] = {
      NULL},
     {"the ROM alone, and the disk: the scratch when the file is read", true, DISK, NOTHING, "scratch @ i@", true, 0,
      BLOCK1_SAID, 0, NULL},
+    {"the ROM alone, and the disk: the scratch is a quarter of a page", true, DISK, NOTHING,
+     "4096 scratch @ 4095 and -", true, 1024, BLOCK1_SAID, 0, NULL},
     {"the ROM alone, and the disk: the cell's name", true, DISK, NOTHING, "own-five", false, 0, BLOCK1_SAID, 0, NULL},
     {"the ROM alone, and the disk: the name of the word of the scratch", true, DISK, NOTHING, "twice", false, 0,
      BLOCK1_SAID, 0, NULL},

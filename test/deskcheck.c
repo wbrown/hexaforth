@@ -1884,11 +1884,15 @@ static int empty_lines(void) {
 // The Forth window has printed how many bytes are free for code, and the
 // bar's status must say the same.
 static bool free_shown(char* why) {
+    enum { FREE_LEAST = 400 };
     char text[COLS + 1], status[COLS + 8];
     read_grid("forth", 14, text);
     size_t digits = strspn(text, "0123456789");
     snprintf(status, sizeof status, "%.*s code free", (int)digits, text);
-    return(bar_end_is(status, why) && digits);
+    if (!bar_end_is(status, why) || !digits) return(false);
+    long bytes = strtol(text, NULL, 10);
+    snprintf(why, WHY, "%ld bytes are free for code, and at least %d must be", bytes, FREE_LEAST);
+    return(bytes >= FREE_LEAST);
 }
 
 // Picks the line after the windows, which is an application that has no

@@ -91,9 +91,12 @@
 #define OVAL_MOST 30           // every box up to this many pixels a side is drawn as an oval
 #define UNDER   12345           // the number pushed under whatever a check leaves
 
+enum { EMPTY = 9999 };          // for a check that leaves no black pixel on any screen
+
 typedef struct {
     const char* label;
     const char* typed;
+    int empty;                  // the screen height up to which no pixel is black, or 0
 } check;
 
 // Text that sets up a background to draw over, and the two regions most
@@ -114,7 +117,7 @@ static check SAID[] = {
     {"a rectangle from the first pixel of a cell to the last of the next", "64 10 128 5 pat-rect"},
     {"a rectangle off the left and the top", "-40 -40 100 60 pat-rect"},
     {"a rectangle off the right and the bottom", "-60 fb-w @ + -30 fb-h @ + 100 60 pat-rect"},
-    {"a rectangle that is not on the screen", "-200 -200 100 60 pat-rect"},
+    {"a rectangle that is not on the screen", "-200 -200 100 60 pat-rect", EMPTY},
     {"a rectangle bigger than the screen", "-10 -10 9999 9999 pat-rect"},
     {"a rectangle of gray", "p-gray pattern !  3 5 150 40 pat-rect"},
     {"a rectangle of light gray", "p-ltgray pattern !  3 5 150 40 pat-rect"},
@@ -140,7 +143,7 @@ static check SAID[] = {
     {"tall ovals, filled and outlined", "10 10 6 300 fill-oval  40 10 2 300 frame-oval  60 10 9 301 frame-oval"},
     {"ovals of one pixel, one row and one column", "10 10 1 1 fill-oval  20 10 1 1 frame-oval\n"
      "10 20 50 1 fill-oval  10 30 50 1 frame-oval  80 10 1 50 fill-oval  90 10 1 50 frame-oval"},
-    {"ovals of nothing", "10 10 0 50 fill-oval  10 10 50 0 frame-oval  10 10 -5 20 fill-oval  10 10 20 -5 frame-oval"},
+    {"ovals of nothing", "10 10 0 50 fill-oval  10 10 50 0 frame-oval  10 10 -5 20 fill-oval  10 10 20 -5 frame-oval", EMPTY},
     {"an oval of gray", "p-gray pattern !  33 17 150 90 fill-oval"},
     {"an oval, xor-mode, over gray: no pixel is drawn twice", GROUND "xor-mode  30 20 121 77 fill-oval"},
     {"an outline, xor-mode, over gray: no pixel is drawn twice", GROUND
@@ -156,7 +159,7 @@ static check SAID[] = {
     {"lines of a thick pen, down and up, to the right and to the left",
      "20 20 220 70 4 line  240 20 200 120 9 line  20 200 220 150 12 line  300 200 260 90 3 line"},
     {"a line of one place, with a pen of one pixel and a thick one", "10 10 10 10 1 line  20 20 20 20 12 line"},
-    {"a line of a pen of nothing", "10 10 50 50 0 line  10 10 50 50 -3 line"},
+    {"a line of a pen of nothing", "10 10 50 50 0 line  10 10 50 50 -3 line", EMPTY},
     {"a thick line, xor-mode, over gray: no pixel is drawn twice", GROUND
      "xor-mode  30 20 230 90 8 line  260 20 230 150 5 line  30 120 150 121 1 line"},
     {"a line of light gray", "p-ltgray pattern !  20 20 200 90 12 line"},
@@ -170,7 +173,7 @@ static check SAID[] = {
      "10 -8000 300 8000 3 line  400 8000 20 -8000 1 line  200 -8000 210 8000 12 line"},
     {"shallow lines from far to the left of the screen to far to its right",
      "-8000 10 8000 300 1 line  8000 20 -8000 200 5 line"},
-    {"a line that ends above the screen, and one that starts below it", "10 -8000 300 -20 4 line  10 8000 300 400 4 line"},
+    {"a line that ends above the screen, and one that starts below it", "10 -8000 300 -20 4 line  10 8000 300 400 4 line", 400},
     {"a long line cut by the clip rectangle", "100 50 200 100 clip!  10 -8000 300 8000 6 line  -8000 100 8000 110 2 line"},
 
     // Polygons.
@@ -187,12 +190,12 @@ static check SAID[] = {
      "xor-mode  100 100 20 30 170 10 3 poly  100 100 170 10 230 120 3 poly\n"
      "100 100 230 120 90 190 3 poly  100 100 90 190 20 30 3 poly"},
     {"long thin triangles", "10 10 400 14 200 13 3 poly  10 40 14 300 12 150 3 poly  30 40 400 300 31 42 3 poly"},
-    {"polygons of no height and of no width", "10 10 100 10 50 10 3 poly  10 20 10 90 10 50 3 poly  40 40 1 poly  50 50 90 90 2 poly"},
+    {"polygons of no height and of no width", "10 10 100 10 50 10 3 poly  10 20 10 90 10 50 3 poly  40 40 1 poly  50 50 90 90 2 poly", EMPTY},
     {"a triangle of gray, over gray, or-mode", GROUND "or-mode  p-dkgray pattern !  30 20 200 60 80 150 3 poly"},
     {"a polygon off every side of the screen", "-60 -40 700 -50 900 500 -80 600 4 poly"},
     // A polygon takes the same memory whatever its height.
     {"a polygon many times as high as the screen", "100 -8000 400 100 250 8000 3 poly"},
-    {"a polygon that is all above the screen, and one all below it", "10 -8000 300 -700 200 -10 3 poly  10 8000 300 700 200 400 3 poly"},
+    {"a polygon that is all above the screen, and one all below it", "10 -8000 300 -700 200 -10 3 poly  10 8000 300 700 200 400 3 poly", 400},
     {"a polygon many times as high as the clip rectangle", "100 50 200 100 clip!  -500 -8000 600 20 900 8000 100 7000 4 poly"},
     {"a polygon with an edge that goes left nearly as far as it goes down, both many times the screen",
      "8000 -8000 -7500 8000 8000 8000 3 poly"},
@@ -202,13 +205,13 @@ static check SAID[] = {
     {"lines to the last places of the space, each way",
      "10 10 8191 300 2 line  300 20 -8192 200 1 line  20 30 100 8191 3 line  40 300 200 -8192 1 line"},
     {"lines to a place past the space are not drawn",
-     "10 10 8192 300 2 line  300 20 -8193 200 1 line  20 30 100 8192 3 line  40 300 200 -8193 1 line"},
-    {"a line from a place past the space is not drawn", "8192 10 20 300 2 line  30 -8193 200 40 1 line"},
+     "10 10 8192 300 2 line  300 20 -8193 200 1 line  20 30 100 8192 3 line  40 300 200 -8193 1 line", EMPTY},
+    {"a line from a place past the space is not drawn", "8192 10 20 300 2 line  30 -8193 200 40 1 line", EMPTY},
     {"a pen of the most pixels", "-900 -900 -880 -890 1024 line"},
-    {"a pen of one more is not drawn", "-900 -900 -880 -890 1025 line"},
+    {"a pen of one more is not drawn", "-900 -900 -880 -890 1025 line", EMPTY},
     {"ovals of the most pixels each way", "-500 -600 1024 1024 fill-oval  100 -900 30 1024 frame-oval  -900 40 1024 60 frame-oval"},
-    {"an oval of one more is not drawn", "-500 -600 1025 1024 fill-oval  -500 -600 1024 1025 fill-oval  100 -900 30 1025 frame-oval"},
-    {"an oval whose box starts past the space is not drawn", "-8193 10 100 100 fill-oval  10 8192 100 100 frame-oval"},
+    {"an oval of one more is not drawn", "-500 -600 1025 1024 fill-oval  -500 -600 1024 1025 fill-oval  100 -900 30 1025 frame-oval", EMPTY},
+    {"an oval whose box starts past the space is not drawn", "-8193 10 100 100 fill-oval  10 8192 100 100 frame-oval", EMPTY},
     // The limits cells of 16 bits have for an oval: a wider machine draws
     // every one of these.
     {"flat ovals: the widest that cells of 16 bits draw 4 rows high and 14, one wider than each, and the widest of all, 15 high",
@@ -219,7 +222,7 @@ static check SAID[] = {
     {"a tall oval whose sides are as 5 to 4, and a circle of the most pixels", "-400 -300 1000 800 frame-oval  -500 -500 1024 1024 fill-oval"},
     {"a polygon with corners at the last places of the space", "-8192 -8192 8191 8191 -8192 8191 3 poly"},
     {"a polygon with a corner past the space is not drawn",
-     "-8193 -8192 8191 8191 -8192 8191 3 poly  -8192 -8192 8191 8192 -8192 8191 3 poly"},
+     "-8193 -8192 8191 8191 -8192 8191 3 poly  -8192 -8192 8191 8192 -8192 8191 3 poly", EMPTY},
     {"a polygon in a port that starts elsewhere, cut by the clip rectangle",
      "100 50 origin!  20 15 100 60 clip!  0 0 140 20 90 110 3 poly"},
     {"a polygon clipped to what is not a frame", CORNERS "re rgn-clip!  10 10 300 60 120 170 3 poly"},
@@ -228,11 +231,11 @@ static check SAID[] = {
     {"a rectangle in a port that starts elsewhere", "100 50 origin!  10 20 100 50 pat-rect"},
     {"a rectangle in a port that starts off the screen", "-30 -20 origin!  10 10 100 50 pat-rect"},
     {"a rectangle cut by the clip rectangle", "50 40 100 60 clip!  10 20 300 200 pat-rect"},
-    {"a rectangle outside the clip rectangle", "50 40 100 60 clip!  200 20 30 20 pat-rect"},
+    {"a rectangle outside the clip rectangle", "50 40 100 60 clip!  200 20 30 20 pat-rect", EMPTY},
     {"a clip rectangle off the screen's edges", "-20 -20 9999 9999 clip!  -40 -40 100 60 pat-rect"},
     {"the clip rectangle is in the port", "100 50 origin!  10 10 60 40 clip!  0 0 300 200 pat-rect"},
     {"a clip rectangle made smaller", "50 40 100 60 clip!  70 20 200 50 clip-to  0 0 9999 9999 pat-rect"},
-    {"a clip rectangle made nothing", "50 40 100 60 clip!  300 20 20 20 clip-to  0 0 9999 9999 pat-rect"},
+    {"a clip rectangle made nothing", "50 40 100 60 clip!  300 20 20 20 clip-to  0 0 9999 9999 pat-rect", EMPTY},
     {"no clip rectangle again", "50 40 100 60 clip!  noclip  10 20 300 200 pat-rect"},
 
     // The clip region.
@@ -244,7 +247,7 @@ static check SAID[] = {
      FRAME "rc rgn-clip!  30 30 origin!  0 0 150 60 pat-rect"},
     {"a rectangle clipped to what is not a frame", CORNERS "re rgn-clip!  0 0 9999 9999 pat-rect"},
     {"a region that is a rectangle", "40 30 200 100 ra rect-rgn  ra rgn-clip!  0 0 9999 9999 pat-rect"},
-    {"a region of nothing", "rb rgn-clip!  0 0 9999 9999 pat-rect"},
+    {"a region of nothing", "rb rgn-clip!  0 0 9999 9999 pat-rect", EMPTY},
     {"a region partly off the screen", "-50 -50 200 100 ra rect-rgn  ra rgn-clip!  0 0 9999 9999 pat-rect"},
     {"no region again", FRAME "rc rgn-clip!  0 rgn-clip!  10 20 300 200 pat-rect"},
     {"no clip is no region either", FRAME "rc rgn-clip!  noclip  10 20 300 200 pat-rect"},
@@ -260,8 +263,8 @@ static check SAID[] = {
      "sans font !  t\"  !\" 8 8 draw-chars  34 0 ch tb 1 100 8 draw-chars\n"
      "t\" #$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNO\" 8 30 draw-chars\n"
      "t\" PQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~\" 8 50 draw-chars"},
-    {"a character that is not in the font is drawn as a space", "7 0 ch 200 1 ch tb 2 20 30 draw-chars"},
-    {"text of no characters", "tb 0 20 30 draw-chars"},
+    {"a character that is not in the font is drawn as a space", "7 0 ch 200 1 ch tb 2 20 30 draw-chars", EMPTY},
+    {"text of no characters", "tb 0 20 30 draw-chars", EMPTY},
     {"text that starts in the middle of a cell", "t\" Hexaforth\" 61 30 draw-chars"},
     {"bold text", "-1 bold !  t\" Hexaforth\" 20 30 draw-chars"},
     {"italic text", "-1 italic !  t\" Hexaforth\" 20 30 draw-chars"},
@@ -892,10 +895,13 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
             exit(EXIT_FAILURE);
         }
     }
+    const bool may_take_heap = strstr(typed, "scroll-rect") || strstr(typed, "poly");
+    if (!may_take_heap) store(heap_cells[1], heap_was[0]);
     line("%d", UNDER);
     line("%s", typed);
     STOPS.sp_most = STOPS.rsp_most = 0;
     type_more();
+    if (!may_take_heap && fetch(heap_cells[1]) == heap_was[0]) store(heap_cells[1], heap_was[1]);
     const int took[2] = {STOPS.sp_most - 1, STOPS.rsp_most - word_runs_at + 1};     // less the cell under the text
     for(int s=0; s < 2; s++) {
         if (took[s] <= deepest[s]) continue;
@@ -1250,6 +1256,12 @@ static void drawn_all(int given) {
         bool right = typed_leaves(test->label, test->typed, true);
         int black = 0;
         for(size_t idx=0; idx < SCREEN; idx++) black += px[idx];
+        const bool want_empty = H <= test->empty;
+        if (!black != want_empty) {
+            printf("FAIL %s%s: %d pixels are black, and %s should be\n",
+                   test->label, WHERE, black, want_empty ? "none" : "some");
+            right = false;
+        }
         checks++;
         if (!right) failed++;
         if (right && getenv("FAILED_ONLY")) continue;      // a run that is read for what failed leaves the rest out

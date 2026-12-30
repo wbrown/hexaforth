@@ -1,4 +1,15 @@
 {
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "ask": [
+      "Edit(**/test/**)",
+      "Edit(**/.claude/**)",
+      "Edit(**/CLAUDE.md)",
+      "Edit(**/AGENTS.md)",
+      "Edit(**/cmake/**)",
+      "Edit(**/CMakeLists.txt)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
