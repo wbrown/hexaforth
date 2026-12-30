@@ -258,20 +258,36 @@ nearby-end
     over and >r  invert over @ and  r> or  over !
 ;
 
-\ n pixels from bit b of the cell at a, of a row of the pattern
+\ ---- a row's cells: n pixels from bit b of the cell at a
+
+\ n pixels from bit b: the first cell's mask, the whole cells,
+\ and the last cell's mask.  A mask of 0 is no cell.
+: spans ( b n -- m1 w m0 )
+    2dup + PXCELL > 0= if                      \ all in one cell
+        leftn swap PIXR  >r d# 0 d# 0 r> exit
+    then
+    over 0= if
+        nip  dup PXMASK and leftn  swap PXSHIFT rshift
+        d# 0 exit
+    then
+;into parts
+
+\ the same in more than one cell, with a mask for the first
+\ cell whatever b is: all of it, if b is 0
+: parts ( b n -- m1 w m0 )
+    swap >r  r@ + PXCELL -
+    dup PXMASK and leftn  swap PXSHIFT rshift  true r> PIXR
+;
+
+\ a row of the pattern
 : fast-slab ( b a row n -- )
     swap RAW>SRC >r  swap >r  swap      ( n b ) ( R: row a )
-    2dup + PXCELL > 0= if               \ all in one cell
+    2dup + PXCELL > 0= if
         swap leftn swap PIXR  r> swap r> under! drop  exit
     then
-    ?dup if
-        tuck PXCELL in-place - +        ( b n )
-        swap d# -1 swap PIXR  r> swap r@ under! 1+ >r
-    then
-    dup PXSHIFT rshift  r> swap bounds  ( n end a ) ( R: row )
-    begin 2dup xor while  r@ over ! 1+  repeat
-    drop  swap PXMASK and ?dup if leftn r@ under! then
-    drop rdrop
+    swap parts  r> swap r@ under!  1+ tuck + swap
+    begin 2dup xor while  r@ over !  1+  repeat
+    drop swap ?dup if r@ under! then  drop rdrop
 ;
 
 : cell-mode ( a mask row -- a ) \ through the mode and region
@@ -283,14 +299,9 @@ nearby-end
     2dup + PXCELL > 0= if
         swap leftn swap PIXR  r> swap r> cell-mode drop  exit
     then
-    ?dup if
-        tuck PXCELL - +
-        swap d# -1 swap PIXR  r> swap r@ cell-mode 1+ >r
-    then
-    dup PXSHIFT rshift  r> swap bounds  ( n end a ) ( R: row )
-    begin 2dup xor while  d# -1 r@ cell-mode 1+  repeat
-    drop  swap PXMASK and ?dup if leftn r@ cell-mode then
-    drop rdrop
+    swap parts  r> swap r@ cell-mode  1+ tuck + swap
+    begin 2dup xor while  d# -1 r@ cell-mode  1+  repeat
+    drop swap ?dup if r@ cell-mode then  drop rdrop
 ;
 
 header slab
@@ -386,57 +397,57 @@ BANKED? [if]
     d# 3 and *  over +  over r> +  r>
 ;
 
-meta
-:: COL-START ( x a n s -- x a ) ( R: -- end2 s end1 s )
-    s" col-ends swap >r dup >r swap >r >r" evaluate ;
-:: COL-END? ( a -- a f ) s" r> r@ swap >r over =" evaluate ;
-:: COL-MORE? ( a -- a f ) s" r> r@ swap >r over xor" evaluate ;
-:: DOWN ( a -- a' ) s" r@ +" evaluate ;
-target
-
 : col-and! ( x a n s -- )
-    COL-START
-    begin COL-MORE? while  2dup and! DOWN  repeat  rdrop rdrop
-    COL-MORE? if
+    col-ends swap >r dup >r swap >r >r
+    begin r> r@ swap >r over xor while  2dup and! r@ +  repeat
+    rdrop rdrop
+    r> r@ swap >r over xor if
         begin
-            2dup and! DOWN  2dup and! DOWN
-            2dup and! DOWN  2dup and! DOWN
-        COL-END? until
+            2dup and! r@ +  2dup and! r@ +
+            2dup and! r@ +  2dup and! r@ +
+            r> r@ swap >r over =
+        until
     then
     rdrop rdrop 2drop
 ;
 
 : col-or! ( x a n s -- )
-    COL-START
-    begin COL-MORE? while  2dup or! DOWN  repeat  rdrop rdrop
-    COL-MORE? if
+    col-ends swap >r dup >r swap >r >r
+    begin r> r@ swap >r over xor while  2dup or! r@ +  repeat
+    rdrop rdrop
+    r> r@ swap >r over xor if
         begin
-            2dup or! DOWN  2dup or! DOWN
-            2dup or! DOWN  2dup or! DOWN
-        COL-END? until
+            2dup or! r@ +  2dup or! r@ +
+            2dup or! r@ +  2dup or! r@ +
+            r> r@ swap >r over =
+        until
     then
     rdrop rdrop 2drop
 ;
 
 : col-xor! ( x a n s -- )
-    COL-START
-    begin COL-MORE? while  2dup xor! DOWN  repeat  rdrop rdrop
-    COL-MORE? if
+    col-ends swap >r dup >r swap >r >r
+    begin r> r@ swap >r over xor while  2dup xor! r@ +  repeat
+    rdrop rdrop
+    r> r@ swap >r over xor if
         begin
-            2dup xor! DOWN  2dup xor! DOWN
-            2dup xor! DOWN  2dup xor! DOWN
-        COL-END? until
+            2dup xor! r@ +  2dup xor! r@ +
+            2dup xor! r@ +  2dup xor! r@ +
+            r> r@ swap >r over =
+        until
     then
     rdrop rdrop 2drop
 ;
 
 : col! ( x a n s -- )
-    COL-START
-    begin COL-MORE? while  2dup ! DOWN  repeat  rdrop rdrop
-    COL-MORE? if
+    col-ends swap >r dup >r swap >r >r
+    begin r> r@ swap >r over xor while  2dup ! r@ +  repeat
+    rdrop rdrop
+    r> r@ swap >r over xor if
         begin
-            2dup ! DOWN  2dup ! DOWN  2dup ! DOWN  2dup ! DOWN
-        COL-END? until
+            2dup ! r@ +  2dup ! r@ +  2dup ! r@ +  2dup ! r@ +
+            r> r@ swap >r over =
+        until
     then
     rdrop rdrop 2drop
 ;
@@ -449,20 +460,6 @@ target
     and ?dup if r> r> r> col-or! else rdrop rdrop rdrop then
 ;
 
-\ n pixels from bit b: the first cell's mask, the whole cells,
-\ and the last cell's mask.  A mask of 0 is no cell.
-: spans ( b n -- m1 w m0 )
-    2dup + PXCELL > 0= if                      \ all in one cell
-        leftn swap PIXR  >r d# 0 d# 0 r> exit
-    then
-    over if
-        over PXCELL - +  swap d# -1 swap PIXR  ( n' m0 )
-    else
-        nip d# 0
-    then
-    >r  dup PXMASK and leftn  swap PXSHIFT rshift  r>
-;
-
 : strip ( a n mask -- a n ) \ a column of the pattern
     >r 2dup  pattern @ @ RAW>SRC  r> 2swap
     port-stride @ column
@@ -471,7 +468,9 @@ target
 : row-cells ( a rows w -- ) \ w whole cells of each row
     -rot port-stride @ >r  r@ * over +  r> swap >r >r
     pattern @ @ RAW>SRC -rot        ( v w a ) ( R: end stride )
-    begin  3dup swap cells-fill  DOWN COL-END?  until
+    begin
+        3dup swap cells-fill  r@ +  r> r@ swap >r over =
+    until
     2drop drop rdrop rdrop
 ;
 
@@ -582,25 +581,24 @@ BANKED? [if]
 \ from one row to the next a goes on by the stride, which is
 \ on R
 
-meta
-:: ROWS-START ( x y n rows -- b n y a ) ( R: -- stride -rows )
-    s" >r >r tuck prow r> swap >r rot r>" evaluate
-    s" r> port-stride @ >r negate >r" evaluate ;
-:: ROW-ARGS ( b n y a -- b n y b a row n ) ( R: -- a )
-    s" >r 3dup d# 7 and pattern @ + @ swap r@ -rot" evaluate ;
-:: ROW-NEXT ( b n y -- b n y' a' ) ( R: a -- )
-    s" 1+ r> r> r@ rot + swap 1+ >r" evaluate ;
-target
+: row-start ( x y n -- b n y a ) \ first row's cell and bit
+    >r tuck prow r> swap >r rot r> ;
 
 : copy-rows ( x y n rows -- )
-    ROWS-START
-    begin r@ while  ROW-ARGS fast-slab ROW-NEXT  repeat
+    >r row-start  r> port-stride @ >r negate >r
+    begin r@ while
+        >r 3dup d# 7 and pattern @ + @ swap r@ -rot  fast-slab
+        1+ r> r> r@ rot + swap 1+ >r
+    repeat
     rdrop rdrop 2drop 2drop
 ;
 
 : mode-rows ( x y n rows -- ) \ through the mode
-    ROWS-START
-    begin r@ while  ROW-ARGS slow-slab ROW-NEXT  repeat
+    >r row-start  r> port-stride @ >r negate >r
+    begin r@ while
+        >r 3dup d# 7 and pattern @ + @ swap r@ -rot  slow-slab
+        1+ r> r> r@ rot + swap 1+ >r
+    repeat
     rdrop rdrop 2drop 2drop
 ;
 
@@ -722,13 +720,10 @@ target
 
 : row-out ( b n dist a -- )
     swap >r >r swap                     ( n b ) ( R: dist a )
-    2dup + PXCELL > 0= if               \ all in one cell
+    2dup + PXCELL > 0= if
         swap leftn swap PIXR  r> swap r> copy-cell drop  exit
     then
-    ?dup if  tuck PXCELL - +  swap d# -1 swap PIXR
-        r> swap r@ copy-cell 1+ >r
-    then
-    dup PXSHIFT rshift  r> swap bounds  ( n end a ) ( R: dist )
+    swap parts  r> swap r@ copy-cell  1+ tuck + swap
     bstore @ mmask @ 0= and if
         begin 2dup xor while
             dup r@ + SHIFTED over !  1+
@@ -736,8 +731,7 @@ target
     else
         begin 2dup xor while  d# -1 r@ copy-cell  1+  repeat
     then
-    drop  swap PXMASK and ?dup if leftn r@ copy-cell then
-    drop rdrop
+    drop swap ?dup if r@ copy-cell then  drop rdrop
 ;
 
 : whole-row ( row -- ) \ all of the row that is copied
@@ -756,19 +750,15 @@ target
 
 : move-row ( b n dist a -- )
     swap >r >r swap                     ( n b ) ( R: dist a )
-    2dup + PXCELL > 0= if               \ all in one cell
+    2dup + PXCELL > 0= if
         swap leftn swap PIXR  r> swap r> move! drop  exit
     then
-    ?dup if  tuck PXCELL in-place - +  swap d# -1 swap PIXR
-        r> swap r@ move! 1+ >r
-    then
-    dup PXSHIFT rshift  r> swap bounds  ( n end a ) ( R: dist )
+    swap parts  r> swap r@ move!  1+ tuck + swap
     begin 2dup xor while
         over  meta R->IN IN+N ->R d-1 r+1 alu target
-        meta R->IN [IN] ->[T] alu target  1+ rdrop
+        meta R->IN [IN] ->[T] alu target  rdrop  1+
     repeat
-    drop  swap PXMASK and ?dup if leftn r@ move! then
-    drop rdrop
+    drop swap ?dup if r@ move! then  drop rdrop
 ;
 
 : row-direct ( row x n -- ) \ n pixels of a row, from x

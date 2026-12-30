@@ -105,7 +105,7 @@ R is an ALU input, so a value that is the same on every turn is kept there and u
 r@ nip +      (R->IN IN+N ->T d-1)       the address of the next row
 ```
 
-The end is under the distance on R, and is read once for every four cells (`COL-END?`, `display.fs`).
+The end is under the distance on R, and is read once for every four cells (`col-or!`, `display.fs`).
 
 ### A second address is the first plus a distance on R
 
