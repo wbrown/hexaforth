@@ -41,7 +41,9 @@ header to-compiler
 \ of a definition it ended is given back (code-back)
 header attempt
 : attempt ( i*x xt -- j*x 0 | i*x n )
-    catch dup if code-back  d# 0 state !  d# 0 sourceid ! then ;
+    catch dup if
+        code-back  d# 0 state !  d# 0 sourceid !
+    then ;
 
 header compiler-start
 : compiler-start ( -- ) \ once

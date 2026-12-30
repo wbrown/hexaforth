@@ -10,7 +10,8 @@ header fb-h create fb-h  meta disp-h target ,
 
 create gstate 0 , 0 ,  0 , 0 , 0 , 0 ,  0 , 0 ,  0 , 0 , 0 ,
               0 ,  0 ,  0 , 0 , 0 , 0 ,  0 ,
-              meta disp-base target ,  meta disp-stride target ,
+              meta disp-base target ,
+              meta disp-stride target ,
               meta disp-w target ,  meta disp-h target ,
 $16 constant PORT-CELLS
 
@@ -30,6 +31,7 @@ header text-or : text-or gstate c# 17 + ;  \ text adds black
 header port-bits   : port-bits   gstate c# 18 + ;
 header port-stride : port-stride gstate c# 19 + ;
 header port-w      : port-w      gstate c# 20 + ;
+
 header port-h      : port-h      gstate c# 21 + ;
 
 \ the same, compiled in line; clip0 is the rectangle asked for
@@ -380,7 +382,7 @@ BANKED? [if]
 \ over a multiple of four, and then four at a time.
 
 : col-ends ( x a n s -- x a end1 end2 s )
-    dup >r swap  2dup * >r                  ( x a s n ) ( R: s n*s )
+    dup >r swap  2dup * >r  ( x a s n ) ( R: s n*s )
     d# 3 and *  over +  over r> +  r>
 ;
 
@@ -439,7 +441,8 @@ target
     rdrop rdrop 2drop
 ;
 
-: column ( v mask a n s -- ) \ v's pixels the mask says, as above
+: column ( v mask a n s -- )
+    \ v's pixels the mask says, as above
     >r >r >r                                ( R: s n a )
     dup invert 0= if drop r> r> r> col! exit then
     dup invert  r> r> r> 3dup >r >r >r  col-and!
@@ -461,7 +464,8 @@ target
 ;
 
 : strip ( a n mask -- a n ) \ a column of the pattern
-    >r 2dup  pattern @ @ RAW>SRC  r> 2swap  port-stride @ column
+    >r 2dup  pattern @ @ RAW>SRC  r> 2swap
+    port-stride @ column
 ;
 
 : row-cells ( a rows w -- ) \ w whole cells of each row
@@ -532,7 +536,8 @@ INK-BLACK? [if] [else] 0= [then]
     drop 2drop 2drop
 ;
 
-: pat-strip ( a y rows mask -- a' y rows ) \ and to the next cell
+: pat-strip ( a y rows mask -- a' y rows )
+    \ and to the next cell
     >r 3dup r> pat-column  rot 1+ -rot ;
 
 : narrow-rect ( x y n rows -- ) \ clipped, with nothing masked
@@ -574,7 +579,8 @@ BANKED? [if]
 [else]
 
 \ ---- along the rows: n pixels from bit b of the cell at a, and
-\ from one row to the next a goes on by the stride, which is on R
+\ from one row to the next a goes on by the stride, which is
+\ on R
 
 meta
 :: ROWS-START ( x y n rows -- b n y a ) ( R: -- stride -rows )
@@ -724,7 +730,9 @@ target
     then
     dup PXSHIFT rshift  r> swap bounds  ( n end a ) ( R: dist )
     bstore @ mmask @ 0= and if
-        begin 2dup xor while  dup r@ + SHIFTED over !  1+  repeat
+        begin 2dup xor while
+            dup r@ + SHIFTED over !  1+
+        repeat
     else
         begin 2dup xor while  d# -1 r@ copy-cell  1+  repeat
     then
@@ -823,20 +831,23 @@ target
 
 BANKED? [if] [else]
 
-: upward? ( -- f ) ssy @ bdy @ < ; \ the last row is copied first
+: upward? ( -- f ) \ the last row is copied first
+    ssy @ bdy @ < ;
 
-: strides ( -- ds dd ) \ to the source's next row, and to the port's
-    sbm @ @ if sbm @ 1+ @ else port-stride @ then  port-stride @
+: strides ( -- ds dd )
+    \ to the source's next row, and to the port's
+    sbm @ @ if sbm @ 1+ @ else port-stride @ then
+    port-stride @
     upward? if >r negate r> negate then
 ;
 
-\ The cells c past the first, in the row that is copied first, and
-\ where a is after the last row
+\ The cells c past the first, in the row that is copied first,
+\ and where a is after the last row
 : cells-at ( c -- ds s dd a end )
-    upward? if bh @ 1- else d# 0 then >r                ( R: row )
-    dup ssx @ PXSHIFT rshift +  ssy @ r@ + src-row +    ( c s )
-    swap bdx @ PXSHIFT rshift +  bdy @ r> + row +       ( s a )
-    >r  strides >r swap r>  r>                      ( ds s dd a )
+    upward? if bh @ 1- else d# 0 then >r              ( R: row )
+    dup ssx @ PXSHIFT rshift +  ssy @ r@ + src-row +  ( c s )
+    swap bdx @ PXSHIFT rshift +  bdy @ r> + row +     ( s a )
+    >r  strides >r swap r>  r>  ( ds s dd a )
     over bh @ * over +
 ;
 
@@ -868,7 +879,7 @@ BANKED? [if] [else]
 \ may be over itself, starts with the last.
 : direct-rows ( -- )
     bdx @ PXMASK and bw @ spans
-    dup >r  0<> d# 1 and swap                   ( m1 b w ) ( R: m0 )
+    dup >r  0<> d# 1 and swap  ( m1 b w ) ( R: m0 )
     ssx @ bdx @ < if
         2dup + >r rot r> swap edge-moved  cells-moved
         d# 0 r> edge-moved  exit
@@ -1178,7 +1189,8 @@ W32+? [if] [else]
     begin dup tn @ < while
         dup r0 @ + ty @ +  dup rmask  mnone @ if drop else
             row cx @ PXSHIFT rshift +  tcm @ swap rm
-            >r  over tband + @ over and     ( i mask bits ) ( R: a )
+            >r  over tband + @ over and
+            ( i mask bits ) ( R: a )
             swap tor @ if drop d# 0 then  r> seg!
         then
         d# 0 over tband + !  1+

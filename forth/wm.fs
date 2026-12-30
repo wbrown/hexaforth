@@ -780,6 +780,7 @@ header close-at
 : wins-line ( i -- title bold? )
     dup nawin @ < 0= if menu-app app-title false exit then
     menu-win dup c# 4 + @  swap win-i 0< 0= ;
+
 : reopen ( win -- ) \ a closed window, at the front
     end-press
     top >r  redraw-top

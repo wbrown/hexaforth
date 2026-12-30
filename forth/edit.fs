@@ -40,7 +40,8 @@ create t-keys ," ^S save  ^L load  PgUp PgDn"
 
 : edit-draw ( win -- )
     drop  elines
-    true inverse !  eplace char@  ecx @ ecy @ char-xy  draw-char
+    true inverse !  eplace char@  ecx @ ecy @ char-xy
+    draw-char
     d# 0 inverse !
     ebar
 ;

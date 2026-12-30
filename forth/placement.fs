@@ -109,7 +109,7 @@ header code-on
     page-kept  highest CODE-BASE max  'cp ! ;
 
 : room-from ( ia -- n ) \ instructions from there to its page's
-    dup h# fff or 1+                        \ end, or the scratch
+    dup h# fff or 1+  \ end, or the scratch
     dup SCRATCH0 u> if drop SCRATCH0 then  swap - ;
 
 : got-to ( page -- ia ) \ page is its first instruction
@@ -157,9 +157,11 @@ header code-back
     state @ if  cp @ thisxt @ uncoded  thisxt @ cp !  then ;
 
 header code-free
-: code-free ( -- n ) \ bytes with no code, of the pages past page 1
+: code-free ( -- n )
+    \ bytes with no code, of the pages past page 1
     page-kept  SCRATCH0 CODE-BASE - >r
-    pages CODE-BASE d# 12 rshift +  CODE-SIZE d# 12 rshift bounds
+    pages CODE-BASE d# 12 rshift +
+    CODE-SIZE d# 12 rshift bounds
     begin 2dup xor while
         dup @ h# fff and  r> swap - >r  1+
     repeat

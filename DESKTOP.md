@@ -90,7 +90,17 @@ A line runs from its first place to its second, both included, and the pen's top
 
 A polygon's corners are cells at `a`, an x and then a y for each, and they turn one way all round. A corner is a place between pixels: the corner x y is the top left of pixel x y. A pixel is in the polygon if its centre is inside, or on an edge that has the inside to its right, so two polygons that share an edge share no pixel and leave none between them. `fill-poly` takes a few cells of memory while it draws and gives them back, and it throws -8 where there are none.
 
-A shape is drawn only where its arithmetic holds on every machine. Its places are no further from the port's origin than `FARTHEST` each way, and an oval's box and a line's pen are at most `BOX-MOST` pixels each way (`shapes.fs` gives both). A shape outside these is not drawn.
+A shape is drawn only where its arithmetic holds. On every machine its places are no further from the port's origin than `FARTHEST` each way, and an oval's box and a line's pen are at most `BOX-MOST` pixels each way (`shapes.fs` gives both). A shape outside these is not drawn.
+
+A machine with 16-bit cells works an oval out in single cells, from the ratio of the box's sides, and has limits of its own for one (`shapes.fs` gives each):
+
+- A box up to `EXACT-MOST` pixels high is exact. A taller one is worked from a ratio near that of its sides, in terms that fit a cell, and a row of it may be one pixel out at each end. Where that ratio is the sides' own, as a circle's is, the taller one is exact too.
+- A box over `TALL-MOST` high is drawn only if the ratio is the sides' own.
+- A box under `FLAT-ROWS` high is drawn only if it is no wider than the table `flat-most` has for its height.
+
+`oval-first` takes any box, and its rows are an oval's for a box that `fill-oval` draws.
+
+A drawing word works on the stacks of the task that calls it, and takes at most half of the first part of each, which is the event loop's (`tasks.fs`). The tests `display-64-3`, and the same for each other machine, print the most that any word took, and fail at more.
 
 `mono font !` and `sans font !` choose the font. A port starts with the system's plain font, which on the desktop is `mono`, so that is what `draw` gets. Both fonts are 16 pixels high. A `mono` character is 8 pixels wide, and in `sans` each character has its own width, so `chars-width ( a i u -- n )` gives the width of some text. The `x y` of text is its top left. In `draw`, `text-or` is true, so text adds its black to what is already there and leaves the rest alone, which is enough because the window has just been made white. `0 text-or !` makes text paint its white as well, which is what text over a pattern needs.
 

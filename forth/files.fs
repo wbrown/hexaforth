@@ -48,9 +48,9 @@ target constant LABEL-CELLS
 
 \ a cell at a time; of the last, only what is among the u
 : same-chars? ( a1 a2 u -- f ) \ the first u of each; u is not 0
-    >r over - r> swap >r                ( a u ) ( R: a2 less a1 )
+    >r over - r> swap >r            ( a u ) ( R: a2 less a1 )
     begin
-        over dup @ swap r@ + @ xor      ( a u x ) \ 0 if the same
+        over dup @ swap r@ + @ xor  ( a u x ) \ 0 if the same
         over CELLB >
     while
         if 2drop rdrop false exit then
@@ -92,7 +92,8 @@ header label
 
 : its-blocks ( n -- first blocks ) \ of entry n
     dup entry@ >r
-    ENTRIES u/mod nip DISK-SHIFT lshift  r@ ENTRY-FIRST ifield +
+    ENTRIES u/mod nip DISK-SHIFT lshift
+    r@ ENTRY-FIRST ifield +
     r> ENTRY-BLOCKS ifield
 ;
 
@@ -252,16 +253,16 @@ header pushes
 \ page, so that its least and its most are near each other
 : own-rec ( hdr -- )
     dup rec-key 0= if drop exit then
-    2dup page-left? -rot >r >r              ( hdr f ) ( R: kind key )
-    over name-cells CELL2 +                 ( hdr f n )
-    tuck own-fill @ + BLKCELLS u> or if     ( hdr n )
+    2dup page-left? -rot >r >r  ( hdr f ) ( R: kind key )
+    over name-cells CELL2 +              ( hdr f n )
+    tuck own-fill @ + BLKCELLS u> or if  ( hdr n )
         own-more 0= if 2drop rdrop rdrop exit then
     then
-    >r  dup own-buf own-fill @ +            ( hdr hdr to )
-    tuck r@ cells-move  r> own-fill +!      ( hdr to )
+    >r  dup own-buf own-fill @ +         ( hdr hdr to )
+    tuck r@ cells-move  r> own-fill +!   ( hdr to )
     swap 1+ @ TOPBIT rshift  d# 1 TOPBIT lshift or
-    r> swap r@ or                           ( to key first )
-    3rd !  dup rot 1+ !                     ( key ) ( R: kind )
+    r> swap r@ or                        ( to key first )
+    3rd !  dup rot 1+ !                  ( key ) ( R: kind )
     r@ 0= over data? or if
         dup own-ix-at r@ + own-span
     then
@@ -403,7 +404,7 @@ header 'block-said create 'block-said 0 ,
 meta t' dotted t' 'block-said tvar! target
 
 : block-said ( first end blk label -- first end blk )
-    >r  3dup rot tuck -  1+ -rot -          ( first end blk i n )
+    >r  3dup rot tuck -  1+ -rot -  ( first end blk i n )
     r> -rot  'block-said @ execute
 ;
 
@@ -420,7 +421,8 @@ meta t' dotted t' 'block-said tvar! target
 
 : source? ( type -- f ) dup TYPE-SOURCE = swap TYPE-APP = or ;
 
-: source-blocks ( label -- first end ) \ it throws if none has it
+: source-blocks ( label -- first end )
+    \ it throws if none has it
     d# 0 find-label
     dup 0= d# 38 -throw
     dup entry@ ENTRY-TYPE ifield source? 0= d# 38 -throw
@@ -436,7 +438,8 @@ header include-named
     line-ends  dup ctype space  true line-said !
     dup ['] source-blocks catch
     ?dup if r> LABEL-CELLS hgive throw then
-    rot own-names                           ( first end label' ) >r >r >r >r >r >r
+    rot own-names
+    ( first end label' ) >r >r >r >r >r >r
     ['] file-blocks catch  dup if nip nip nip then
     r> r> r> r> r> r> own-done  r> LABEL-CELLS hgive
     line-ends  throw
@@ -449,7 +452,8 @@ header include
 \ A file that has been required has a word of its name, which
 \ does nothing.
 header require
-: require-label ( "label" -- ) \ included, if it has no such word
+: require-label ( "label" -- )
+    \ included, if it has no such word
     >in @  parse-name sfind if 2drop exit then
     2drop  dup >r >in !  include-label
     blk @ ?dup if block drop then       \ the label, read again

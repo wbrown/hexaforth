@@ -17,7 +17,9 @@
 //     contains `--`, between the header and the end of the first line of
 //     the definition.
 //   - Its description is the backslash comment directly after the stack
-//     comment.
+//     comment.  Where the stack comment ends its line, the description is
+//     the next line, if that line is a backslash comment and nothing else
+//     (doc/formatting.md, Purpose).
 //   - A word made with `create` or `variable` has the stack comment
 //     `( -- a )`, and one made with `constant` has `( -- x )`.  The
 //     description of such a word is the backslash comment on its line.
@@ -95,7 +97,8 @@ static char* said(const char* line, const piece* p) {
 // Reads one source file and records the words it gives headers to.
 // `open_from` is the first word whose definition has not started yet, or
 // -1.  Several headers can come before one definition, and they share its
-// stack comment.
+// stack comment.  `next_from` is the first of the words whose description
+// the next line may be, and `next_to` the word after the last, or both -1.
 static void read_source(const char* dir, const char* file) {
     char* path = NULL;
     text_more(&path, "%s/%s", dir, file);
@@ -106,10 +109,14 @@ static void read_source(const char* dir, const char* file) {
     }
     char* line = NULL;
     piece* pieces = NULL;
-    long line_room = 0, piece_room = 0, open_from = -1;
+    long line_room = 0, piece_room = 0, open_from = -1, next_from = -1, next_to = -1;
     int brackets = 0;
     while (line_of(in, &line, &line_room)) {
-        int n = pieces_of(line, &brackets, &pieces, &piece_room), defined = 0, commented = 0;
+        int n = pieces_of(line, &brackets, &pieces, &piece_room), defined = 0, commented = 0, ended = 0;
+        if (next_from >= 0 && n == 1 && pieces[0].kind == TO_END) {
+            for(long at = next_from; at < next_to; at++) if (!words[at].says) words[at].says = said(line, &pieces[0]);
+        }
+        next_from = next_to = -1;
         for(int idx=0; idx < n; idx++) {
             const piece* p = &pieces[idx];
             if (p->kind == PLAIN && (is_word(line, p, "header") || is_word(line, p, "header-imm"))) {
@@ -144,11 +151,16 @@ static void read_source(const char* dir, const char* file) {
                     if (next && next->kind == TO_END) words[at].says = said(line, next);
                 }
                 commented = 1;
+                ended = !next;
             } else if (p->kind == TO_END && defined) {
                 for(long at = open_from; at < n_words; at++) {
                     if (words[at].kind != WORD && !words[at].says) words[at].says = said(line, p);
                 }
             }
+        }
+        if (defined && ended && words[open_from].kind == WORD) {
+            next_from = open_from;
+            next_to = n_words;
         }
         if (defined) open_from = -1;
     }

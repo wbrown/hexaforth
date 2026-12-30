@@ -83,6 +83,7 @@ typedef struct {
     uint64_t counted;           // the number of times the machine has run that instruction
     int64_t ring[STOP_RING];    // the addresses of the last instructions run
     uint64_t ran;               // the total number of instructions run
+    int sp_most, rsp_most;      // the most cells each stack has held before an instruction, since a program last set these to 0
     uint8_t *put;               // one bit per instruction: set if something was written there; NULL if this is not checked
     long line;                  // the number of the line of input being read or run, from 1; 0 before any input is read
     int line_ended;             // set when the last key read was the end of that line

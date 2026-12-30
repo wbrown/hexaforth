@@ -2,7 +2,7 @@
 
 A stack machine whose instructions are fields that drive the hardware directly; a Forth operating system for it, with windows, a pointer and menus; and the Verilog to build it.
 
-The CPU with 16-bit cells is 7,326 gates, fewer than a Z80 counted the same way (with the memory for its two stacks left out). When drawing, it takes 1.06 to 1.36 clocks per instruction, so at 1.2 MHz it runs 0.88 to 1.13 million instructions a second.
+The CPU with 16-bit cells is 7,326 gates, fewer than a Z80 counted the same way (with the memory for its two stacks left out). When drawing, it takes 1.04 to 1.37 clocks per instruction, so at 1.2 MHz it runs 0.88 to 1.16 million instructions a second.
 
 The 1.2 MHz clock is chosen to show how little the machine needs, and the machine can be clocked faster. In a single instruction the machine takes its input from a stack, the return stack or memory, does an operation, sends the result to a stack or to memory, and moves both stacks, all in one clock, plus one for a memory read or a shift. A 68000 instruction takes at least four clocks, and often twelve or more.
 
@@ -28,7 +28,7 @@ As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-
 - What could have been: a desktop on a machine of that size and speed.
 - A Forth operating system with a desktop: overlapping windows, regions, a menu, a pointer, proportional text, and programs. There is a Forth prompt in a window, a block editor, a viewer that reads a TIFF and dithers it, a calculator, a paint program and a decompiler.
 - The instruction set, in which an instruction is a control word: where the ALU's input comes from, the operation, where the result goes, and how each stack moves.
-- How little code it takes. The kernel is 3,522 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 864 bytes.
+- How little code it takes. The kernel is 3,546 bytes, in a 4,096-byte ROM, the paint program is 1,640 bytes, and the whole machine, written in AArch64 assembler, is 864 bytes.
 
 It is meant to be built from TTL, on an FPGA, or through TinyTapeout.
 
@@ -53,7 +53,7 @@ Fetching is a choice of input and storing is a choice of output, so an operation
 
 The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 429 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 445 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -70,7 +70,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | hexaforth, 32-bit cells | 16,337 |
 | hexaforth, 64-bit cells | 42,017 |
 
-**Speed** (`bench-draw`). On the 16-bit Verilog CPU, with one-cycle memory, an instruction takes 1.35 clocks on average drawing text, 1.16 scrolling and 1.06 filling. An instruction is one clock, plus one for a memory read or a shift, and two more for a multiply.
+**Speed** (`bench-draw`). On the 16-bit Verilog CPU, with one-cycle memory, an instruction takes 1.37 clocks on average drawing text, 1.12 scrolling and 1.04 filling. An instruction is one clock, plus one for a memory read or a shift, and two more for a multiply.
 
 **Against a 68000** (`bench-dither`, `bench-m68k`). The Mandrill, 512 by 512, is read from disk a block at a time, as the system reads it, and dithered on the Verilog CPU with one-cycle memory. The 68000 runs the same dither, in code written for it, with the picture already in memory. Every bitmap is checked against a reference dither, done a pixel at a time, before its figure is printed. The figures are millions of clocks:
 
@@ -88,7 +88,7 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | | 64-bit cells | 32-bit | 16-bit |
 |---|---|---|---|
 | colour, full size | 22.0 | 32.0 | 30.9 |
-| colour, half size | 11.9 | 17.6 | 17.7 |
+| colour, half size | 11.9 | 17.6 | 17.6 |
 
 **On an FPGA** (`synth`). The 64-bit system, placed and routed for an 85k ECP5, is 15,836 LUTs and 1,039 flip-flops, at 27.49 MHz.
 
@@ -96,25 +96,26 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 
 | | words | bytes of code |
 |---|---|---|
-| The kernel, in a 4,096-byte ROM | 273 | 3,522 |
-| All drawing: fills, copying, text | 151 | 5,144 |
-| Regions | 41 | 1,592 |
-| The window manager | 142 | 4,018 |
-| The TIFF reader and the dither | 123 | 3,882 |
-| Text kept as lines, which two windows scroll | 46 | 1,202 |
-| The Forth window | 23 | 686 |
-| The block editor | 11 | 426 |
-| The picture viewer, and its picture kept as gray | 164 | 4,218 |
-| The calculator | 19 | 666 |
-| The paint program | 54 | 2,292 |
-| The decompiler and the Words window | 149 | 5,030 |
-| The menu's applications, compiled when they are picked | 29 | 662 |
-| The drivers of a virtio keyboard and pointer | 23 | 600 |
-| Files on the disks, found by label, and the boot's console | 62 | 1,800 |
-| The compiler's peephole, for typed code | 113 | 3,690 |
-| Everything | 1,719 | 43,120 |
+| The kernel, in a 4,096-byte ROM | 275 | 3,546 |
+| All drawing: fills, copying, text | 174 | 6,126 |
+| Ovals, lines and polygons | 75 | 2,248 |
+| Regions | 41 | 1,576 |
+| The window manager | 141 | 4,000 |
+| The TIFF reader and the dither | 123 | 3,804 |
+| Text kept as lines, which two windows scroll | 46 | 1,168 |
+| The Forth window | 23 | 634 |
+| The block editor | 11 | 420 |
+| The picture viewer, and its picture kept as gray | 164 | 4,128 |
+| The calculator | 19 | 650 |
+| The paint program | 43 | 1,640 |
+| The decompiler and the Words window | 149 | 4,996 |
+| The menu's applications, compiled when they are picked | 29 | 600 |
+| The drivers of a virtio keyboard and pointer | 23 | 572 |
+| Files on the disks, found by label, and the boot's console | 63 | 1,818 |
+| The compiler's peephole, for typed code | 113 | 3,700 |
+| Everything | 1,812 | 45,396 |
 
-The dictionary holds 696 names in 6,556 bytes, at five bits per character.
+The dictionary holds 712 names in 6,714 bytes, at five bits per character.
 
 **The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 864 bytes:
 
@@ -139,7 +140,7 @@ The kernel is the first 4KB of page 0, the part that sits in ROM, and it is ever
 | Group | Words |
 |---|---|
 | The stacks | `dup drop swap over nip tuck rot -rot ?dup 2dup 2drop 2swap 2over 3dup depth adepth`, and `>r r> r@ rdrop i j unloop` |
-| Arithmetic | `+ - * 1+ 1- 2* 2/ negate abs min max um* um/mod u/mod` |
+| Arithmetic | `+ - * 1+ 1- 2* 2/ negate abs min max um* um/mod u/mod m/mod m2*` |
 | Bits | `and or xor invert lshift rshift` |
 | Comparison | `= <> < > u< u> 0= 0<> 0< 0> true false` |
 | Double-cell numbers | `d+ dnegate s>d d2* 2@ 2!` |

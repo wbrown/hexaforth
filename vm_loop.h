@@ -167,6 +167,8 @@ static int vm_loop(context *ctx) {
             if (STOPS.budget && ++STOPS.since > STOPS.budget) { STOPS.reason = STOP_RAN_ON; break; }
             if (STOPS.put && !(STOPS.put[EIP >> 3] & (1 << (EIP & 7)))) { STOPS.reason = STOP_NO_CODE; break; }
             STOPS.ring[STOPS.ran++ % STOP_RING] = EIP;
+            if (SP > STOPS.sp_most) STOPS.sp_most = SP;
+            if (RSP > STOPS.rsp_most) STOPS.rsp_most = RSP;
             if (STOPS.trace) trace_step(ctx, EIP, SP, T, RSP, R);
         }
         // #ifdef DEBUG

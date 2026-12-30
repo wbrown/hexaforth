@@ -71,6 +71,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "nucleus.h"
+#include "../vm_stopped.h"
 #include "lines.h"
 #include "ovals.h"
 #include "tables.h"
@@ -208,6 +209,14 @@ static check SAID[] = {
     {"ovals of the most pixels each way", "-500 -600 1024 1024 fill-oval  100 -900 30 1024 frame-oval  -900 40 1024 60 frame-oval"},
     {"an oval of one more is not drawn", "-500 -600 1025 1024 fill-oval  -500 -600 1024 1025 fill-oval  100 -900 30 1025 frame-oval"},
     {"an oval whose box starts past the space is not drawn", "-8193 10 100 100 fill-oval  10 8192 100 100 frame-oval"},
+    // The limits cells of 16 bits have for an oval: a wider machine draws
+    // every one of these.
+    {"flat ovals: the widest that cells of 16 bits draw 4 rows high and 14, one wider than each, and the widest of all, 15 high",
+     "-200 10 662 4 fill-oval  -200 30 663 4 fill-oval  -300 50 1001 14 frame-oval\n"
+     "-300 80 1002 14 frame-oval  -300 110 1024 15 frame-oval"},
+    {"tall ovals: the tallest that cells of 16 bits draw whatever its sides, one taller, and one taller whose sides are as 1 to 2",
+     "10 -200 295 545 fill-oval  -150 -250 295 546 fill-oval  320 -250 273 546 frame-oval"},
+    {"a tall oval whose sides are as 5 to 4, and a circle of the most pixels", "-400 -300 1000 800 frame-oval  -500 -500 1024 1024 fill-oval"},
     {"a polygon with corners at the last places of the space", "-8192 -8192 8191 8191 -8192 8191 3 poly"},
     {"a polygon with a corner past the space is not drawn",
      "-8193 -8192 8191 8191 -8192 8191 3 poly  -8192 -8192 8191 8192 -8192 8191 3 poly"},
@@ -393,16 +402,43 @@ static bool too_many(long pixels) {
     return(pixels > most);
 }
 
-// On a machine with 16-bit cells, a row of an oval over EXACT-MOST pixels
-// high may be one pixel out at each end (shapes.fs).  `loose` marks the
-// pixels that the ovals drawn since the last comparison may differ at, and
+// A machine with 16-bit cells works an oval over EXACT-MOST pixels high
+// from a ratio near that of its sides, in terms that fit a cell
+// (shapes.fs).  If that ratio is the sides' own, which it is when the
+// height of their ratio in its lowest terms fits, the oval is exact.  If
+// not, a row may be one pixel out at each end.  `loose` marks the pixels
+// that the ovals drawn since the last comparison may differ at, and
 // `nearly` counts the pixels that did.
 static uint8_t* loose;
 static long nearly;
-static bool may_be_out(long h) {
+static bool own_ratio(long w, long h) {
     static long exact;
     if (!exact) exact = (long)constant("shapes.fs", "EXACT-MOST");
-    return(CELL_BITS < 32 && h > exact);
+    long a = w, b = h;
+    while (b) { const long t = a % b; a = b; b = t; }
+    return(h / a <= exact);
+}
+static bool may_be_out(long w, long h) {
+    static long exact;
+    if (!exact) exact = (long)constant("shapes.fs", "EXACT-MOST");
+    return(CELL_BITS < 32 && h > exact && !own_ratio(w, h));
+}
+
+// The limits a machine with 16-bit cells has for an oval besides
+// (shapes.fs): a box under FLAT-ROWS high is drawn only if it is no wider
+// than the table flat-most has for its height, and a box over TALL-MOST
+// high only if the ratio it is worked from is the sides' own.
+static bool beyond(long w, long h) {
+    static long rows, tall;
+    static int64_t* flat;
+    if (!rows) {
+        rows = (long)constant("shapes.fs", "FLAT-ROWS");
+        tall = (long)constant("shapes.fs", "TALL-MOST");
+        table("shapes.fs", "flat-most", &flat, (int)rows);
+    }
+    if (CELL_BITS >= 32 || w < 1 || h < 1) return(false);
+    if (h < rows) return(w > flat[h]);
+    return(h > tall && !own_ratio(w, h));
 }
 
 // Returns true for the two pixels at an end of a row of an oval: the last
@@ -428,7 +464,7 @@ static void pat_rect(int x, int y, int w, int h) {
 // Draws the pixels of a box that `in` says are in a shape, with the
 // current pattern, through the current mode.
 static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, int w, int h) {
-    if (outside(x, y) || too_many(w) || too_many(h)) return;
+    if (outside(x, y) || too_many(w) || too_many(h) || beyond(w, h)) return;
     x += ox, y += oy;
     for(int yy=high(y, 0); yy < low(y + h, H); yy++) {
         for(int xx=high(x, 0); xx < low(x + w, W); xx++) {
@@ -437,7 +473,7 @@ static void shape(bool (*in)(int64_t, int64_t, int64_t, int64_t), int x, int y, 
             *p = through(mode, *p, pattern_pixel(&patterns[filled], xx, yy));
         }
     }
-    if (!may_be_out(h)) return;
+    if (w < 1 || h < 1 || !may_be_out(w, h)) return;
     // The ends of its rows may be a pixel out.  An outline is of the pixels
     // with one outside beside, above or below, so the pixels beside, above
     // and below a row's end may be out with it.
@@ -758,6 +794,19 @@ static uint64_t bitmap_at, bitmap_stride;       // that bitmap's first cell, and
 static uint64_t* screen_was;    // the display's cells when that port came into use
 static uint64_t heap_cells[2], heap_was[2];     // the cells that say where the free memory starts and ends, and what they held
 
+// How deep the stacks go.  The VM keeps the most cells each stack held
+// (STOPS.sp_most and rsp_most), and the machine says how deep the return
+// stack is inside a word typed at the prompt, through its port (IO_RSP).
+// So what a check took of each stack is known: of the data stack with what
+// was typed for the words to take, and of the return stack with the
+// return address of the word that was typed.  A task draws in its part of
+// the two stacks, and the first part is the event loop's, up to where the
+// next one starts (VIEW1-PART, tasks.fs).  A drawing word may take half of
+// that, which leaves the other half to the loop and the program.
+static int word_runs_at;        // how deep the return stack is inside a word typed at the prompt
+static int deepest[2];          // the most cells a check took of the data stack, and of the return stack
+static char deepest_in[2][256]; // the check that took each
+
 #define ACROSS  (W / CELL_BITS)                 // the cells of the display's rows that have pixels
 #define WHERE   (in_bitmap ? ", in a port with a bitmap of its own" : "")      // put after a label
 
@@ -794,6 +843,10 @@ static void display_start(void) {
     line("himem hitop");
     type_more();
     for(int n=0; n < 2; n++) heap_cells[n] = left(1 - n), heap_was[n] = fetch(heap_cells[n]);
+    line(": level %d io@ ;", IO_RSP);
+    line("level");
+    type_more();
+    word_runs_at = (int)left(0);
     if (in_bitmap) {
         line("tbits @  tbits 1+ @");
         type_more();
@@ -841,7 +894,14 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
     }
     line("%d", UNDER);
     line("%s", typed);
+    STOPS.sp_most = STOPS.rsp_most = 0;
     type_more();
+    const int took[2] = {STOPS.sp_most - 1, STOPS.rsp_most - word_runs_at + 1};     // less the cell under the text
+    for(int s=0; s < 2; s++) {
+        if (took[s] <= deepest[s]) continue;
+        deepest[s] = took[s];
+        snprintf(deepest_in[s], sizeof(deepest_in[s]), "%s%s", label, WHERE);
+    }
 
     bool kept = machine.SP == 1 && left(0) == UNDER;
     if (!kept && say) {
@@ -1430,5 +1490,10 @@ int main(int argc, char *argv[]) {
         printf("     %ld pixels at the ends of the rows of ovals over %ld high are a pixel out\n",
                nearly, (long)constant("shapes.fs", "EXACT-MOST"));
     }
-    return(failed || !compared);
+    const int part = (int)constant("tasks.fs", "VIEW1-PART");
+    const bool too_deep = deepest[0] > part / 2 || deepest[1] > part / 2;
+    printf("%s the most a check took of the data stack is %d cells (%s), and of the return stack %d (%s); "
+           "half of a task's first part is %d\n",
+           too_deep ? "FAIL" : "    ", deepest[0], deepest_in[0], deepest[1], deepest_in[1], part / 2);
+    return(failed || too_deep || !compared);
 }

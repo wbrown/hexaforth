@@ -64,10 +64,18 @@ header oval-drop
 \   p.   below 0 when the row's ends are outside the oval
 
 \ A row of a box over EXACT-MOST high may be a pixel out at
-\ each end, unless a/b is w/h exactly.
+\ each end, unless a/b is w/h exactly.  A box over TALL-MOST
+\ high is drawn only if a/b is w/h exactly, and a box under
+\ FLAT-ROWS high only if it is no wider than flat-most has for
+\ its height, which is the widest whose sums fit a cell.
 
 W32+? [if] [else]
 $b5 constant EXACT-MOST
+$221 constant TALL-MOST
+$f constant FLAT-ROWS
+create flat-most
+    #1024 , #1024 , #1024 , #743 , #662 , #715 , #743 , #775 ,
+    #809 , #843 , #876 , #908 , #940 , #971 , #1001 ,
 [then]
 
 W32+? [if] [else]
@@ -76,11 +84,11 @@ W32+? [if] [else]
     over r> +  over r> +             ( d. y e ) ( R: n u p. M )
     over r@ u< if  swap r@
         over invert over + invert nip nip  swap 1+  then
-    swap r>  over r> +                    ( d. e y M z )
+    swap r>  over r> +                 ( d. e y M z )
     2dup u< if  + >r swap r> over r> +
     else  nip >r swap r> over r> + 1+  then
     dup h# fff u> if
-        r> r> swap >r  dup d# 2 u> if     ( d. e. p. n ) ( R: u )
+        r> r> swap >r  dup d# 2 u> if  ( d. e. p. n ) ( R: u )
             begin d# 2 - dup >r + r>
             2dup u< over d# 3 u< or until  then
         r> d# 2 + swap exit  then
@@ -97,8 +105,13 @@ W32+? [if] [else]
     over 2/ 2/ >r  swap d# 3 and
     2dup swap d# 3 and * >r
     swap d# 2 rshift *  swap r> + d# 2 rshift +  r> ;
+[then]
+
+W32+? [if] [else]
+: divided ( u M -- s q ) \ u/mod, by m/mod where q is under 16
+    2dup d# 4 lshift u< if m/mod exit then  u/mod ;
 : squared/ ( a b -- s q ) \ a squared, as a pair of b squared
-    >r  r@ m/mod  2dup * dup +  r@ m/mod
+    >r  r@ divided  2dup * dup +  r@ divided
     rot dup * +  -rot  r@ * swap dup * +
     r> dup *  2dup u< if drop swap exit then
     - swap 1+ ;
@@ -126,7 +139,7 @@ W32+? [if] [else]
 : nearest ( w h -- a b ) \ the nearest ratio, b to EXACT-MOST
     >r >r  d# 1 d# 0 d# 0 d# 1  r> r>
     begin
-        tuck m/mod  -rot >r >r
+        tuck divided  -rot >r >r
         dup >r convergent 2swap r> convergent 2swap
         over EXACT-MOST u> if
             rdrop rdrop  nip rot drop
@@ -140,7 +153,7 @@ W32+? [if] [else]
 W32+? [if] [else]
 : tall-c ( w h a b -- c )
     >r  *  over r@ * swap -  over * dup +     ( w t ) ( R: b )
-    dup abs r> m/mod nip  swap 0< if negate then
+    dup abs r> divided nip  swap 0< if negate then
     swap dup + 1- swap - ;
 : tall-start ( w h -- d. e. p. b u n )
     2dup nearest  dup >r
@@ -204,9 +217,22 @@ header oval-drop
     repeat
     2dup swap d# 0 swap edges  r> oval-drop ;
 
+W32+? [if] [else]
+: exact? ( w h -- f ) \ is the nearest ratio w/h exactly?
+    2dup nearest  swap >r  rot *  swap r> *  = ;
+: beyond? ( w h -- f ) \ can cells of 16 bits not draw the box?
+    dup FLAT-ROWS u< if flat-most + @ u> exit then
+    dup TALL-MOST u> if exact? 0= exit then
+    2drop false ;
+[then]
+
 : no-box? ( x y w h -- x y w h f ) \ empty, or over a limit?
     2dup min 0> 0=  >r 2dup max BOX-MOST >  r> or
-    >r 2over outside?  r> or ;
+    >r 2over outside?  r> or
+W32+? [if] [else]
+    dup if exit then  drop 2dup beyond?
+[then]
+;
 
 : middle ( x y w h -- mx my ) u2/ rot + >r u2/ + r> ;
 : origin+ ( dx dy -- ) oy +! ox +! ;
@@ -413,9 +439,9 @@ $9 constant SIDE
     >r
     begin
         r@ s-at @  r@ next-corner  dup r@ s-at !
-        from-corners dup 0> 0=              ( x dx dy other? )
+        from-corners dup 0> 0=  ( x dx dy other? )
     while drop 2drop repeat
-    r@ s-d 2dup ! 1+ !                      \ d, and left after it
+    r@ s-d 2dup ! 1+ !          \ d, and left after it
     r@ s-b over swap !  r@ s-d @ swap - 2/  r> settle ;
 
 : step-edge ( s -- ) \ moves the side a row down its edge
