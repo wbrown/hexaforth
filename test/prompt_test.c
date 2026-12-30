@@ -170,13 +170,14 @@ static check CHECKS[] = {
     {"more cells than are free are refused, at either end, and none are taken",
      "create h0 himem @ ,  create t0 hitop @ ,  : b1 -1 halloc ;  : b2 -1 hwork ;\n"
      "' b1 catch  ' b2 catch  himem @ h0 @ -  hitop @ t0 @ -", 4, {-8, -8, 0, 0}},
-    // A polygon has its two sides in memory it takes for the call
-    // (shapes.fs).
-    {"a polygon whose sides have no memory throws, and takes none",
-     "create pg 10 , 10 , 120 , 40 , 50 , 130 ,\n"
-     "himem @  hitop @ himem @ - 8 - halloc drop  himem @\n"
-     "pg 3 ' fill-poly catch  nip nip  swap himem @ =  rot himem !", 2, {-8, -1}},
-    {"a polygon whose corners turn both ways is still finished, and its memory given back",
+    // A polygon keeps both sides on the stacks and takes no memory from the
+    // heap (shapes.fs).
+    {"a polygon draws when no memory is free on the heap",
+     "create pg 2 , 10 , 120 , 40 , 10 , 130 ,  display-init\n"
+     "p-white pattern !  0 0 fb-w @ fb-h @ pat-rect  p-black pattern !\n"
+     "himem @  hitop @ himem !  pg 3 ' fill-poly catch\n"
+     "hitop @ himem @ =  rot himem !  40 row @ 0 row @ <>", 3, {0, -1, -1}},
+    {"a polygon whose corners turn both ways is still finished",
      "create dent 10 , 10 , 100 , 50 , 60 , 30 , 50 , 100 ,\n"
      "display-init  himem @ dent 4 fill-poly himem @ =", 1, {-1}},
     // An instruction is two bytes, so a definition takes twice the

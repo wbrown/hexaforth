@@ -117,7 +117,7 @@ That is a value one word stores for the next to fetch, with a row number. It bro
 - **It had to be given back,** which holds only while nothing pauses with it taken.
 - **Every row was handled twice.** On the 16-bit machine, storing an x took 23 instructions a row and fetching a row's two ends took 30, beside 141 for the word that draws the row (`shapes-costs-16`).
 
-A row's ends now go to the word that draws the row as they are found. An oval and a line each find both ends in one walk. A polygon's ends come from two sides, and each side is a record that `fill-poly` takes for the call (What is still in memory, below).
+A row's ends now go to the word that draws the row as they are found. An oval, a line and a polygon each find both ends in one walk, with their working values on the stacks.
 
 ## The excuses, and what was true
 
@@ -146,8 +146,6 @@ State that many words read and that outlives any one of them: the port in use, t
 ## What is still in memory
 
 `copy-bits` and `draw-chars` each keep a record of the copy or the text being drawn. They save it if they are called again while running. That covers one inside another, and it does not cover a task that pauses partway through. Nothing inside them pauses, which is the same thing that was said of the ovals.
-
-`fill-poly` keeps its two sides in memory that it takes for the call and gives back (`halloc`, `hgive`): a record for each side, the same size whatever the polygon's height. Only the last piece taken can be given back, so this too holds only while nothing inside it pauses.
 
 That nothing pauses is now tested. The tests `drawing-never-pauses-64`, and the same for each other machine, fail if a word of the drawing files reaches `pause`, by its own calls or by those of the words it goes to.
 

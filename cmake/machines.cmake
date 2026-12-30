@@ -414,7 +414,7 @@ function(machine_tests NAME)
     machine_test(drawing-never-pauses-${NAME} ${NAME} kernel_test ${NUC} ${AT}/nuc.tables never pause ${AT}/nuc.sizes
                  display.fs region.fs gfx.fs shapes.fs)
     machine_test(drawing-never-allocates-${NAME} ${NAME} kernel_test ${NUC} ${AT}/nuc.tables never hroom ${AT}/nuc.sizes
-                 gfx.fs)
+                 gfx.fs shapes.fs)
 
     # The desktop, with the system's disk for it (system); and the pictures'
     # disk as its second, which has the Mandrill.  The test keeps its

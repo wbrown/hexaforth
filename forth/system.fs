@@ -47,7 +47,7 @@ nearby
 include region.fs       \ shapes that are not rectangles, to clip to
 include gfx.fs          \ rectangles, and text from the output words
 nearby-end
-include shapes.fs       \ ovals
+include shapes.fs       \ ovals, lines and polygons
 
 \ ---- the page after: windows, and where a boot's code goes on
 

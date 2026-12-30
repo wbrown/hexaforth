@@ -298,6 +298,7 @@ A name is packed into cells at five bits per character, and the first cell holds
 ### Clip once
 
 - A rectangle is clipped to the clip rectangle before its rows are filled, rather than row by row (a50020a).
+- A polygon is clipped to the rows the clip rectangle leaves before its sides are walked (`span-rows`, `fill-poly`, `shapes.fs`). An edge that enters from above the clip starts at the first visible row in one step (`edge-start`), and one side is kept on the data stack and the other on the return stack without taking memory.
 - A plain white or black rectangle is filled a column at a time: where it starts within a cell and the masks for its two ends are worked out once, and each column is walked by adding the stride (5ec27d6).
 - A clip region that is a rectangle is folded into the clip rectangle, which replaces masking with clipping; region operations on two rectangles, or on an empty region, skip the bands entirely (a4f2219).
 - A region band that is a single run is clipped to, and the mask is skipped (a3aebd1).

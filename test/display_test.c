@@ -893,7 +893,7 @@ static bool typed_leaves(const char* label, const char* typed, bool say) {
             exit(EXIT_FAILURE);
         }
     }
-    const bool may_take_heap = strstr(typed, "scroll-rect") || strstr(typed, "poly");
+    const bool may_take_heap = strstr(typed, "scroll-rect");
     if (!may_take_heap) store(heap_cells[1], heap_was[0]);
     line("%d", UNDER);
     line("%s", typed);
@@ -1246,22 +1246,31 @@ static bool picture_laid(const char* dir, const char* file, const char* name) {
 // take memory from the heap, and the spawned task must stay in its half of
 // its stack part.
 static void two_tasks(void) {
-    static const char* TASK_A =
+    static const char* TASK_A_MODEL =
         "12 15 119 75 fill-oval  40 -10 95 210 fill-oval\n"
         "180 20 84 61 frame-oval  150 -40 290 120 5 line\n"
-        "300 5 240 195 1 line  10 140 260 175 1 line  70 30 210 180 7 line";
+        "300 5 240 195 1 line  10 140 260 175 1 line  70 30 210 180 7 line\n"
+        "30 20 190 70 80 200 3 poly  210 35 305 60 275 185 195 150 4 poly";
+    static const char* TASK_A_FORTH =
+        "12 15 119 75 fill-oval  40 -10 95 210 fill-oval\n"
+        "180 20 84 61 frame-oval  150 -40 290 120 5 line\n"
+        "300 5 240 195 1 line  10 140 260 175 1 line  70 30 210 180 7 line\n"
+        "tpa1 3 fill-poly  tpa2 4 fill-poly";
     static const char* TASK_B =
         "65 40 90 112 fill-oval  25 85 131 54 frame-oval\n"
         "280 90 30 45 1 line  190 210 235 15 1 line\n"
-        "20 200 250 155 9 line  110 160 40 380 6 line";
+        "20 200 250 155 9 line  110 160 40 380 6 line\n"
+        "140 15 270 95 210 215 95 150 4 poly  15 160 135 190 55 290 3 poly";
     const int part = (int)constant("tasks.fs", "VIEW1-PART");
     display_start();
     line("code-on");
     line("create trec 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,");
     line("create tdone 0 ,");
+    line("create tpa1 30 , 20 , 190 , 70 , 80 , 200 ,");
+    line("create tpa2 210 , 35 , 305 , 60 , 275 , 185 , 195 , 150 ,");
     line("xor-mode  'mode @ constant xor-xt");
     line(": m-pause pause xor-xt execute ;");
-    line(": task-a\n%s ;", TASK_A);
+    line(": task-a\n%s ;", TASK_A_FORTH);
     line(": task-run task-a  ['] cells up @ 2 + !  1 tdone ! ;");
     line(": task-wait begin tdone @ 0= while pause repeat  up @ dup !  xor-mode"
          "  ox @ 17 <>  oy @ 23 <>  or if 99 then ;");
@@ -1269,7 +1278,7 @@ static void two_tasks(void) {
 
     nothing_typed();
     more("noclip 17 23 origin! copy-mode p-white pattern ! -17 -23 %d %d pat-rect xor-mode p-black pattern !\n%s\n%s",
-         W, H, TASK_A, TASK_B);
+         W, H, TASK_A_MODEL, TASK_B);
     pixels_do(typed);
 
     int was_deep[2] = { deepest[0], deepest[1] };
