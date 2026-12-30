@@ -28,8 +28,9 @@ header gray-rows   : gray-rows   ( gray -- n ) grows @ ;
 header gray-record
 : gray-record ( w h shift -- gray )
     GRAY-CELLS hwork >r
-    dup r@ gsh !  tuck rshift r@ grows !  rshift r@ gcols !
-    r@ gcols @ PXMASK + PXSHIFT rshift r@ grs !
+    r@ gsh over swap !  tuck rshift r@ grows !
+    rshift r@ gcols over swap !             ( cols )
+    PXMASK + PXSHIFT rshift r@ grs !
     r>
 ;
 
@@ -94,26 +95,25 @@ variable rk
 \ a carry rippled up the planes, and where it comes out of the
 \ fourth every plane is set, or cleared
 :: UP-A-LEVEL ( a -- )
-    s" true swap" evaluate  \ ( carry a )
+    s" true swap dup >r" evaluate  \ ( carry a ) ( R: a )
     4 0 do
-        s" dup" evaluate  i literal
-        s" + @ rot 2dup and >r xor over" evaluate
-        i literal  s" + ! r> swap" evaluate
+        s" tuck @  2dup xor >r  and" evaluate
+        s" swap r> over !  1+" evaluate
     loop
-    4 0 do s" 2dup" evaluate i literal s" + or!" evaluate loop
-    s" 2drop" evaluate
+    s" drop r>" evaluate
+    3 0 do s" 2dup or!  1+" evaluate loop
+    s" or!" evaluate
 ;
 
 :: DOWN-A-LEVEL ( a -- )
-    s" true swap" evaluate  \ ( borrow a )
+    s" true swap dup >r" evaluate  \ ( borrow a ) ( R: a )
     4 0 do
-        s" dup" evaluate  i literal
-        s" + @ rot 2dup swap invert and >r xor over" evaluate
-        i literal  s" + ! r> swap" evaluate
+        s" tuck @  2dup xor >r  invert and" evaluate
+        s" swap r> over !  1+" evaluate
     loop
-    s" swap invert swap" evaluate
-    4 0 do s" 2dup" evaluate i literal s" + and!" evaluate loop
-    s" 2drop" evaluate
+    s" drop r>  swap invert swap" evaluate
+    3 0 do s" 2dup and!  1+" evaluate loop
+    s" and!" evaluate
 ;
 
 \ a mask row from the disk's layout at src; bright is on R
@@ -144,7 +144,7 @@ target
         negate begin dup while over level-up 1+ repeat
     then
     drop
-    dup not!  dup 1+ not!  dup CELL2 + not!  c# 3 + not!
+    dup not!  1+ dup not!  1+ dup not!  1+ not!
 ;
 
 : mask-line ( src dst bright -- src' dst' )
@@ -163,9 +163,8 @@ target
 ;
 
 : mask-new ( n -- mask ) \ an empty mask of n rows
-    d# 2 hwork >r  dup r@ mn !
-    MASK-ROW * hwork r@ mpl !
-    r>
+    d# 2 hwork dup >r mn over swap !    ( n ) ( R: mask )
+    MASK-ROW * hwork r> tuck mpl !
 ;
 
 \ bright is added to every threshold: more is darker
@@ -311,7 +310,7 @@ $c constant DRAW-CELLS
 : drw-mem  ( d -- a ) c# 10 + ;  \ the memory ex is in
 
 : gexplane ( src out d -- ) \ a plane's row of samples, widened
-    >r  dup r@ drw-oc @ d# 2 lshift + swap  r@ drw-xc @
+    >r  r@ drw-oc @ d# 2 lshift over + swap  r@ drw-xc @
     ( src end out ca )
     r> drw-dsh @  ?dup 0= if gex0 exit then
     d# 1 = if gex1 exit then
@@ -375,9 +374,11 @@ header gray-draw-start
 header gray-draw-row
 : gray-draw-row ( y d -- ) \ row y of the bitmap
     >r
-    dup r@ drw-y0 @ +  ( y row ) ( R: d )
-    dup r@ drw-dsh @ rshift
-    dup r@ drw-exy @ <> if dup r@ gexpand dup r@ drw-exy ! then
+    r@ drw-y0 @ over +  ( y row ) ( R: d )
+    r@ drw-dsh @ over swap rshift
+    r@ drw-exy @ over xor if
+        dup r@ gexpand  r@ drw-exy over swap !
+    then
     drop
     r@ drw-mask @ dup mn @ 1- rot and MASK-ROW * swap mpl @ +
     ( y qrow )

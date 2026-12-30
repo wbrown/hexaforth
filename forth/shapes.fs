@@ -277,7 +277,7 @@ header frame-oval
     begin over 0> over and while
         swap r> r@ swap >r - swap 1+
     repeat
-    dup r> - 1+  rdrop ;
+    r> negate 1+  rdrop  over + ;
 
 : across-runs ( k f t m sp -- )
     dup corner  swap >r >r   ( k f t ) ( R: m sp )
@@ -285,7 +285,7 @@ header frame-oval
         r> r@ swap >r along  ( k f t n )
         dup r@ 2dup across-row across-block
         over while
-        r@ 0< if negate then  ox +!  d# 1 oy +!
+        r@ 0< if negate then  ox +!  oy @ 1+ oy !
         >r over + r> 1+
     repeat
     drop 2drop drop rdrop rdrop ;
@@ -304,7 +304,7 @@ header frame-oval
 : downward ( x dx y dy -- x' dx' y' h rev )
     \ the line from its upper end; rev is 1 if it was reversed
     dup 0< if
-        tuck + swap negate  2swap tuck + swap negate  2swap
+        dup >r + r> negate  2swap dup >r + r> negate  2swap
         d# 1
     else d# 0 then ;
 
@@ -393,8 +393,8 @@ $9 constant SIDE
     2drop r> ;
 
 : in-ring ( c s -- c' ) \ wraps c from one end to the other
-    >r  dup r@ s-first @ u< if drop r@ s-last @ then
-    dup r@ s-last @ u> if drop r@ s-first @ then
+    >r  r@ s-first @ over swap u< if drop r@ s-last @ then
+    r@ s-last @ over u< if drop r@ s-first @ then
     rdrop ;
 
 : next-corner ( s -- c )
@@ -403,7 +403,7 @@ $9 constant SIDE
 : settled ( x e d -- x' e' )
     \ moves x until e is from 0 to d-1
     >r
-    begin dup 0< while  r@ +  swap 1+ swap  repeat
+    begin dup 0< while  r@ + >r 1+ r>  repeat
     begin dup r@ < 0= while  r@ -  swap 1- swap  repeat
     rdrop ;
 
@@ -415,8 +415,8 @@ $9 constant SIDE
         r@ s-at @  r@ next-corner  dup r@ s-at !
         from-corners dup 0> 0=              ( x dx dy other? )
     while drop 2drop repeat
-    dup r@ s-left !  r@ s-d !
-    dup r@ s-b !  r@ s-d @ swap - 2/  r> settle ;
+    r@ s-d 2dup ! 1+ !                      \ d, and left after it
+    r@ s-b over swap !  r@ s-d @ swap - 2/  r> settle ;
 
 : step-edge ( s -- ) \ moves the side a row down its edge
     >r  r@ @  r@ s-e @ r@ s-b @ -  r> settle ;

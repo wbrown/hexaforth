@@ -60,8 +60,8 @@ target
 header HALFMASK : half-mask HALFMASK ;
 
 : new-image ( -- )
-    IMG-CELLS hwork  dup img !
-    d# 0 swap IMG-CELLS cells-fill
+    IMG-CELLS hwork  false swap dup img !
+    IMG-CELLS cells-fill
 ;
 
 \ ---- the directory, read through the block buffer
@@ -133,8 +133,8 @@ header HALFMASK : half-mask HALFMASK ;
 ;
 
 : tiff-tags ( ifd -- )
-    dup t16@ swap d# 2 +                      ( n entry )
-    swap d# 12 * over + swap                  ( end entry )
+    dup t16@  d# 12 * >r  d# 2 +      ( entry ) ( R: n*12 )
+    r> over + swap                    ( end entry )
     begin 2dup xor while dup tiff-tag d# 12 + repeat
     2drop
 ;
@@ -143,8 +143,8 @@ header HALFMASK : half-mask HALFMASK ;
     tcomp @ d# 1 <> d# 38 -throw
     tstrips @ 0= d# 38 -throw
     trps @ 1- th @ u< 0= if th @ trps ! then
-    tw @ tspp @ *  BLOCK-CHARS +  CELLB +
-    CELLB 1- + c>  dup traw !  hwork raw !
+    tw @ tspp @ *  BLOCK-CHARS CELLB +
+    CELLB 1- + + c>  dup traw !  hwork raw !
 ;
 
 header tiff-open

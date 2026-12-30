@@ -21,20 +21,20 @@ create jobs 0 ,     \ the first of those that wait, or 0
 
 header to-compiler
 : to-compiler ( x xt job -- ) \ after those that wait
-    tuck 1+ !  tuck CELL2 + !  >r
+    dup >r  1+ tuck !  1+ !             \ its word, and then x
     jobs
     begin
         dup @
     while
         @ dup r@ = if drop rdrop exit then
     repeat                                  ( last ) ( R: job )
-    d# 0 r@ !  r> swap !
+    r@ false over ! rdrop  swap !
 ;
 
 : compiler-turn ( -- ) \ the next job, if one waits
     jobs @ ?dup 0= if exit then
     dup @ jobs !
-    dup CELL2 + @ swap 1+ @ execute
+    1+ dup >r  1+ @  r> @ execute
 ;
 
 \ catch, and after an error nothing is being compiled: the code

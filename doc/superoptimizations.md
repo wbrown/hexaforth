@@ -1753,3 +1753,169 @@ A push from the return stack moves across a `dup`, `r@` or `r>` as a pushed numb
 With the `dup` gone, the push comes next to the instruction that was before the `dup`, and those two may join. So the nucleus takes the push back and compiles it again, and then the changed instruction (`across-r`). `>r dup r@ ! r> drop` comes to one instruction, the store that leaves the cell under the address.
 
 The test is made for every instruction that is compiled after an ALU instruction. It is behind two masks that `folds.fs` fills in: the bits that `r@` and `r>` share, and the bits that `dup`, `r@` and `r>` share (`of-r`). The sets are read only where both match.
+
+## What the search found in the words a boot compiled, and in the image's files
+
+`shorter-booted-16`, and the same target for each other machine, runs the search on a machine that booted from its disk and compiled its applications there: over every run of the words that machine compiled, which the nucleus's compiler made. `shorter --files` does the same for the words of the image's own files, which `cross.fs` made. The kinds below came up again and again in both. The first three are written here as source, which the nucleus compiles to the instructions the search found, and the stacks are from a trace of that source at the 16-bit machine's prompt.
+
+### A record's fields, with its address on R
+
+Found in `text-clear`, `text-new` and `text-nl` (`text.fs`), `mask-copy` and `mask-cell` (`gray.fs`), `atwice` (`atkinson.fs`), `rect-seal` and `rect-rgn` (`region.fs`), `bitmap-port` (`display.fs`), and `new-edge` and `sides-start` (`shapes.fs`). Each stores into several cells of one record, and makes each cell's address from the record's, which it keeps on R or under the top. This is three fields of `text-nl`, which stores x in one cell, zero in the next, and adds 1 to the one after.
+
+As it is (11):
+
+    r@                          x tb                  R: tb
+    2 +                         x tb+2
+    !                                                 x stored at tb+2
+    false                       0
+    r@                          0 tb
+    3 +                         0 tb+3
+    !                                                 0 stored at tb+3
+    1                           1
+    r@                          1 tb
+    4 +                         1 tb+4
+    +!                                                1 added to the cell at tb+4
+
+As found (8):
+
+    1                           x 1                   R: tb
+    swap r@                     1 x tb
+    2 +                         1 x tb+2
+    tuck ! dup                  1 tb+2 tb+2           x stored at tb+2
+    1 +                         1 tb+2 tb+3
+    false swap !                1 tb+2                0 stored at tb+3
+    2 +                         1 tb+4
+    +!                                                1 added to the cell at tb+4
+
+A store takes its address from T. As it is, the address is on R, so every field brings it back and adds the field's place to it, which with the store is three instructions. As found, the address comes to the data stack once, and each field is an add to it and a store. `tuck ! dup` is one instruction, the store that also writes T into the cell under it (`N->IN T->N,IN-> ->[T]`), so the address is still there for the next field. `false swap !` is one too: N with itself by exclusive or is zero, stored, and the stack moves down one (`N->IN IN^N ->[T] d-1`).
+
+This is the rule of "Stores to adjacent cells, and a cell copied to a cell", above, which `spawn` is written by: an address rebuilt from R costs three instructions a store, and one address stepped along costs two. R holds a value. No instruction stores through it, and a fetch through it takes no offset.
+
+`text-clear` and `text-nl` are written this way now, with the first field's place by its word (`tb.last`) and a step to each field after it. From `text-clear`'s source `cross.fs` also makes the first store a cell copied to a cell. So are `rect-seal`, the four cells `mask-cell` inverts, and `bitmap-port`, which stores one value in three cells: `2dup !` is the store that keeps both the value and the address (`N->IN IN-> ->[T]`). `new-edge` stores one value in two cells that way. `its-kind` (`join.fs`) reads two cells the same way round: `tuck @` fetches and leaves the address under what it fetched, and `over 1+ @ and nip` ends in one instruction that fetches, ands and drops the address.
+
+### A dup before a field that is fetched and used
+
+Found in `gray-draw-row`, `gexplane` and `gexpand` (`gray.fs`), whose phrase is `dup`, a field of the record on R fetched, and an operation: `dup r@ 6 + @ +`.
+
+As it is (4):
+
+    dup                         y y                   R: rec
+    r@                          y y rec
+    6 +                         y y rec+6
+    @ +                         y s                   s is y and the field
+
+As found (3), written `r@ 6 + @ over +`:
+
+    r@                          y rec
+    6 +                         y rec+6
+    @ over +                    y s                   the same add, which leaves y
+                                                      where it is
+
+This is the rule of "A dup before a variable's cell that is fetched and compared", above. The `dup` made a copy for the operation to use up, and the operation that leaves the stack as deep as it was needs none. The nucleus moves a `dup` across a variable with a number added to it. Here what is pushed is R with a number added to it, and the `dup` stays. Written with the `over` next to the operation, the nucleus makes the one instruction: `@ over +`, `over swap rshift`, `@ over =`.
+
+The general rule: what an operation is to leave is kept by the operation. A copy made before the operand is fetched costs an instruction.
+
+`gray-draw-row`, `gexplane` and `in-ring` (`shapes.fs`) are written this way now. Where `gray-draw-row` compares for a branch it says `@ over xor`, which is one instruction, and where it stores a value it goes on to use it says `over swap !`, the store that leaves the value.
+
+### A mask and its complement
+
+Found in `glyph-or` and `text-gather` (`display.fs`), which split a place into the cell it is in and the bit within the cell: `pen @ 15 invert and cx !  pen @ 15 and hi !`.
+
+As it is (9):
+
+    pen @                       p
+    $FFF0                       p $FFF0               two instructions
+    and                         c
+    cx !
+    pen @                       p
+    15                          p 15
+    and                         h
+    hi !
+
+As found (8), written `15 dup invert pen @ and cx !  pen @ and hi !`:
+
+    15                          15
+    dup invert                  15 $FFF0
+    pen @                       15 $FFF0 p
+    and                         15 c
+    cx !                        15
+    pen @                       15 p
+    and                         h
+    hi !
+
+The complement of a small number takes two literals. Made from the number by `dup invert`, which is one instruction (`T->IN ~IN ->T d+1`), it takes one, and the number is still there for the second mask.
+
+`glyph-or` and `text-gather` are written this way now, and so is `btarget` (`see.fs`), which sends the complement to R (`dup invert >r`) for a second value to be masked with.
+
+### The operand first
+
+Found in `hov-box` (`see.fs`), `band-new` (`view.fs`), `text-masked` (`display.fs`), `windowed?` (`wm.fs`), and `abits`, `lbits` and `lplanes` (`atkinson.fs`). Each fetches a cell and then pushes the other operand: `hovp @ 1+ @ 63 and`.
+
+As it is (5):
+
+    hovp @                      p
+    1 +                         p+1
+    @                           x
+    63                          x 63
+    and                         x&63
+
+As found (4), written `63 hovp @ 1+ @ and`:
+
+    63                          63
+    hovp @                      63 p
+    1 +                         63 p+1
+    @ and                       x&63
+
+A fetch is an input of the ALU (`[T]->IN`), and the operation combines it with N. With the other operand pushed first it is in N when the address is in T, and the fetch and the operation are one instruction: `@ and`, `@ +`, `@ *`, `@ =`. With `over` beside the operation the operand stays (`@ over +`). A compare takes its operands in order, so `a @ b @ + c @ >` is written `c @  a @ b @ +  <`.
+
+Where one record gives two fields, the record's address is fetched once and kept under the first field with `tuck @`: `abm tuck @ CELL + @ *  over @ @ + nip` (`dither-row` and `lplanes`).
+
+### A drop after the operation
+
+Found in `words-click`, `nm-blk-of` and `lfind` (`see.fs`), `vblock` and `gs-blk` (`view.fs`), and `indexed?` (`files.fs`). A `nip` or a `drop` before an operation is an instruction. After it, it is the operation's own move of the stack: `+ nip` is the add that moves the stack down two (`T->IN IN+N ->T d-2`), `@ nip` the fetch that moves it down one, and `1- nip rdrop` and `= rdrop` take a cell from R as well. So `nip K +` is written `K + nip`, `drop a @ b @ +` is `a @ b @ + nip`, and `rdrop K =` is `K = rdrop`.
+
+### A cell set aside for one step
+
+Found in `plot` and `strides` (`display.fs`), `on-screen` (`region.fs`), `downward` and `settled` (`shapes.fs`), `draw-disk` (`wm.fs`), and `count-in` (`see.fs`). Two `swap`s round a step on the cell under the top are two instructions. `>r` joins the step before it and `r>` the step after it: `oy @ + swap ox @ + swap` is written `oy @ + >r  ox @ +  r>`, where `+ >r` is one instruction. `tuck + swap negate` is `dup >r + r> negate`, and both of two cells are negated by `>r negate r> negate`.
+
+### A number added to a variable
+
+Found in `tflush` and `glyph-over` (`display.fs`), `own-more` (`files.fs`), `across-runs` (`shapes.fs`), `disk-light` and `reopen` (`wm.fs`), `var,` (`join.fs`), and the counters of `see.fs`, `calc.fs` and `edit.fs`. `16 cx +!` pushes the number and the variable's address and adds through it. On the 16-bit machine a variable's address is two literals, so that is four instructions, and `cx @ 16 + cx !` is three: a variable's cell is fetched and stored by one instruction each. On the wider machines the two are the same length. `halloc` (`machine.fs`) returns the old value and stores the sum with `himem @ tuck + himem !`.
+
+### Not equal, before a branch
+
+Found in the four column loops (`col!`, `display.fs`), `lit-in` (`see.fs`) and `asums` (`atkinson.fs`). A branch asks only whether the top is zero, and two cells differ where their exclusive or is not zero. `<> if` is a compare and an invert, and `xor if` is one instruction.
+
+### A value that waits
+
+Found in `levels-table` (`atkinson.fs`), `level-down` (`gray.fs`), `col-ends`, `rows-plain` and `row-cells` (`display.fs`), `rgn-band` (`region.fs`), `pair-quarter` and `squared/` (`shapes.fs`), and `char!` (`chars.fs`). These are of the kind that "What these have in common" describes, above: a result goes to R from the instruction that makes it, and is the input of the instruction that uses it. In `levels-table`, `3 rshift swap 12 lshift or over !` becomes a shift whose result goes to R, the other shift, `over`, and one instruction that ors R with the cell under the address and stores it (`R->IN IN|N ->[T] d-2 r-1`). The nucleus makes those last two from `r> or over !` ("A store after `r@ + r>`", above).
+
+`col-ends` is written this way now, in plain words, and `cross.fs` compiles them to the instructions the search found: `2dup * >r` sends a product to R from the multiply that makes it, and `over r> +` adds it to the address under the top as it pops it. So are `levels-table`, `s-lit` (`see.fs`) and `lval` (`join.fs`), whose masked number waits on R for its shift (`over and >r`, and then `r> swap lshift`), and `newer` (`see.fs`), where `over r> <` compares the cell under the top with R.
+
+### In the source
+
+What the search found here is written in standard words too, as it is in `nuc.fs` (In the source, above). The search prints an instruction that has no name by its fields, and the fields read as words: `[T]->IN` is `@` first, `R->IN` is `r@` or `r>` first, `->R` is `>r` after, `->[T]` is a store, `d+1` keeps both cells (`2dup`), `d+0` keeps the cell under (`over`), `d-2` drops it too (`nip`), and `r-1` with no R input is `rdrop`. The phrase book has the phrase for each instruction that up to three words make (the target `phrases`).
+
+`text-new`, `char!`, `rgn-band` and `rect-rgn` are written from the search's instructions this way, and both compilers make those instructions of the words. Some of the phrases are longer than three words and are still one instruction:
+
+    over r> + >r                R->IN IN+N ->R          the cell under the top added to R,
+                                                        where R is
+    over r> + >r dup            R->IN IN+N ->R d+1      the same, and the top copied
+    swap r@ + swap !            R->IN IN+N ->[T] d-2    R and the cell under the address,
+                                                        added and stored
+    over swap rshift >r         N->IN IN>>T ->R d-1 r+1 a shift whose result goes to R
+
+### What `cross.fs` folds and the nucleus leaves
+
+Found in `ppats-draw` (`paint.fs`), and in `offered-first` and `idev-give` (`virtio-input.fs`):
+
+- Two numbers added one after the other, `82 + 1 +`. `cross.fs` compiles `83 +`. The nucleus puts a push and the adds after it together (`tidy`, `join.fs`), and leaves two adds that follow anything else.
+- `h# ffff and` on the 16-bit machine, where it is `true and` and changes nothing.
+- A cell fetched, added to and stored back, which `cross.fs` compiles as `+!`.
+- `2drop rdrop ;` at the end of a word, in a great many loops. `cross.fs` compiles a `drop` that takes R's cell with it and a `drop` that returns. The nucleus compiles `2drop`, `rdrop` and the exit.
+
+`booted-16`, and the same target for each other machine, lists every word that the two compilers make differently.
+
+### What these have in common
+
+An operation takes its input from N, T, the cell T points to, or R, and combines it with N. Its result goes to T, to R, or to the cell T points to. In each of these a word that only moves a cell, a `dup`, an `over`, a `swap`, an `r@` or an `r>`, became a field of the instruction beside it. That takes the cell being where the field reads it: an address in T, the other operand in N, a third value on R.

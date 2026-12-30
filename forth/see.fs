@@ -80,8 +80,8 @@ create nm-ix 0 ,    \ the first block's counts and keys, kept
 
 : nm-block ( blk buf -- a ) \ a block, in the buffer
     2dup 1+ @ = if nip @ exit then
-    d# -1 over 1+ !  >r
-    r@ @ over NAMES-BLK + blk-read
+    dup >r  1+ true over !
+    drop r@ @ over NAMES-BLK + blk-read
     r@ 1+ !  r> @
 ;
 
@@ -89,7 +89,7 @@ header names? : names? ( -- f ) \ are they in?
     nm-file @ 0<> ;
 
 : ix-cells ( a -- n ) \ the cells of the counts and keys at a
-    dup @ swap 1+ @ + CELL2 + ;
+    dup @ CELL2 + over 1+ @ + nip ;
 
 : (names-load) ( -- ) \ throws if the file is another image's
     flush
@@ -97,7 +97,7 @@ header names? : names? ( -- f ) \ are they in?
     nm-empty
     d# 0 nm-file nm-block  dup @ tstamp @ <> d# 8 -throw
     1+  dup ix-cells                    ( from cells )
-    dup halloc  dup nm-ix !  swap cells-move
+    dup halloc  tuck nm-ix !  cells-move
 ;
 
 header names-load
@@ -118,7 +118,7 @@ header names-unload
 ;
 
 \ a table is the blocks from b0 up to b1: by xt, and by number
-: xrun ( -- b1 b0 ) nm-ix @ @ 1+  d# 1 ;
+: xrun ( -- b1 b0 ) d# 1 nm-ix @ @ over + swap ;
 : nrun ( -- b1 b0 ) nm-ix @ dup @ 1+  swap 1+ @ over +  swap ;
 : bkey ( b -- key ) nm-ix @ + 1+ @ ;  \ the first key of block b
 
@@ -129,7 +129,7 @@ header names-unload
     while
         1+
     repeat
-    nip 1-  rdrop  dup r> u< if drop d# 0 then
+    1- nip  rdrop  dup r> u< if drop d# 0 then
 ;
 
 : rec-next ( rec -- rec' ) \ past a record
@@ -323,7 +323,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
     begin
         2dup u<
     while
-        dup hxt dup sxt @ <> if
+        dup hxt dup sxt @ xor if
             pushes if stmp @ = if exit then then
         else
             drop
@@ -393,8 +393,8 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 
 : sfused ( w -- f ) \ as its words, if it is in the table
     dup fused? ?dup 0= if drop false exit then      ( w n )
-    swap smach !  d# -1 sgap !
-    dup ffield d# 1 > sbold !
+    tuck swap smach !  d# -1 sgap !                 ( n n )
+    ffield d# 1 > sbold !
     dup ffield swap 1+ swap bounds                  ( end n )
     begin
         2dup xor
@@ -413,7 +413,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 
 : btarget ( w pc -- a ) \ where a branch at pc goes
     over h# 1000 and if
-        h# fff invert and swap h# fff and or
+        h# fff invert dup invert >r and  over r> and  or nip
     else
         drop h# fff and
     then
@@ -423,7 +423,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 
 : fw-add ( a -- )
     nfw @ d# 16 < if
-        nfw @ cells sfw + !  d# 1 nfw +!
+        nfw @ cells sfw + !  nfw @ 1+ nfw !
     else
         drop
     then
@@ -444,7 +444,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 
 : bg-add ( a -- ) \ on the first reading only
     squiet @ nbg @ d# 16 < and if
-        nbg @ cells sbg + !  d# 1 nbg +!
+        nbg @ cells sbg + !  nbg @ 1+ nbg !
     else
         drop
     then
@@ -478,13 +478,14 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 ;
 
 : s-lit ( w -- )
-    dup h# 3000 and h# 3000 = if  \ a variable's
+    h# 3000 2dup and = if  \ a variable's
         sflush
         dup h# fff and VARS + sacc !  true slit !  sflush
         h# 4000 and if k-store wt snl else k-fetch wt then
         exit
     then
-    dup h# fff and over d# 12 rshift d# 3 and d# 12 * lshift
+    h# fff over and >r                  ( w ) ( R: the number )
+    dup d# 12 rshift d# 3 and d# 12 *  r> swap lshift
     swap h# 4000 and if
         slit @ if sacc +! else snum k-plus wt then
     else
@@ -511,7 +512,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 
 : wh-add ( a -- )
     nwh @ d# 8 < if
-        nwh @ cells swh + !  d# 1 nwh +!
+        nwh @ cells swh + !  nwh @ 1+ nwh !
     else
         drop
     then
@@ -562,7 +563,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 
 : s-ret ( w -- ) \ an instruction with a return in it
     dup h# 7403 = if drop exit then
-    dup d# 3 and d# 3 = if h# 1003 invert and sop exit then
+    d# 3 2dup and = if h# 1003 invert and sop exit then
     sraw
 ;
 
@@ -600,7 +601,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
         sthens sbegins
         spc @ ins@ s-ins
         squiet @ if sterm? if spc @ send ! then then
-        d# 1 spc +!
+        spc @ 1+ spc !
     repeat
     sflush
 ;
@@ -642,7 +643,8 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
 : newer ( p v rec -- p' v' ) \ the record, if it is one of those
     dup @ 0< 0= if drop exit then       \ a word's
     dup samename? 0= if drop exit then
-    >r  over r@ @ < if 2drop r@ @ r@ cell+ @ then  rdrop
+    dup >r @ >r                         ( p v ) ( R: rec place )
+    over r> < if 2drop r@ @ r@ cell+ @ then  rdrop
 ;
 
 : newest-in ( p v a -- p' v' ) \ of the records of a block
@@ -699,7 +701,7 @@ create sgap 0 ,   \ the line the word before of it was on, or -1
     d# 1 TOPBIT lshift d# 0  xrun newest      ( p1 v1 )
     over d# 0  nrun newest                     ( p1 v1 p2 v2 )
     >r rot over = if
-        rdrop  d# 1 TOPBIT lshift = if drop false exit then
+        d# 1 TOPBIT lshift = rdrop if drop false exit then
         false true exit
     then
     2drop r> true true
@@ -774,7 +776,7 @@ create hovw 0 ,
 \ Each goes along a chain for each-chain.
 
 : count-in ( n hdr -- n' 0 ) \ counting its headers
-    begin dup while  @ swap 1+ swap  repeat ;
+    begin dup while  >r 1+ r> @  repeat ;
 
 : nwords ( -- n ) d# 0 ['] count-in each-chain drop ;
 
@@ -782,7 +784,7 @@ create hovw 0 ,
     begin
         over 0< over 0<> and
     while
-        @ swap 1+ swap
+        >r 1+ r> @
     repeat
 ;
 
@@ -793,7 +795,7 @@ create hovw 0 ,
         dup
     while
         dup wtmp @ = if exit then
-        @ swap 1+ swap
+        >r 1+ r> @
     repeat
 ;
 
@@ -825,14 +827,14 @@ create hovw 0 ,
 
 : wgo ( xt -- ) \ follow a link, noting where from
     nhist @ d# 8 < if
-        wxt @ nhist @ cells whist + !  d# 1 nhist +!
+        wxt @ nhist @ cells whist + !  nhist @ 1+ nhist !
     then
     wshow
 ;
 
 : wback ( -- )
     nhist @ if
-        d# -1 nhist +!  nhist @ cells whist + @ wshow
+        nhist @  true over + nhist !  cells whist 1- + @ wshow
     then
 ;
 
@@ -841,7 +843,7 @@ create hovw 0 ,
     dup sface !  FACE + wtext text-code
 ;
 
-: gnl ( -- ) wtext text-nl  d# 1 srow +!  d# 0 sface ! ;
+: gnl ( -- ) wtext text-nl  srow @ 1+ srow !  d# 0 sface ! ;
 
 : gindent ( n -- ) \ the line begun n indents in
     dup INDENT-COLS * scol !
@@ -863,7 +865,9 @@ create hovw 0 ,
 
 \ where the token is, from n characters before it
 : gplace ( n -- place )
-    >r  scol @ r@ -  lku @ r> + d# 6 lshift or ;
+    scol @ swap dup >r -            ( col ) ( R: n )
+    lku @ d# 6  over r> + >r        ( col lku 6 ) ( R: lku+n )
+    nip r> swap lshift  or ;
 
 : rec ( i a -- a' ) \ the ith note of those at a
     swap dup 2* + + ;
@@ -924,7 +928,7 @@ create hovw 0 ,
 : hov-box ( -- ) \ under the words, or over the last lines
     hov @ sb-begin .mach sb-end
     sb nip nip d# 3 lshift d# 6 + hovw !
-    hovp @ 1+ @ h# 3f and d# 3 lshift d# 110 +
+    h# 3f hovp @ 1+ @ and d# 3 lshift d# 110 +
     wwin @ CELL2 + @ d# 2 - hovw @ - min  d# 108 max  hovx !
     hovp @ @ wsrc @ -
     dup wlines d# 2 - < if
@@ -1045,7 +1049,7 @@ create wmade 0 ,  \ the header laid last when the list went
         d# 2  wi @ d# 4 lshift  draw-chars
         d# 0 inverse !
         next-hdr
-        d# 1 wi +!
+        wi @ 1+ wi !
     repeat
     drop
 ;
@@ -1144,13 +1148,13 @@ header words-key : words-key ( c win -- )
 header words-click : words-click ( x y win -- )
     wbefore d# 4 rshift crow !
     dup d# 108 < if
-        drop crow @ wtop @ + wpick wpicked exit
+        crow @ wtop @ + nip wpick wpicked exit
     then
     wall
     d# 112 - d# 3 rshift ccol !  wsrc @ crow +!
     d# 0
     begin dup nlk @ < while
-        dup lk @ rec  dup at? if nip CELL2 + @ wgo exit then
+        dup lk @ rec  dup at? if CELL2 + @ nip wgo exit then
         drop 1+
     repeat
     drop

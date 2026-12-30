@@ -18,14 +18,14 @@ create cbtn ," 789/456*123-0nE+dx< "  \ the buttons' keys
 
 : cpush ( x -- )
     cn @ d# 15 < if
-        cn @ cells cst + !  d# 1 cn +!
+        cn @ cells cst + !  cn @ 1+ cn !
     else
         drop
     then
 ;
 
 : cpop ( -- x )
-    cn @ if d# -1 cn +!  cn @ cells cst + @ else d# 0 then
+    cn @ dup if true over + cn !  cells cst 1- + @ then
 ;
 
 : centered ( -- ) \ the number being entered is pushed
@@ -64,7 +64,7 @@ create cbtn ," 789/456*123-0nE+dx< "  \ the buttons' keys
     dup [char] n = if drop centered cpop negate cpush exit then
     dup [char] x = if drop ctwo cpush cpush exit then
     dup [char] d = if drop cdrop exit then
-    dup d# 8 = if drop cacc @ d# 10 u/mod nip cacc ! exit then
+    dup d# 8 = if drop cacc @ d# 10 u/mod cacc ! drop exit then
     drop
 ;
 
@@ -84,7 +84,7 @@ create cbtn ," 789/456*123-0nE+dx< "  \ the buttons' keys
         else
             drop
         then
-        d# 1 ci +!
+        ci @ 1+ ci !
     repeat
 ;
 
@@ -107,7 +107,7 @@ create cbtn ," 789/456*123-0nE+dx< "  \ the buttons' keys
         false  ci @ cbutton-at  d# 33 d# 23 frame-rect
         ci @ button  ci @ cbutton-at d# 4 + swap d# 13 + swap
         draw-char
-        d# 1 ci +!
+        ci @ 1+ ci !
     repeat
 ;
 

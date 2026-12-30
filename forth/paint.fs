@@ -60,10 +60,10 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
 ;
 
 : mark? ( -- f ) \ has the block a canvas of this machine's?
-    pblk @ @ CANVAS-MARK =
-    pblk @ 1+ @ cv-w @ = and
-    pblk @ CELL2 + @ cv-h @ = and
-    pblk @ c# 3 + @ d# 1 RAW>SRC = and
+    CANVAS-MARK pblk @ @ =
+    cv-w @ pblk @ 1+ @ = and
+    cv-h @ pblk @ CELL2 + @ = and
+    d# 1 RAW>SRC pblk @ c# 3 + @ = and
 ;
 
 : look ( -- )
@@ -85,7 +85,7 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
     while
         over pblk @ swap blk-read
         dup chunk pblk @ -rot cells-move
-        prpb @ +  swap 1+ swap
+        prpb @ + >r 1+ r>
     repeat
     2drop
 ;
@@ -98,7 +98,7 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
     while
         dup chunk pblk @ swap cells-move
         over pblk @ swap blk-write
-        prpb @ +  swap 1+ swap
+        prpb @ + >r 1+ r>
     repeat
     2drop
     d# 0 pblk @ BLKCELLS cells-fill
@@ -117,7 +117,7 @@ create pstate 0 ,    \ 0 not looked at, 1 the disk has the
             dup >r  pblk d# 0 d# 0  d# 45 r@  cv-w @ r> rows-of
             copy-bits
         then
-        prpb @ +  swap 1+ swap
+        prpb @ + >r 1+ r>
     repeat
     2drop
 ;

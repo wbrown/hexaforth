@@ -336,7 +336,7 @@ target
     then
     drop
     disk-held @ if
-        d# 1 disk-held +!  disk-held @ 0= if disk-inval then
+        disk-held @ 1+ dup disk-held !  0= if disk-inval then
     then
 ;
 
@@ -358,7 +358,7 @@ target
         dup
     while
         dup d# 1 and if over draw-light then
-        u2/ swap 1+ swap
+        >r 1+  d# 1 r> swap rshift
     repeat
     2drop
 ;
@@ -748,7 +748,7 @@ header close-at
     begin
         2dup xor
     while
-        dup @ c# 4 + @ r@ = if 2drop rdrop true exit then
+        r@ over @ c# 4 + @ = if 2drop rdrop true exit then
         1+
     repeat
     2drop rdrop false
@@ -783,7 +783,7 @@ header close-at
 : reopen ( win -- ) \ a closed window, at the front
     end-press
     top >r  redraw-top
-    nwin @ cells wins + !  d# 1 nwin +!
+    nwin @ cells wins + !  nwin @ 1+ nwin !
     r> front-changed
 ;
 

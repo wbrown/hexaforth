@@ -21,8 +21,8 @@ create t-up   ," desktop"
     align here app-title ;
 
 : app-new ( xt -- ) \ a record, the newest: it has its title
-    here  tuck 1+ !  apps @ over !
-    d# 0 over CELL2 + d# 3 cells-fill  apps !
+    apps @ here tuck !  tuck 1+ tuck !  ( a a+1 )
+    1+ false swap d# 3 cells-fill  apps !
     next-title LABEL-CELLS + here - >c tallot ;
 
 \ ends an application's source: word ( title -- ) opens its
@@ -94,7 +94,8 @@ header apps-compiled
     ['] app-source app-tried  r> 'block-said !
 ;
 
-: app-run ( rec -- ) dup app-title swap 1+ @ execute ;
+: app-run ( rec -- )
+    d# 1 over + >r  app-title  r> @ execute ;
 
 \ the job: its window is opened, and first it is compiled if it
 \ is not

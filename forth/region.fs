@@ -40,15 +40,17 @@ header rgn-copy : rgn-copy ( from to -- )
     >r
     r@ c# 5 + @ r@ c# 4 + @ >  r@ c# 6 + @ r@ CELL2 + @ >
     and 0= if r> rgn-none exit then
-    d# 8 r@ !  d# 0 r@ 1+ !  d# 2 r@ c# 3 + !
-    d# 0 r@ c# 7 + !  NEVER r> c# 8 + !
+    \ cells 0, 1, 3, 7 and 8
+    r>  d# 8 over !  1+ false over !  CELL2 + d# 2 over !
+    c# 4 + false over !  1+ NEVER swap !
 ;
 
 header rect-rgn : rect-rgn ( x y w h rgn -- )
     >r
-    rot AS-END +  dup r@ CELL2 + !  ( x w h top )
-    + r@ c# 6 + !                   ( x w )
-    over + r@ c# 5 + !
+    rot AS-END +                    ( x w h top )
+    r@ swap >r dup  CELL2 + r@ swap !       ( R: rgn top )
+    c# 6 +  swap r@ + swap !        ( x w )
+    over + rdrop  r@ c# 5 + !       ( x )
     r@ c# 4 + !
     r> rect-seal
 ;
@@ -159,9 +161,10 @@ nearby
 
 \ a band of each, merged into the band after the last written
 : rgn-band ( a b merge last -- a' b' end band )
-    band-next  dup >r  1+       ( a b merge qo ) ( R: band )
-    >r >r  over 1+ over 1+  r> r>    ( a b qa qb merge qo )
-    swap execute                ( a b qa' qb' qo' )
+    band-next  dup >r  swap >r  d# 1 2dup + >r  nip >r
+    ( a b ) ( R: band merge qo 1 )
+    over r@ +  over r> +  r> r>     ( a b qa qb qo merge )
+    execute                     ( a b qa' qb' qo' )
     dup r@ - 1- r@ !
     @ >r                        ( a b qa' qb' ) ( R: band end )
     rot swap on? >r on? r>      ( a' b' )
@@ -295,8 +298,8 @@ header scroll-update \ a region, on the screen
 $102 constant RGN-STEP  \ from one region to the next of three
 
 : on-screen ( x y w h -- x' y' w h )
-    2swap  oy @ + swap ox @ + swap  2swap ;
-: in-port   ( x y w h -- x' y' w h )
+    2swap  oy @ + >r  ox @ +  r>  2swap ;
+: in-port  ( x y w h -- x' y' w h )
     2swap  oy @ - swap ox @ - swap  2swap ;
 
 : from ( dx dy x y -- x-dx y-dy x y )

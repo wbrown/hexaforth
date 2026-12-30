@@ -25,7 +25,7 @@ nearby
 
 header halloc
 : halloc ( n -- a ) \ n cells, to keep
-    hroom  himem @ swap himem +! ;
+    hroom  himem @ tuck + himem ! ;
 header hwork
 : hwork ( n -- a ) \ n cells of working memory
     hroom  negate hitop +!  hitop @ ;

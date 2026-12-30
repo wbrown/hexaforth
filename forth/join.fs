@@ -24,7 +24,7 @@ include compose.fs
 create never-at 0 ,
 
 : its-kind ( w a -- k ) \ by the shift and the mask at a
-    dup >r @ rshift  r> 1+ @ and ;
+    tuck @ rshift  over 1+ @ and nip ;
 
 : never? ( a b -- f ) \ true if a then b are never one
     never-at @ >r                           ( a b ) ( R: table )
@@ -48,7 +48,8 @@ create never-at 0 ,
 ;
 
 : lval ( insn -- n ) \ the number a literal has
-    dup h# fff and swap d# 12 rshift d# 3 and d# 12 * lshift ;
+    h# fff over and >r
+    d# 12 rshift d# 3 and d# 12 *  r> swap lshift ;
 
 : lit? ( insn kind -- f ) \ h# 8000 a push, h# c000 an add
     over h# c000 and =  swap h# 3000 and h# 3000 <>  and ;
@@ -70,7 +71,7 @@ create never-at 0 ,
     rot VARS - dup d# 4095 u> rot or if  ( instructions place )
         2drop r> code, exit
     then
-    swap negate cp +!
+    swap negate cp @ + cp !
     r> h# 6308 = if h# f000 else h# b000 then or code,
 ;
 
@@ -108,8 +109,8 @@ create of-number 0 , 0 ,
 ;into listed
 
 : listed ( w -- n ) \ the same, for a w that has those bits
-    numbers-at @ dup d# 2 +                         ( w list a )
-    over @ rot 1+ @ +  bounds                       ( w end a )
+    numbers-at @ d# 2 +                             ( w a )
+    numbers-at @ @ over +  numbers-at @ 1+ @ +  swap ( w end a )
     begin
         2dup xor
     while

@@ -46,14 +46,15 @@ create idevs 0 ,    \ the newest record
     dup d# 2 lshift Q-BUFFERS + r@ qcell
     over d# 3 lshift r@ qcell  cell-addr!
     dup d# 3 lshift r@ qfield               ( i ia )
-    d# 8 over d# 4 + i!  d# 2 swap d# 6 + i!
-    dup dup Q-OFFERED + d# 2 + r> qfield i!
+    d# 4 +  d# 8 over i!  d# 2 +  d# 2 swap i!  \ fields 4 and 6
+    dup dup Q-OFFERED d# 2 + + r> qfield i!
 ;
 
 : idev-init ( n -- ) \ the input device at device cell n
-    c# 4 halloc >r
-    idevs @ r@ !  r@ 1+ !
-    queue-room r@ CELL2 + !  d# 0 r@ c# 3 + !
+    c# 4 halloc dup >r
+    \ its four cells, in order
+    idevs @ over !  1+ tuck !
+    1+ queue-room over !  1+ false swap !
     d# 0 r@ qcell  Q-OFFERED r@ qcell  Q-DONE r@ qcell
     EVENTS r@ 1+ @ vstarted
     d# 0 begin
@@ -83,25 +84,24 @@ header input-init
 : idev-take ( rec -- i type code value )
     >r
     r@ c# 3 + @ EVENTS 1- and d# 2 lshift
-    Q-DONE + d# 2 + r@ qfield i@            ( i )
+    Q-DONE d# 2 + + r@ qfield i@            ( i )
     dup d# 2 lshift Q-BUFFERS + r> qfield   ( i ia )
     dup i@ swap 1+  dup i@ swap 1+  i@
 ;
 
 : idev-give ( i rec -- ) \ buffer i is offered again
-    >r
-    Q-OFFERED 1+ r@ qfield  dup i@          ( i ia n )
+    Q-OFFERED 1+ swap dup >r qfield  dup i@ ( i ia n )
     rot over EVENTS 1- and
-    Q-OFFERED + d# 2 + r@ qfield i!         ( ia n )
+    Q-OFFERED d# 2 + + r@ qfield i!         ( ia n )
     1+ swap i!
     r@ c# 3 + dup @ 1+ h# ffff and swap !
     r> 1+ @ vtold
 ;
 
 : idev-poll ( rec -- ) \ the events it has now, and none after
-    >r  Q-DONE 1+ r@ qfield i@              ( end )
+    Q-DONE 1+ swap dup >r qfield i@         ( end )
     begin
-        dup r@ c# 3 + @ xor
+        r@ c# 3 + @ over xor
     while
         r@ idev-take on-event
         r@ idev-give

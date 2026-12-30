@@ -24,7 +24,7 @@ create t-keys ," ^S save  ^L load  PgUp PgDn"
     while
         eblk @ cblock  ei @ LINE-SHIFT lshift  LINE-CHARS
         d# 0 ei @ char-xy  draw-chars
-        d# 1 ei +!
+        ei @ 1+ ei !
     repeat
 ;
 

@@ -292,7 +292,7 @@ INK-BLACK? [if] [else] invert [then]
 ;
 
 : abits ( lanes dst -- ) \ the row's pixels, to the bitmap
-    dup abm @ CELL + @ + swap  ( lanes end dst )
+    abm @ CELL + @ over + swap ( lanes end dst )
     rot >r                     ( end dst ) ( R: the lanes )
     begin
         2dup xor
@@ -383,7 +383,8 @@ header dither-row : dither-row ( dither -- ) \ the next row
     acur @  dup arow @ execute
     dup apixels  dup atrim           ( lanes )
     ay @ ay0 @ -  dup akh @ u< if
-        abm @ CELL + @ *  abm @ @ +  ( lanes dst )
+        abm tuck @ CELL + @ *        ( lanes abm rows*cells )
+        over @ @ + nip               ( lanes dst )
         swap aoff @ + swap abits
     else  2drop  then
     acur @ anx2 @ adown2
@@ -482,9 +483,9 @@ target
         2dup xor
     while
         r@ v-level                              ( end a level )
-        r@ d# 256 + over d# 17 * - d# 3 rshift
-        ( end a level error )
-        swap d# 12 lshift or  over !
+        r@ d# 256 + over d# 17 * - d# 3 rshift >r
+        ( end a level ) ( R: the lane value, the error )
+        d# 12 lshift r> or  over !
         r> 1+ >r  1+
     repeat
     2drop rdrop
@@ -501,7 +502,7 @@ W32+? [if]
 
 \ the lanes of the n cells at a, in pairs, into the first half
 : afold ( a n -- )
-    over >r  u2/ over + swap  ( end to ) ( R: a )
+    u2/ over + swap dup >r    ( end to ) ( R: a )
     begin
         2dup xor
     while
@@ -529,7 +530,7 @@ W32+? [if]
     ash @ 0= if agrays exit then
     asum-rows
     agw @  an @ ash @ 1- lshift  ( lanes a n )
-    begin dup an @ <> while 2dup afold u2/ repeat
+    begin dup an @ xor while 2dup afold u2/ repeat
     drop                         ( lanes a )
     tuck - >r  ( a ) ( R: offset from the sums to the lanes )
     an @ bounds
@@ -571,7 +572,7 @@ W32+? [if] [else]
 
 \ a plane of the row's levels, to dst; xt gathers a cell of it
 : lbits ( lanes dst xt -- )
-    >r  dup abm @ CELL + @ + swap  ( lanes end dst ) ( R: xt )
+    >r  abm @ CELL + @ over + swap ( lanes end dst ) ( R: xt )
     begin
         2dup xor
     while
@@ -582,7 +583,8 @@ W32+? [if] [else]
 ;
 
 : lplanes ( lanes -- ) \ the row's four planes, the lowest first
-    ay @ d# 2 lshift abm @ CELL + @ *  abm @ @ +  ( lanes dst )
+    ay @ d# 2 lshift  abm tuck @ CELL + @ *
+    over @ @ + nip                            ( lanes dst )
     2dup ['] lplane0 lbits  abm @ CELL + @ +
     2dup ['] lplane1 lbits  abm @ CELL + @ +
     2dup ['] lplane2 lbits  abm @ CELL + @ +

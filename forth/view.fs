@@ -116,7 +116,7 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
 ;
 
 : vblock ( row -- blk ) \ the block a row of the bitmap is in
-    vrpb u/mod nip VIEW-BLK + ;
+    vrpb u/mod VIEW-BLK + nip ;
 
 \ the blocks the clip asks for, from row `top` of the bitmap; a
 \ is a bitmap's record and then room for a block
@@ -181,7 +181,7 @@ create vondisk 0 ,  \ the viewer whose bitmap is on disk, or 0
 
 : view-made ( -- ) \ the last row is made: its memory given back
     work-gone  d# 0 vimg !  d# 0 vdth !
-    vondisk @ vw @ = if d# 0 bm ! then
+    vondisk @ vw @ = if bm false swap ! then
     view-done
 ;
 
@@ -230,8 +230,8 @@ header view-load
 : view-load ( blk# w h -- viewer ) \ the TIFF at a block
     vparts @ 0= d# 8 -throw
     blk-need
-    VIEW-CELLS halloc  dup vw !
-    d# 0 swap VIEW-CELLS cells-fill
+    VIEW-CELLS halloc  false swap dup vw !
+    VIEW-CELLS cells-fill
     work-begin
     ['] view-begin catch ?dup if work-undo throw then
     work-taken  ['] view-row view-spawn
@@ -248,7 +248,7 @@ header view-load
 : gs-rows ( row -- n ) \ the rows in the block that starts at it
     vgray @ gray-rows swap - vgrpb @ min ;
 : gs-blk ( row -- blk ) \ the block a row of samples is in
-    vgrpb @ u/mod nip GRAY-BLK + ;
+    vgrpb @ u/mod GRAY-BLK + nip ;
 : gs-at ( a row -- ) \ the rows from `row` are in the block at a
     gs-cells * - vgray @ ! ;
 
@@ -387,8 +387,8 @@ W32+? [if]
 \ ---- what a pick does
 
 : band-new ( -- band ) \ a band as wide as the bitmap is
-    bm 1+ @ BAND-ROWS * CELL2 + hwork
-    bm 1+ @ over 1+ !
+    BAND-ROWS bm 1+ @ * CELL2 + hwork
+    dup 1+  bm 1+ @ swap !
 ;
 
 : pic-mask ( -- ) \ the mask, a band, and a drawing into it

@@ -37,7 +37,7 @@ header entry@
 
 header indexed?
 : indexed? ( n -- f ) \ has the disk entry n is of an index?
-    ENTRIES u/mod nip  indexed @ swap rshift d# 1 and ;
+    ENTRIES u/mod  indexed @ swap rshift  d# 1 and nip ;
 
 \ A label is a counted string: an entry starts with its own.
 
@@ -201,7 +201,7 @@ header own-ix-of
 
 : own-more ( -- f ) \ another block, if there is one
     own-kept 1+ @ own-kept CELL2 + @ u< 0= if false exit then
-    d# 1 own-kept 1+ +!
+    own-kept 1+ @ 1+  own-kept 1+ !
     d# 0 own-buf BLKCELLS cells-fill  update
     d# 1 own-fill !
     own-ix-at dup own-none CELL2 + own-none

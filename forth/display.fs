@@ -91,7 +91,7 @@ nearby-end
 
 header 'plot create 'plot 0 ,  \ ( on? x y -- )  where plot goes
 header plot
-: plot ( on? x y -- ) oy @ + swap ox @ + swap 'plot @ execute ;
+: plot ( on? x y -- ) oy @ + >r  ox @ +  r> 'plot @ execute ;
 
 \ ---- modes and patterns
 
@@ -380,21 +380,22 @@ BANKED? [if]
 \ over a multiple of four, and then four at a time.
 
 : col-ends ( x a n s -- x a end1 end2 s )
-    >r  2dup d# 3 and r@ * +                ( x a n end1 )
-    swap r@ * 3rd +  r>
+    dup >r swap  2dup * >r                  ( x a s n ) ( R: s n*s )
+    d# 3 and *  over +  over r> +  r>
 ;
 
 meta
 :: COL-START ( x a n s -- x a ) ( R: -- end2 s end1 s )
     s" col-ends swap >r dup >r swap >r >r" evaluate ;
 :: COL-END? ( a -- a f ) s" r> r@ swap >r over =" evaluate ;
+:: COL-MORE? ( a -- a f ) s" r> r@ swap >r over xor" evaluate ;
 :: DOWN ( a -- a' ) s" r@ +" evaluate ;
 target
 
 : col-and! ( x a n s -- )
     COL-START
-    begin COL-END? 0= while  2dup and! DOWN  repeat  rdrop rdrop
-    COL-END? 0= if
+    begin COL-MORE? while  2dup and! DOWN  repeat  rdrop rdrop
+    COL-MORE? if
         begin
             2dup and! DOWN  2dup and! DOWN
             2dup and! DOWN  2dup and! DOWN
@@ -405,8 +406,8 @@ target
 
 : col-or! ( x a n s -- )
     COL-START
-    begin COL-END? 0= while  2dup or! DOWN  repeat  rdrop rdrop
-    COL-END? 0= if
+    begin COL-MORE? while  2dup or! DOWN  repeat  rdrop rdrop
+    COL-MORE? if
         begin
             2dup or! DOWN  2dup or! DOWN
             2dup or! DOWN  2dup or! DOWN
@@ -417,8 +418,8 @@ target
 
 : col-xor! ( x a n s -- )
     COL-START
-    begin COL-END? 0= while  2dup xor! DOWN  repeat  rdrop rdrop
-    COL-END? 0= if
+    begin COL-MORE? while  2dup xor! DOWN  repeat  rdrop rdrop
+    COL-MORE? if
         begin
             2dup xor! DOWN  2dup xor! DOWN
             2dup xor! DOWN  2dup xor! DOWN
@@ -429,8 +430,8 @@ target
 
 : col! ( x a n s -- )
     COL-START
-    begin COL-END? 0= while  2dup ! DOWN  repeat  rdrop rdrop
-    COL-END? 0= if
+    begin COL-MORE? while  2dup ! DOWN  repeat  rdrop rdrop
+    COL-MORE? if
         begin
             2dup ! DOWN  2dup ! DOWN  2dup ! DOWN  2dup ! DOWN
         COL-END? until
@@ -826,7 +827,7 @@ BANKED? [if] [else]
 
 : strides ( -- ds dd ) \ to the source's next row, and to the port's
     sbm @ @ if sbm @ 1+ @ else port-stride @ then  port-stride @
-    upward? if negate swap negate swap then
+    upward? if >r negate r> negate then
 ;
 
 \ The cells c past the first, in the row that is copied first, and
@@ -1190,8 +1191,8 @@ BANKED? [if] [else]
     r0 @ ty @ + row  cx @ PXSHIFT rshift + >r
     tend @ tband                     ( end t ) ( R: stride a )
     begin
-        r@ @ tkeep @ and  over @ tcm @ and or  r@ !
-        false over !  r> r@ + >r
+        r@ @ tkeep @ and  over @ tcm @ and or
+        r> tuck !  r@ + >r  false over !
         1+ 2dup =
     until
     2drop rdrop rdrop
@@ -1206,7 +1207,7 @@ BANKED? [if]
     tor @ tcm @ invert or tkeep !
     mrgn @ 0= ttrim @ or if rows-plain else rows-masked then
 [then]
-    PXCELL cx +!  d# 0 hi !
+    cx @ PXCELL + cx !  d# 0 hi !
 ;
 
 \ ---- a glyph's rows, into the cells being gathered
@@ -1418,7 +1419,7 @@ W32+? [if]
 : glyph-over ( dst -- ) \ what runs over into the next cell
     hi @ gw @ + PXCELL > if
         PXCELL hi @ - tk !
-        PXCELL cx +!
+        cx @ PXCELL + cx !
         colmask ?dup if
             tcm !  ['] or-left 'lanes !  1+ glyph-screen exit
         then
@@ -1429,7 +1430,7 @@ W32+? [if]
 : glyph-or ( g -- ) \ a glyph's rows that are drawn, at pen
     gset gspan
     ra @ rb @ < 0= if exit then
-    pen @ PXMASK invert and cx !  pen @ PXMASK and hi !
+    PXMASK dup invert  pen @ and cx !  pen @ and hi !
     ra @ ty @ + row  pen @ PXSHIFT rshift +         ( dst )
     colmask dup 1+ if
         ?dup if
@@ -1486,7 +1487,7 @@ W32+? [if]
 : glyph-over ( rows dst -- ) \ what runs over into the next
     hi @ gw @ + PXCELL > if
         PXCELL hi @ - tk !
-        PXCELL cx +!
+        cx @ PXCELL + cx !
         colmask ?dup if tcm ! 1+ or-left exit then
     then
     2drop
@@ -1496,7 +1497,7 @@ W32+? [if]
     gset gspan
     ra @ rb @ < 0= if exit then
     ga @ rb @ + rend !  ga @ ra @ +     ( rows )
-    pen @ PXMASK invert and cx !  pen @ PXMASK and hi !
+    PXMASK dup invert  pen @ and cx !  pen @ and hi !
     ra @ ty @ + row  pen @ PXSHIFT rshift +  ( rows dst )
     colmask dup 1+ if
         ?dup if tcm ! 2dup or-right then
@@ -1546,7 +1547,7 @@ INK-BLACK? [if]
 
 : text-gather ( -- ) \ into cells, stored as they fill
     tband tn @ + tend !  d# 0 tband tn @ cells-fill
-    tx @ PXMASK invert and cx !  tx @ PXMASK and hi !
+    PXMASK dup invert  tx @ and cx !  tx @ and hi !
     gbuf gn @ bounds
     begin 2dup xor while
         dup @ gset  band+
@@ -1573,7 +1574,7 @@ INK-BLACK? [if] BANKED? [if] [else]
 \ the clip trimmed to the region's run, if the rows are in one
 : text-masked ( -- none? ) \ true if none of it can be seen
     ty @ r0 @ + rmask
-    ty @ r1 @ + mk1 @ > 0= if
+    mk1 @  ty @ r1 @ +  < 0= if
         mnone @ if true exit then
         mone @ if
             true ttrim !
@@ -1652,8 +1653,9 @@ header bitmap-port
 : bitmap-port ( bitmap w h -- port )
     PORT-CELLS halloc >r
     d# 0 r@ PORT-CELLS cells-fill
-    dup r@ c# 5 + !  dup r@ c# 16 + !  r@ c# 21 + !
-    dup r@ c# 4 + !  dup r@ c# 15 + !  r@ c# 20 + !
+    \ h in cells 5, 16 and 21, and then w in 4, 15 and 20
+    r@ c# 5 +  2dup !  c# 11 +  2dup !  c# 5 + !
+    r@ c# 4 +  2dup !  c# 11 +  2dup !  c# 5 + !
     r@ port-bitmap!
     plain-font r@ c# 11 + !                   \ font
     p-black r@ c# 6 + !                       \ pattern

@@ -9,9 +9,10 @@
 nearby
 header char!
 : char! ( c a bit -- ) \ that many bits into a's cells
-    dup PXSHIFT rshift rot + >r  PXMASK and     ( c s ) ( R: a' )
-    h# ff over lshift invert r@ @ and >r        ( R: a' x )
-    lshift r> or  r> !
+    PXSHIFT over swap rshift >r  over r> + >r   ( R: a' )
+    PXMASK and nip                              ( c s )
+    h# ff over lshift >r  lshift                ( c' ) ( R: a' m )
+    r> invert r@ @ and or  r> !
 ;
 
 header ctext

@@ -39,7 +39,7 @@ create twin 0 ,   \ and the window, once that is known
     twin @ ?dup if >r tarea r> win-inval then ;
 
 : trow-inval ( row -- ) \ a row of it put out of date
-    >r d# 0 r> char-xy  TCOLS d# 3 lshift d# 16
+    d# 0 swap char-xy  TCOLS d# 3 lshift d# 16
     twin @ win-inval
 ;
 
@@ -84,7 +84,7 @@ create twin 0 ,   \ and the window, once that is known
 : tcursor ( -- ) \ a solid cell, if the end of the text is shown
     tcur dup TROWS < if
         true inverse !
-        >r >r d# 32 r> r> char-xy draw-char  d# 0 inverse !
+        d# 32 -rot char-xy draw-char  d# 0 inverse !
         exit
     then
     2drop

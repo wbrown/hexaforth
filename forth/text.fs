@@ -27,7 +27,7 @@ header F-LEAN      : code-lean        F-LEAN ;
 header F-UNDER     : code-under       F-UNDER ;
 
 : ctl? ( x -- f ) \ is a character of the cell below a space?
-    dup BLANKS - swap invert and HIGHS and ;
+    dup BLANKS - over invert and nip HIGHS and ;
 
 : >cb ( a i -- a' s ) \ character i's cell, and bits into it
     dup BYTESHIFT rshift rot +
@@ -36,7 +36,8 @@ header F-UNDER     : code-under       F-UNDER ;
 
 : bits@ ( a s -- x ) \ a cell of what starts s bits into a's
     ?dup if
-        >r  dup @ r@ rshift  swap 1+ @  CELLBITS r> - lshift
+        over @ swap dup >r rshift
+        swap 1+ @  CELLBITS r> - lshift
         or
         exit
     then
@@ -46,7 +47,7 @@ header F-UNDER     : code-under       F-UNDER ;
 \ x at character i of the cells from a, to the end of its cell
 : put-cell ( x a i -- )
     >cb  rot over lshift  swap d# 1 swap lshift 1-
-    rot dup >r @ and or  r> !
+    rot  2dup @ and >r  nip  swap r> or swap !
 ;
 
 \ the cells from b up to e, from what starts s bits into a
@@ -61,7 +62,7 @@ header F-UNDER     : code-under       F-UNDER ;
 : text-first ( a i b j -- ) >r >r >cb bits@ r> r> put-cell ;
 : dst-cells ( b j u -- b1 e ) \ the cells after the first
     over + 1- BYTESHIFT rshift  swap BYTESHIFT rshift
-    rot tuck + 1+ -rot + 1+ ;
+    rot tuck + 1+ -rot 1+ + ;
 : rest-of ( i b j u -- i' b1 e )
     >r  rot over OFFSET-MASK and - CELLB +  -rot
     r> dst-cells ;
@@ -92,7 +93,7 @@ header F-UNDER     : code-under       F-UNDER ;
     repeat
     nip
 ;
-: line-next ( a -- a' ) dup line-end BYTESHIFT rshift + 1+ ;
+: line-next ( a -- a' ) dup line-end BYTESHIFT rshift 1+ + ;
 
 \ ---- a text
 
@@ -106,20 +107,23 @@ header tb.lines
 : tb.roll ( tb -- a ) c# 5 + ;   \ and whether it rolls
 
 : text-eol ( tb -- ) \ EOL after its last line's characters
-    >r  EOL r@ tb.last @ r> tb.len @ put-cell ;
+    dup >r tb.last @  EOL swap r@ tb.len @ rdrop  put-cell ;
 
 : text-after ( tb -- a ) \ the cell after its last line's EOL
-    dup tb.last @ swap tb.len @ BYTESHIFT rshift + 1+ ;
+    dup tb.len @ BYTESHIFT rshift 1+  swap tb.last @ + ;
 
 header text-clear
 : text-clear ( tb -- ) \ nothing in it but an empty line
-    dup @ over tb.last !  d# 0 over tb.len !
-    d# 1 over tb.lines !  text-eol
+    \ its last line's start, and the two cells after that
+    dup @ over tb.last tuck ! dup  1+ false swap !
+    CELL2 +  d# 1 swap !  text-eol
 ;
 
 header text-new
 : text-new ( a n roll? tb -- ) \ a text in the n cells from a
-    >r  r@ tb.roll !  over + r@ tb.lim !  r@ !  r> text-clear ;
+    swap >r dup  tb.roll r@ swap !      ( a n tb ) ( R: roll? )
+    swap rdrop >r  over r> + >r dup     ( a tb tb ) ( R: a+n )
+    tb.lim r@ swap !  tuck rdrop !  text-clear ;
 
 header text-line
 : text-line ( n tb -- a ) \ where its nth line starts
@@ -145,28 +149,33 @@ header text-line
     2drop true
 ;
 : more ( k tb -- n ) \ the cells k more characters take
-    tb.len @ tuck + BYTESHIFT rshift swap BYTESHIFT rshift - ;
+    tb.len dup @ >r  @ over +  BYTESHIFT rshift nip
+    BYTESHIFT r> swap rshift - ;
 
 header text-add
 : text-add ( a i u tb -- ) \ onto the end of its last line
-    >r
-    dup r@ more r@ text-room? 0= if drop 2drop rdrop exit then
-    r@ tb.len @  over r@ tb.len +!  r@ tb.last @ swap text-put
+    over swap dup >r more r@ text-room? 0= if
+        drop nip rdrop drop exit
+    then
+    dup r@ tb.len dup @ >r +!  r>  r@ tb.last @ swap text-put
     r> text-eol
 ;
 
 header text-code
 : text-code ( c tb -- ) \ a code, the same
-    >r  d# 1 r@ more r@ text-room? 0= if drop rdrop exit then
+    d# 1 swap dup >r more r@ text-room? 0= if
+        drop rdrop exit
+    then
     r@ tb.last @ r@ tb.len @ put-cell  d# 1 r@ tb.len +!
     r> text-eol
 ;
 
 header text-nl
 : text-nl ( tb -- ) \ an empty line after its last
-    >r  d# 1 r@ text-room? 0= if rdrop exit then
-    r@ text-after r@ tb.last !  d# 0 r@ tb.len !
-    d# 1 r@ tb.lines +!  r> text-eol
+    d# 1 swap dup >r text-room? 0= if rdrop exit then
+    \ its last line's start, and the two cells after that
+    r@ text-after  d# 1 swap r@ tb.last tuck ! dup
+    1+ false swap !  CELL2 + +!  r> text-eol
 ;
 
 header text-back
@@ -181,7 +190,7 @@ create blank meta spaces-cell target ,
 
 : text-past ( a i u f -- ) \ to the end of a run, in face f
     >r  chars-width  r> F-UNDER and if
-        dup >r false d# 0 font @ @ 1- r> hline
+        false over >r dup font @ @ 1- r> hline
     then
     ox +!
 ;
@@ -205,20 +214,20 @@ create blank meta spaces-cell target ,
     dup if 3dup d# 0 d# 0 draw-chars then
     r> r@ F-UNDER and  over EOL <> or  swap >r
     if r> r@ swap >r text-past else drop 2drop then
-    nip 1+  r> r> swap text-do
+    1+ nip r>  r@ swap rdrop text-do
 ;
 
 : line-drawn ( a -- a' ) \ at the origin, to the line after it
-    ox @ >r
-    d# 0 d# 0  begin text-step 0= until  drop
+    ox @  d# 0 swap >r dup                  ( a 0 0 ) ( R: ox )
+    begin text-step 0= until  drop
     1- BYTESHIFT rshift + 1+
     d# 0 bold !  d# 0 italic !  r> ox !
 ;
 
 header draw-line
 : draw-line ( a x y -- ) \ the line that starts at a
-    ox @ >r  oy @ >r  oy +!  ox +!  line-drawn drop
-    r> oy !  r> ox !
+    oy @ dup >r + oy !  ox @ dup >r + ox !  line-drawn drop
+    r> ox !  r> oy !
 ;
 
 \ [PGUP] and [PGDN], white on black, each ending at x
@@ -226,22 +235,22 @@ create k-pgup ," [PGUP]"
 create k-pgdn ," [PGDN]"
 
 : mark ( x y cstr -- )
-    ox @ >r  oy @ >r  -rot oy +! ox +!
+    -rot  oy @ dup >r + oy !  ox @ dup >r + ox !
     ctext  3dup chars-width negate ox +!
     true inverse !  d# 0 d# 0 draw-chars  d# 0 inverse !
-    r> oy !  r> ox !
+    r> ox !  r> oy !
 ;
 header mark-up   : mark-up   ( x y -- ) k-pgup mark ;
 header mark-down : mark-down ( x y -- ) k-pgdn mark ;
 
 header draw-lines
 : draw-lines ( a n x y -- ) \ n lines from the one at a
-    ox @ >r  oy @ >r  oy +!  ox +!
+    oy @ dup >r + oy !  ox @ dup >r + ox !
     d# 0 max negate
     begin dup  clip-rows nip 0> and while   \ none is seen below
         swap  clip-rows drop font @ @ <
         if line-drawn else line-next then
-        font @ @ oy +!  swap 1+
+        oy @ font @ @ + oy !  swap 1+
     repeat
-    2drop  r> oy !  r> ox !
+    2drop  r> ox !  r> oy !
 ;
