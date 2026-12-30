@@ -5,7 +5,7 @@
 \ high.  A shape outside these limits is not drawn.
 
 $2000 constant FARTHEST
-$400 constant BOX-MOST
+$800 constant BOX-MOST
 
 : outside? ( x y -- f ) \ is x or y outside the limit?
     FARTHEST + swap FARTHEST + or  FARTHEST 2* u< 0= ;
@@ -23,7 +23,7 @@ $400 constant BOX-MOST
 \ ---- a row at a time.  u and n are the top two cells, and
 \ the walk's own cells are under them.
 
-W32+? [if]
+W64? [if]
 : sq ( n -- nn ) dup * ;
 : first-over ( w h u -- over )
     >r dup * over 2* 1- *
@@ -39,7 +39,7 @@ W32+? [if]
     drop ;
 [then]
 
-W32+? [if]
+W64? [if]
 header oval-first
 : oval-first ( w h -- ww over u n ) \ starts at the middle row
     2dup dup first-u first-over
@@ -52,6 +52,49 @@ header oval-drop
 : oval-drop ( ww over u n h -- ) \ ends the walk
     drop 2drop 2drop ;
 [then]
+
+W64? [if] [else] W32+? [if]
+: mul16 ( u32 u16 -- ud ) \ u16 fits in 16 bits
+    over h# ffff and over *  -rot swap d# 16 rshift *
+    dup d# 16 lshift  rot over +  tuck swap u< negate
+    rot d# 16 rshift + ;
+: d2/ ( d -- d/2 )
+    dup TOPBIT lshift >r  2/ swap u2/ r> or swap ;
+: d0> ( d -- f ) 2dup dnegate nip 0< ;
+: first-over ( w h u -- over. )
+    >r  dup *  over 2* 1-  mul16
+    r> 1- if  rot dup * negate s>d d+  else  rot drop  then
+    d2/ d2/ dnegate ;
+: further ( ww over. u -- ww over.' u' ) \ moves out a row
+    >r  3rd r@ mul16 d+  r> d# 2 + ;
+[then] [then]
+
+W64? [if] [else] W32+? [if]
+: narrowed ( over. n hh -- over.' n' )
+    swap >r >r
+    begin
+        d0>  r> r@ d# 2 >  swap >r  and
+    while
+        r> r> d# 2 - dup >r
+        over >r  mul16 dnegate d+
+    repeat
+    rdrop r> ;
+[then] [then]
+
+W64? [if] [else] W32+? [if]
+header oval-first
+: oval-first ( w h -- ww over. u n ) \ starts at the middle row
+    2dup dup first-u first-over
+    2swap first-u  over dup *  -rot >r >r
+    -rot  r> r> swap ;
+header oval-row
+: oval-row ( .. u n h -- .. u' n' ) \ moves out a row
+    dup * >r >r  further
+    r> r> rot >r  narrowed  r> swap ;
+header oval-drop
+: oval-drop ( ww over. u n h -- ) \ ends the walk
+    2drop 2drop 2drop ;
+[then] [then]
 
 \ With 16-bit cells a pair, s then q, is the number q*M + s.
 \ Where w/h in lowest terms a/b has b up to EXACT-MOST, M is b
@@ -72,10 +115,23 @@ header oval-drop
 W32+? [if] [else]
 $b5 constant EXACT-MOST
 $7fff constant TALL-MOD
-$f constant FLAT-ROWS
+$43 constant FLAT-ROWS
+[then]
+
+W32+? [if] [else]
+high
 create flat-most
-    #1024 , #1024 , #1024 , #743 , #662 , #715 , #743 , #775 ,
-    #809 , #843 , #876 , #908 , #940 , #971 , #1001 ,
+    #2048 , #2048 , #2048 , #743 , #662 , #715 , #743 , #775 ,
+    #809 , #843 , #876 , #908 , #940 , #971 , #1001 , #1031 ,
+    #1061 , #1090 , #1118 , #1145 , #1170 , #1196 , #1219 ,
+    #1245 , #1271 , #1292 , #1316 , #1340 , #1364 , #1383 ,
+    #1407 , #1429 , #1451 , #1471 , #1493 , #1510 , #1532 ,
+    #1552 , #1572 , #1592 , #1610 , #1630 , #1648 , #1668 ,
+    #1683 , #1701 , #1721 , #1739 , #1755 , #1773 , #1791 ,
+    #1809 , #1825 , #1843 , #1859 , #1875 , #1893 , #1909 ,
+    #1925 , #1941 , #1954 , #1970 , #1986 , #2000 , #2016 ,
+    #2032 , #2046 ,
+unhigh
 [then]
 
 W32+? [if] [else]
@@ -120,39 +176,37 @@ W32+? [if] [else]
 W32+? [if] [else]
 : oval-pair ( s q M c w h -- d. e. p. u n )
     \ c is 2w - 1, less what an approximate ratio leaves over
-    first-u -rot >r >r >r  >r           ( s q ) ( R: w c u M )
+    first-u swap >r >r >r >r            ( s q ) ( R: w u c M )
     2dup d# 0 r@ m2* r@ pair-negate  2swap      ( d. s q )
-    r> r@ swap >r d# 1 and if           \ h is odd
-        r@ e-stored
-        d# 0  r> r> r@ swap >r swap >r
+    r> r>  r@ d# 1 and  -rot over >r >r swap if \ h is odd
+        e-stored  d# 0 r>
     else
-        r@ pair-negate
-        r> r> r@ swap >r swap >r +
-        d# 0 true 2swap
+        pair-negate  r> +  d# 0 true 2swap
     then
-    r> pair-quarter  r> rdrop r> ;
+    r> pair-quarter  r> r> ;
 [then]
 
 W32+? [if] [else]
 : gcd ( a b -- g ) begin ?dup while tuck u/mod drop repeat ;
 : mod* ( u -- ud ) TALL-MOD um* ;
 : mod/ ( ud -- q ) TALL-MOD um/mod nip ;
+: rem-delta ( rem h -- delta )
+    swap dup 0< >r abs um* mod/
+    dup d# 3 rshift -  r> if negate then ;
+[then]
+
+W32+? [if] [else]
 : box-pair ( w h -- s q M c )
-    dup EXACT-MOST u> 0= if over exact-pair exit then
-    2dup gcd  2dup u/mod nip
-    dup EXACT-MOST u> 0= if
+    2dup gcd  2dup u/mod nip  dup EXACT-MOST u> 0= if
         >r nip  over swap u/mod nip  r> rot exact-pair exit
     then
-    2drop  swap 2dup >r >r nip
-    dup um* r@ um/mod  r@ u/mod
-    r> swap >r >r
-    swap mod* r@ um/mod nip
+    2drop  swap 2dup >r >r nip  dup um* r@ um/mod  r@ u/mod
+    r> swap >r >r  swap mod* r@ um/mod nip  r@ u2/ +
     swap mod* rot d# 0 d+  r@ um/mod
-    swap r@ um* mod/
-    r> r> rot >r
+    swap r@ u2/ -  r@ rem-delta  r> r> rot >r
     3rd over or 0= if
-        swap dup um* mod/
-        r> swap - >r  1+ swap
+        swap rdrop  dup um* mod/  r@ dup * swap -
+        dup 2/ 2/ - >r  1+ swap
     else nip then
     TALL-MOD  r> r> 2* 1- swap - ;
 [then]

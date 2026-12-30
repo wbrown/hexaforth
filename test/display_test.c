@@ -207,20 +207,20 @@ static check SAID[] = {
     {"lines to a place past the space are not drawn",
      "10 10 8192 300 2 line  300 20 -8193 200 1 line  20 30 100 8192 3 line  40 300 200 -8193 1 line", EMPTY},
     {"a line from a place past the space is not drawn", "8192 10 20 300 2 line  30 -8193 200 40 1 line", EMPTY},
-    {"a pen of the most pixels", "-900 -900 -880 -890 1024 line"},
-    {"a pen of one more is not drawn", "-900 -900 -880 -890 1025 line", EMPTY},
-    {"ovals of the most pixels each way", "-500 -600 1024 1024 fill-oval  100 -900 30 1024 frame-oval  -900 40 1024 60 frame-oval"},
-    {"an oval of one more is not drawn", "-500 -600 1025 1024 fill-oval  -500 -600 1024 1025 fill-oval  100 -900 30 1025 frame-oval", EMPTY},
+    {"a pen of the most pixels", "-1900 -1900 -1880 -1890 2048 line"},
+    {"a pen of one more is not drawn", "-1900 -1900 -1880 -1890 2049 line", EMPTY},
+    {"ovals of the most pixels each way", "-1550 -1550 2048 2048 fill-oval  420 -1900 30 2048 frame-oval  -1900 260 2048 70 frame-oval"},
+    {"an oval of one more is not drawn", "-1550 -1550 2049 2048 fill-oval  -1550 -1550 2048 2049 fill-oval  420 -1900 30 2049 frame-oval", EMPTY},
     {"an oval whose box starts past the space is not drawn", "-8193 10 100 100 fill-oval  10 8192 100 100 frame-oval", EMPTY},
     // The limits cells of 16 bits have for an oval: a wider machine draws
     // every one of these.
-    {"flat ovals: the widest that cells of 16 bits draw 4 rows high and 14, one wider than each, and the widest of all, 15 high",
-     "-200 10 662 4 fill-oval  -200 30 663 4 fill-oval  -300 50 1001 14 frame-oval\n"
-     "-300 80 1002 14 frame-oval  -300 110 1024 15 frame-oval"},
+    {"flat ovals: the widest that cells of 16 bits draw 4 rows high and 66, one wider than each, and the widest of all, 67 high",
+     "-200 10 662 4 fill-oval  -200 30 663 4 fill-oval  -1700 50 2046 66 frame-oval\n"
+     "-1700 130 2047 66 frame-oval  -1700 210 2048 67 frame-oval"},
     {"tall ovals whose sides do not reduce, and one whose sides are as 1 to 2",
      "10 -200 295 545 fill-oval  -150 -250 295 546 fill-oval\n"
      "-100 -250 543 546 frame-oval  320 -250 273 546 frame-oval"},
-    {"a tall oval whose sides are as 5 to 4, and a circle of the most pixels", "-400 -300 1000 800 frame-oval  -500 -500 1024 1024 fill-oval"},
+    {"a tall oval whose sides are as 5 to 4, and a circle of the most pixels", "-400 -300 1000 800 frame-oval  -1500 -1500 2048 2048 fill-oval"},
     {"a polygon with corners at the last places of the space", "-8192 -8192 8191 8191 -8192 8191 3 poly"},
     {"a polygon with a corner past the space is not drawn",
      "-8193 -8192 8191 8191 -8192 8191 3 poly  -8192 -8192 8191 8192 -8192 8191 3 poly", EMPTY},
