@@ -275,7 +275,7 @@ nearby-end
 \ the same in more than one cell, with a mask for the first
 \ cell whatever b is: all of it, if b is 0
 : parts ( b n -- m1 w m0 )
-    swap >r  r@ + PXCELL -
+    swap >r  r@ + PXCELL in-place -
     dup PXMASK and leftn  swap PXSHIFT rshift  true r> PIXR
 ;
 
@@ -397,19 +397,20 @@ BANKED? [if]
     d# 3 and *  over +  over r> +  r>
 ;
 
+: col-1 ( x a n s -- x a s end )
+    dup >r  * over +  r> swap ;
+
 : col-and! ( x a n s -- )
-    col-ends swap >r dup >r swap >r >r
+    col-1 >r >r
     begin r> r@ swap >r over xor while  2dup and! r@ +  repeat
-    rdrop rdrop
-    r> r@ swap >r over xor if
-        begin
-            2dup and! r@ +  2dup and! r@ +
-            2dup and! r@ +  2dup and! r@ +
-            r> r@ swap >r over =
-        until
-    then
-    rdrop rdrop 2drop
-;
+    rdrop rdrop 2drop ;
+
+: col-xor! ( x a n s -- )
+    col-1 >r >r
+    begin r> r@ swap >r over xor while  2dup xor! r@ +  repeat
+    rdrop rdrop 2drop ;
+
+W32+? [if]
 
 : col-or! ( x a n s -- )
     col-ends swap >r dup >r swap >r >r
@@ -425,19 +426,14 @@ BANKED? [if]
     rdrop rdrop 2drop
 ;
 
-: col-xor! ( x a n s -- )
-    col-ends swap >r dup >r swap >r >r
-    begin r> r@ swap >r over xor while  2dup xor! r@ +  repeat
-    rdrop rdrop
-    r> r@ swap >r over xor if
-        begin
-            2dup xor! r@ +  2dup xor! r@ +
-            2dup xor! r@ +  2dup xor! r@ +
-            r> r@ swap >r over =
-        until
-    then
-    rdrop rdrop 2drop
-;
+[else]
+
+: col-or! ( x a n s -- )
+    col-1 >r >r
+    begin r> r@ swap >r over xor while  2dup or! r@ +  repeat
+    rdrop rdrop 2drop ;
+
+[then]
 
 : col! ( x a n s -- )
     col-ends swap >r dup >r swap >r >r
@@ -456,6 +452,7 @@ BANKED? [if]
     \ v's pixels the mask says, as above
     >r >r >r                                ( R: s n a )
     dup invert 0= if drop r> r> r> col! exit then
+    over invert 0= if nip r> r> r> col-or! exit then
     dup invert  r> r> r> 3dup >r >r >r  col-and!
     and ?dup if r> r> r> col-or! else rdrop rdrop rdrop then
 ;
@@ -584,28 +581,16 @@ BANKED? [if]
 : row-start ( x y n -- b n y a ) \ first row's cell and bit
     >r tuck prow r> swap >r rot r> ;
 
-: copy-rows ( x y n rows -- )
-    >r row-start  r> port-stride @ >r negate >r
-    begin r@ while
-        >r 3dup d# 7 and pattern @ + @ swap r@ -rot  fast-slab
-        1+ r> r> r@ rot + swap 1+ >r
-    repeat
-    rdrop rdrop 2drop 2drop
-;
-
-: mode-rows ( x y n rows -- ) \ through the mode
-    >r row-start  r> port-stride @ >r negate >r
-    begin r@ while
-        >r 3dup d# 7 and pattern @ + @ swap r@ -rot  slow-slab
-        1+ r> r> r@ rot + swap 1+ >r
-    repeat
-    rdrop rdrop 2drop 2drop
-;
-
 : rows-fill ( x y n rows -- ) \ on the screen, clipped, unmasked
     plain? if plain-rect exit then
     2dup narrow? if narrow-rect exit then
-    'mode @ ['] m-copy = if copy-rows else mode-rows then
+    >r row-start  r> port-stride @ >r negate >r
+    begin r@ while
+        >r 3dup d# 7 and pattern @ + @ swap r@ -rot
+        'mode @ ['] m-copy = if fast-slab else slow-slab then
+        1+ r> r> r@ rot + swap 1+ >r
+    repeat
+    rdrop rdrop 2drop 2drop
 ;
 
 [then]
@@ -674,28 +659,35 @@ header copy-busy create copy-busy 0 ,
 
 header copy-state create copy-state  \ a copy, up to copy-end
 create sbm 0 ,      \ the source, and where in it
+create mbm 0 ,      \ a mask bitmap, or 0
 create ssx 0 ,
 create ssy 0 ,
 create bdx 0 ,      \ where on the screen
 create bdy 0 ,
 create bw 0 ,
 create bh 0 ,
+
 create boff 0 ,     \ pixels to shift the source left by
 create boffr 0 ,    \ and the next cell right by
 create bi0 0 ,      \ from a source row's first cell, less one
 create bstore 0 ,   \ true if whole cells are stored, shifted
 create bp0 0 ,      \ where what a row's first cell has is
+create mp0 0 ,      \ and the mask row's
 create baside 0 ,   \ true if a row is copied within itself
 create bdirect 0 ,  \ true if rows go straight across
 
 create rowbuf  meta disp-stride 4 + cell-bytes * target allot
 header copy-end create copy-end
 
-: src-row ( y -- a )
-    sbm @ @ ?dup if swap sbm @ CELL + @ * + else row then
-;
+: bm-row ( y bm -- a )
+    dup @ ?dup if -rot 1+ @ * + else drop row then ;
+
+: src-row ( y -- a ) sbm @ bm-row ;
 
 : row-found ( y -- ) \ a source row, for bp0: it is put aside if
+    mbm @ ?dup if
+        over swap bm-row ssx @ PXSHIFT rshift + bi0 @ + mp0 !
+    then
     src-row ssx @ PXSHIFT rshift +      \ it is written over
     baside @ if
         rowbuf 1+
@@ -712,8 +704,16 @@ target
 
 : bsrc ( p -- raw ) boff @ if SHIFTED else @ then ;
 
+: mask-cell ( a mask dist -- a )
+    >r  swap rm swap
+    over r@ + mp0 @ bp0 @ - + bsrc RAW>SRC and
+    over r> + bsrc  under! ;
+
 : copy-cell ( a mask dist -- a ) \ from the cell dist from a
-    >r over r> + bsrc RAW>SRC cell-mode
+    mbm @ if mask-cell exit then
+    >r over r> + bsrc RAW>SRC
+    mmask @ 0=  'mode @ ['] m-copy =  and if under! exit then
+    cell-mode
 ;
 
 \ n pixels from bit b of the cell at a, from the cell dist on
@@ -789,7 +789,8 @@ target
     PXSHIFT rshift 1- bi0 !
     sbm @ @  dup port-bits @ =  swap 0=  or
     ssy @ bdy @ =  and  baside !
-    'mode @ ['] m-copy =  dup boff @ 0<> and  bstore !
+    'mode @ ['] m-copy =  mbm @ 0= and
+    dup boff @ 0<> and  bstore !
     boff @ 0= and  baside @ 0= and  bdirect !
 ;
 
@@ -819,6 +820,40 @@ target
     dup ssy @ + row-found  whole-row
 ;
 
+: rowed ( ds s dd a -- ds s' dd a' ) \ to the next row
+    over + >r >r  over +  r> r> ;
+
+W32+? [if]
+: move-12 ( ds s dd a end w -- )
+    >r  swap  rot >r  2swap  swap >r  -rot  r> r> r>
+    d# 1 = if  swap >r >r
+        begin
+            rot  2dup @ swap !
+            r> swap r@ + swap >r  -rot r@ +  2dup =
+        until  2drop drop rdrop rdrop exit
+    then  swap >r >r
+    begin
+        rot  2dup @ swap !  2dup 1+ @ swap 1+ !
+        r> swap r@ + swap >r  -rot r@ +  2dup =
+    until  2drop drop rdrop rdrop ;
+[then]
+
+: move-rows ( ds s dd a end w -- )
+W32+? [if]
+    dup d# 2 > 0= if move-12 exit then
+[then]
+    swap >r >r
+    begin
+        3rd over r@ cells-move  rowed
+        r> r@ swap >r over =
+    until
+    2drop 2drop rdrop rdrop ;
+
+W32+? [if]
+: span-rows! ( ds s dd a h w -- )
+    >r  swap >r  over *  r> tuck +  r> move-rows ;
+[then]
+
 BANKED? [if] [else]
 
 : upward? ( -- f ) \ the last row is copied first
@@ -841,9 +876,6 @@ BANKED? [if] [else]
     over bh @ * over +
 ;
 
-: rowed ( ds s dd a -- ds s' dd a' ) \ to the next row
-    over + >r >r  over +  r> r> ;
-
 : edge-moved ( c mask -- ) \ those pixels of a cell of each row
     dup 0= if 2drop exit then
     >r cells-at r> swap >r >r                   ( R: end mask )
@@ -856,12 +888,7 @@ BANKED? [if] [else]
 
 : cells-moved ( c w -- ) \ w whole cells of each row
     dup 0= if 2drop exit then
-    >r cells-at r> swap >r >r                   ( R: end w )
-    begin
-        3rd over r@ cells-move  rowed
-        r> r@ swap >r over =
-    until
-    2drop 2drop rdrop rdrop
+    >r cells-at r> move-rows
 ;
 
 \ Straight across, with nothing masked: the first cells of the
@@ -896,20 +923,27 @@ BANKED? [if] [else]
     drop
 ;
 
-\ a rectangle of a bitmap to the one drawn in, in the mode
-header copy-bits : copy-bits ( bitmap sx sy dx dy w h -- )
+: (copy-mask) ( bitmap sx sy dx dy w h mask -- )
+    mbm !  (copy-bits) ;
+
+\ a rectangle of a bitmap drawn where a mask's pixels are black
+header mask-bits
+: mask-bits ( bitmap sx sy dx dy w h mask -- )
     copy-busy @ if
         dp @ >r
         copy-end copy-state - borrow >r
-        ( R: where memory was, the copy )
         copy-state r@ copy-end copy-state - cells-move
-        (copy-bits)
+        (copy-mask)
         r> copy-state copy-end copy-state - cells-move
         r> dp !
         exit
     then
-    true copy-busy !  (copy-bits)  d# 0 copy-busy !
+    true copy-busy !  (copy-mask)  d# 0 copy-busy !
 ;
+
+\ a rectangle of a bitmap to the one drawn in, in the mode
+header copy-bits : copy-bits ( bitmap sx sy dx dy w h -- )
+    d# 0 mask-bits ;
 
 : screen-rect ( x y w h -- x0 y0 x1 y1 ) \ cut to the bitmap
     >r >r >screen  over r> +  over r> +  ( X0 Y0 X1 Y1 )
@@ -922,36 +956,77 @@ header copy-bits : copy-bits ( bitmap sx sy dx dy w h -- )
     1- PXSHIFT rshift  swap PXSHIFT rshift  tuck - 1+
 ;
 
-: keep-row ( c0 n a y -- ) \ n cells of row y from c0, to a
-    row  >r rot r> +  -rot swap  cells-move
-;
+: rect-span? ( x y w h -- x0 x1 y0 h ok? )
+    screen-rect  rot tuck -
+    dup d# 1 < >r  2swap 2dup < 0=
+    r> or 0= >r  2swap  r> ;
+
+W32+? [if]
+
+: bm-span ( bm x0 x1 y0 h -- ds s dd a h n )
+    >r >r  kept-cells  r> swap >r  row +
+    port-stride @ swap  rot dup 1+ @ swap @
+    r> r> swap ;
 
 \ the whole cells under the rectangle, into the bitmap
 header keep-bits : keep-bits ( bitmap x y w h -- )
-    screen-rect  ( bm x0 y0 x1 y1 )
-    >r  rot swap                    ( bm y0 x0 x1 ) ( R: y1 )
-    2dup < 0= if 2drop 2drop rdrop exit then
-    kept-cells  2swap swap          ( c0 n y0 bm )
-    dup 1+ @  r> swap >r >r  @ swap
-    ( c0 n a y0 ) ( R: stride y1 )
-    begin
-        dup r@ <
-    while
-        2over 2over keep-row
-        swap  r> r@ swap >r  +  swap  1+
-    repeat
-    2drop 2drop  rdrop rdrop
-;
+    rect-span? 0= if 2drop 2drop drop exit then
+    bm-span span-rows! ;
+
+: copy-span? ( -- f )
+BANKED? [if] false [else]
+    mrgn @ 0=  'mode @ ['] m-copy =  and
+[then] ;
+
+: copy-hline ( x1 x2 rowa sy -- rowa' sy' )
+    dup 1+ >r  over port-stride @ + >r
+    >r >r  2dup > if swap then
+    ox @ ?dup if tuck +  swap rot + else swap then
+    dup clip @ < if drop clip @ then  swap
+    dup clip CELL2 + @ > if drop clip CELL2 + @ then
+    over in-place -
+    dup d# 1 < if
+        2drop rdrop rdrop  r> r> exit
+    then
+    >r  dup PXMASK and  swap PXSHIFT rshift
+    r> swap  r> +  swap
+    r> d# 7 and pattern @ + @  swap  fast-slab
+    r> r> ;
+
+: put-fast? ( x0 x1 y0 h -- x0 x1 y0 h f )
+    copy-span? 0= if false exit then
+    over clip CELL + @ -
+    >r  2dup + clip c# 3 + @ swap -  r> or >r
+    2swap  over PXMASK invert and clip @ -
+    over PXMASK + PXMASK invert and
+    clip CELL2 + @ swap -  or
+    >r 2swap r> r> or 0< 0= ;
 
 header put-bits : put-bits ( bitmap x y w h -- ) \ and back
-    screen-rect
-    rot tuck - >r  ( bm x0 x1 y0 ) ( R: h )
-    -rot over - >r  ( bm y0 x0 ) ( R: h w )
+    rect-span? 0= if 2drop 2drop drop exit then
+    put-fast? if
+        bm-span >r >r 2swap r> r> span-rows! exit
+    then
+    >r  -rot over - >r
     swap oy @ -  swap dup PXMASK and  swap ox @ -
-    ( bm dy sx dx )
-    rot  >r >r d# 0 r> r>  ( bm sx 0 dx dy )
-    r> r>  copy-bits
-;
+    rot  >r >r d# 0 r> r>  r> r>  copy-bits ;
+
+[else]
+
+\ the whole cells under the rectangle, into the bitmap
+header keep-bits : keep-bits ( bitmap x y w h -- )
+    rect-span? 0= if 2drop 2drop drop exit then
+    >r >r  kept-cells  r> swap >r  row +
+    port-stride @ swap  rot dup 1+ @ swap @
+    over r> r> swap >r *  over +  r> move-rows ;
+
+header put-bits : put-bits ( bitmap x y w h -- ) \ and back
+    rect-span? 0= if 2drop 2drop drop exit then
+    >r  -rot over - >r
+    swap oy @ -  swap dup PXMASK and  swap ox @ -
+    rot  >r >r d# 0 r> r>  r> r>  copy-bits ;
+
+[then]
 
 \ eight pixels b into a cell: what it has, and what the next has
 nearby
@@ -1446,51 +1521,20 @@ W32+? [if]
 
 [else]
 
-\ the rows of a glyph up to rend, hi pixels along
-: or-plain ( rows dst -- )
-    port-stride @ >r >r
-    rend @ swap                 ( end rows ) ( R: stride dst )
-    begin
-        2dup xor
-    while
-        dup @ hi @ PIXR  r@ or!
-        r> r@ + >r
-        1+
-    repeat
-    2drop rdrop rdrop
-;
-
-: or-right ( rows dst -- ) \ the same, only the pixels of tcm
-    port-stride @ >r >r
-    rend @ swap
-    begin
-        2dup xor
-    while
-        dup @ hi @ PIXR tcm @ and  r@ or!
-        r> r@ + >r
-        1+
-    repeat
-    2drop rdrop rdrop
-;
-
-: or-left ( rows dst -- ) \ what runs over into the next cell
-    port-stride @ >r >r
-    rend @ swap
-    begin
-        2dup xor
-    while
-        dup @ tk @ PIXL tcm @ and  r@ or!
-        r> r@ + >r
-        1+
-    repeat
-    2drop rdrop rdrop
-;
+\ the rows of a glyph up to rend, shifted and masked by tcm
+: or-rows ( rows dst left? -- )
+    >r  port-stride @ >r >r  rend @ swap
+    begin 2dup xor while
+        dup @  r> r> r@  -rot >r >r
+        if tk @ PIXL else hi @ PIXR then
+        tcm @ and  r@ or!  r> r@ + >r  1+
+    repeat  2drop rdrop rdrop rdrop ;
 
 : glyph-over ( rows dst -- ) \ what runs over into the next
     hi @ gw @ + PXCELL > if
         PXCELL hi @ - tk !
         cx @ PXCELL + cx !
-        colmask ?dup if tcm ! 1+ or-left exit then
+        colmask ?dup if tcm ! 1+ true or-rows exit then
     then
     2drop
 ;
@@ -1501,11 +1545,7 @@ W32+? [if]
     ga @ rb @ + rend !  ga @ ra @ +     ( rows )
     PXMASK dup invert  pen @ and cx !  pen @ and hi !
     ra @ ty @ + row  pen @ PXSHIFT rshift +  ( rows dst )
-    colmask dup 1+ if
-        ?dup if tcm ! 2dup or-right then
-    else
-        drop 2dup or-plain
-    then
+    colmask ?dup if tcm ! 2dup false or-rows then
     glyph-over
 ;
 

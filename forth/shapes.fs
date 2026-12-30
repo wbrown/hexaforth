@@ -294,25 +294,40 @@ header frame-oval
 \ on row m in one step, and step1 advances a row, for the
 \ leading position and a trailing one behind it.
 
+: small/mod ( u d -- r q )
+    2dup d# 4 lshift u< 0= if u/mod exit then
+    d# 0 >r
+    begin 2dup u< 0= while tuck - swap r> 1+ >r repeat
+    drop r> ;
+
+W32+? [if] [else]
+: um-small/mod ( ud u -- r q )
+    over if um/mod exit then  nip small/mod ;
+[then]
+
 : line-c0 ( w h rev -- w h c0 )
     >r 2dup  2dup > if drop r> + 1- else nip r> - then ;
 
 : line-step ( w h -- 2h dr dq w )
-    over >r  dup 2* >r  u/mod swap 2* swap  r> -rot r> ;
+    over >r  dup 2* >r  small/mod swap 2* swap  r> -rot r> ;
 
 : cursor-at ( w h c0 m -- w h e u )
     3rd over > 0= if  2drop d# 0 3rd exit  then
-    swap >r  3rd um* d2*  r> d# 0 d+  3rd 2* um/mod
+W32+? [if]
+    swap >r  3rd * 2*  r> +  over 2* small/mod
+[else]
+    swap >r  3rd um* d2*  r> d# 0 d+  3rd 2* um-small/mod
+[then]
     >r  invert  over 2* +  3rd r> min ;
 
-: poly-step ( d dr dq e x -- d dr dq e' x' )
-    rot tuck + >r
-    swap 3rd -  dup 0< if
-        >r 3rd r> +  r> 1+
-    else  r>  then ;
+: edge-step ( d dr e dq x -- d dr e' dq x' )
+    over + >r  >r  over in-place -
+    dup 0< if  >r over r> +  r>  r> 1+ exit  then
+    r> r> ;
 
 : step1 ( 2h dr dq w e u -- 2h dr dq w e' u' )
-    rot >r  poly-step  r> tuck min  rot swap ;
+    rot >r  >r swap r>  edge-step
+    r> tuck min  >r rot r> ;
 
 : step-swap ( 2h dr dq w a b c d -- 2h dr dq w c' d' a b )
     2swap >r >r  step1  r> r> ;
@@ -414,18 +429,20 @@ header line
     repeat
     2drop  r> r> swap true ;
 
-: edge-start ( x0 dx d skip -- d dr dq e x )
-    2swap swap >r
-    swap 2* 1+ >r  dup abs >r
-    dup 0<  tuck xor  3rd u/mod
-    rot dup >r  xor
+: edge-start ( x0 dx d skip -- d dr e dq x )
+    2swap swap >r  swap 2* 1+ >r  dup abs >r
+    dup 0<  tuck xor  3rd small/mod  rot dup >r  xor
     swap  r@ if invert 3rd + then  swap
+W32+? [if]
+    3rd  r>  r> r> *  rot dup >r  rot dup >r
+    over 1- swap -  rot +  swap 2* small/mod
+[else]
     3rd  r>  r> r> um*  2swap
     over >r  >r  dup 2*  swap 1- r@ -
-    swap >r  d# 0 d+  r> um/mod
-    swap u2/  r> r> swap if
-        drop  swap negate
-    else  swap invert +  swap  then  r> + ;
+    swap >r  d# 0 d+  r> um-small/mod
+[then]
+    swap u2/  r> r> swap if drop swap negate
+    else swap invert + swap then  r> +  >r swap r> ;
 
 : ring-step ( first last c by -- first last c' )
     0< if
@@ -433,39 +450,48 @@ header line
     then
     2dup = if drop over exit then  CELL2 + ;
 
-: under6 ( p1 p2 p3 p4 -- p4 p1 p2 p3 )
-    2swap >r >r 2rot 2rot r> r> ;
+: edge-at ( first last y by top -- d dr e dq x cy )
+    rot >r  swap >r
+    begin
+        dup r@  swap >r  ring-step
+        dup c-y  r> swap  r> swap  r@ > 0=
+    while >r drop repeat
+    drop  2swap 2drop
+    r> over c-y - >r
+    over c-y >r  swap from-corners
+    r> r> swap >r  edge-start  r> ;
 
-: one-side ( .. y last first by -- .. y last first x' )
-    >r >r >r >r  dup c-y r@ > if  >r poly-step r>  else
-        >r  2drop 2drop drop  r>  r> r> r> r@
-        swap dup >r  rot dup >r  2swap  over >r  >r >r  rot
-        begin
-            r> r@  swap >r  over >r  ring-step  r>
-            over c-y r@ > 0=
-        while drop repeat
-        r> rdrop  over c-y - >r  2swap 2drop
-        swap dup >r  from-corners
-        r> r> swap >r  edge-start  r>
-    then  over >r
-    >r >r >r >r  under6  r> r> under6  r> r> under6
-    r>  r> r> r>  rdrop  >r rot r> swap ;
+: step-top ( d dr e dq x -- d dr e' dq x' x )
+    dup >r  edge-step  r> ;
 
-: no-side ( top -- 0 0 0 0 0 top )
-    >r  false dup dup dup dup  r> ;
+: poly-hline ( x1 x2 rowa sy -- rowa' sy' )
+W32+? [if]
+    copy-span? if copy-hline exit then
+[then]
+    dup >r  swap port-stride @ +  swap 1+  2swap
+    2dup > if swap then  over -
+    r> oy @ -  swap  pat-hline ;
 
-: poly-span ( x1 x2 y -- )
-    >r  2dup > if swap then  over -  r> swap pat-hline ;
+: band-start ( first last top y yendA -- .. syend rowa sy )
+    >r >r  3dup  r@ d# 1 rot edge-at
+    r> swap  r> min
+    oy @ tuck +  -rot +  dup row swap ;
 
 : poly-rows ( first last top y0 y1 -- )
-    >r 2swap  swap >r >r  >r
-    dup >r no-side  r> no-side  r> r> r>
-    begin
-        true one-side >r  d# 1 one-side
-        >r  3rd  r> r>  rot  poly-span
-        rot 1+  dup r@ xor
-    while  -rot  repeat
-    rdrop  drop 2drop  drop6 drop6 ;
+    >r begin
+        >r  3dup  r@ true rot edge-at
+        r> swap  r@ min
+        2swap >r >r  2swap >r >r  rot >r
+        band-start  rot >r
+        begin
+            r>  r> r> r> r> r>  step-top
+            swap >r  swap >r  swap >r  swap >r  swap >r
+            swap >r  swap >r  swap >r  >r
+            step-top  r> r> r>  poly-hline  dup r@ =
+        until
+        drop6 drop  r> oy @ -  rdrop rdrop rdrop rdrop rdrop
+        dup r@ <
+    while repeat  2drop 2drop rdrop ;
 
 \ fill-poly takes n corners at a, an x and a y each.  The
 \ polygon must turn the same way at every corner.

@@ -1,6 +1,8 @@
 \ demoscene.fs - Full-screen moire rings and Bayer 3D crystal
 
 d# 20 constant SHORTEST
+d# 12000 constant ACT-MS
+d# 37888 constant CRYSTAL-WRAP
 
 W32+? [if]
 d# 960 constant RING-W   d# 318 constant MROWS
@@ -27,15 +29,27 @@ create qsin
     d# 123 , d# 124 , d# 125 , d# 126 , d# 126 , d# 127 ,
     d# 127 , d# 127 , d# 128 , d# 128 , d# 128 , d# 128 ,
 
-: sin256 ( a -- s ) \ sine of a/256 turn, in 128ths
-    d# 255 and  dup d# 127 and
-    dup d# 64 > if d# 128 swap - then
-    qsin + @  swap d# 128 and if negate then ;
-: cos256 ( a -- c ) d# 64 + sin256 ;
+: qsin@ ( q -- s ) \ quarter-turn 0..256 in 128ths
+    dup d# 256 = if drop d# 128 exit then
+    dup d# 2 rshift qsin +  dup @  swap 1+ @ over -
+    rot d# 3 and *  d# 2 rshift + ;
+
+: sin1024 ( a -- s ) \ sine of a/1024 turn, in 128ths
+    d# 1023 and  dup d# 511 and
+    dup d# 256 > if d# 512 swap - then
+    qsin@  swap d# 512 and if negate then ;
+: cos1024 ( a -- c ) d# 256 + sin1024 ;
 
 : asr7 ( n -- n' ) \ signed divide by 128 toward zero
     dup 0< if negate d# 7 rshift negate exit then
     d# 7 rshift ;
+
+: mul/64 ( u k -- q )
+W32+? [if]
+    * d# 6 rshift
+[else]
+    um*  swap d# 6 rshift  swap d# 10 lshift  or
+[then] ;
 
 : msw        ( -- n ) RING-W PXSHIFT rshift ;
 : xhalf      ( -- x ) RING-W u2/ ;
@@ -47,6 +61,7 @@ create qsin
 \ ---- Act I: concentric discs in a bitmap port, word-XORed
 
 create ring-bm 0 , 0 ,
+create mring 0 , 0 , 0 , 0 ,
 variable s1l      variable s1r
 variable s2l      variable s2r
 variable p2d      variable dstd
@@ -65,7 +80,7 @@ variable p2d      variable dstd
     r> port! ;
 
 : xor-00 ( p1 p2 dst -- ) \ both ring rows cell-aligned
-    3rd - dstd !  over - >r
+    rot tuck - dstd !  tuck - >r
     port-stride @ bounds
     begin
         dup @  over r@ + @ xor  over dstd @ + !  1+
@@ -74,7 +89,7 @@ variable p2d      variable dstd
     2drop rdrop ;
 
 : xor-01 ( p1 p2 dst -- ) \ first row aligned, second shifted
-    3rd - dstd !  over - 1+ p2d !
+    rot tuck - dstd !  tuck - 1+ p2d !
     dup p2d @ + 1- @ s2l @ PIXL >r
     port-stride @ bounds
     begin
@@ -88,7 +103,7 @@ variable p2d      variable dstd
     2drop rdrop ;
 
 : xor-eq ( p1 p2 dst -- ) \ both rows at the same bit offset
-    3rd - 1- dstd !  over - p2d !
+    rot tuck - 1- dstd !  tuck - p2d !
     dup @  over p2d @ + @ xor  s1l @ PIXL >r
     port-stride @ bounds
     begin
@@ -102,7 +117,7 @@ variable p2d      variable dstd
     2drop rdrop ;
 
 : xor-11 ( p1 p2 dst -- ) \ two distinct bit offsets
-    3rd - 1- dstd !  over - p2d !
+    rot tuck - 1- dstd !  tuck - p2d !
     dup @ s1l @ PIXL
     over p2d @ + @ s2l @ PIXL xor >r
     port-stride @ bounds
@@ -127,31 +142,33 @@ variable p2d      variable dstd
     2dup = if  drop set-s1 ['] xor-eq exit  then
     set-s2 set-s1 ['] xor-11 ;
 
-: moire-at ( t -- x1 y1 x2 y2 ) \ the two orbiting centres
-    dup 2* cos256 XAMP * asr7  xmid swap -
-    over c# 3 * sin256 YAMP * asr7
+: moire-at ( ms -- x1 y1 x2 y2 ) \ the two orbiting centres
+    h# ffff and
+    dup d# 5 rshift cos1024 XAMP * asr7  xmid swap -
+    over c# 3 mul/64 sin1024 YAMP * asr7
     stage-top stage-rows u2/ + +
-    rot dup c# 3 * d# 40 + sin256 XAMP * asr7  xmid +
-    swap d# 5 * cos256 YAMP * asr7
+    rot dup c# 3 mul/64 d# 160 + sin1024 XAMP * asr7  xmid +
+    swap d# 5 mul/64 cos1024 YAMP * asr7
     stage-top stage-rows u2/ + swap - ;
 
-: ring-base ( x -- rb b )
-    dup PXSHIFT rshift ring-bm @ +  swap PXMASK and ;
+: ring-set ( x y a -- b )
+    tuck !
+    over PXSHIFT rshift ring-bm @ +  swap 1+ !
+    PXMASK and ;
 
-: ring-at ( cy rb y -- cy rb p )
-    3rd swap - abs msw *  over + ;
+: p-at ( y a -- p )
+    dup @ rot - abs msw *  swap 1+ @ + ;
 
-: moire-frame ( t -- ) \ draws one frame of the moire rings
+: moire-frame ( ms -- ) \ draws one frame of the moire rings
     moire-at  over PXMASK and 0= if 2swap then
-    swap ring-base >r  2swap  swap ring-base  r> xrow-xt
-    >r  stage-top
+    mring CELL2 + ring-set >r  mring ring-set  r> xrow-xt >r
+    stage-top row  stage-top
     begin dup stage-bot xor while
-        dup >r  ring-at >r  2swap  r> r@ swap >r
-        ring-at >r  2swap  r> r> swap
-        r> r>  dup >r  swap  dup 1+ >r  row swap execute
-        r>
+        2dup  dup mring p-at  swap mring CELL2 + p-at
+        rot  r@ execute
+        swap port-stride @ +  swap 1+
     repeat
-    drop rdrop  2drop 2drop ;
+    2drop rdrop ;
 
 \ ---- Act II: Bayer 3D crystal drawn with fill-poly
 
@@ -180,6 +197,8 @@ create cnorms
 
 create cbox-bm 0 , 0 ,
 create trig 0 , 0 , 0 , 0 ,
+create old-box 0 , 0 , 0 , 0 ,
+create new-box 0 , 0 , 0 , 0 ,
 variable bayer
 variable cbox-port
 variable pverts
@@ -211,17 +230,28 @@ W64? [if]
     repeat
     2drop ;
 
+: box-empty ( a -- )
+    CBOX over !  CBOX over 1+ !
+    d# 0 over CELL2 + !  d# 0 swap c# 3 + ! ;
+
+: clear-cbox ( -- )
+    cbox-port @ ?dup if
+        port @ >r  port!
+        false d# 0 d# 0 CBOX CBOX fill-rect
+        r> port!
+    then ;
+
 : build-crystal ( -- ) \ patterns, vertices and crystal port
     build-bayer
     d# 10 halloc pverts !  d# 6 halloc tri-pts !
     CBOX PXSHIFT rshift  dup cbox-bm 1+ !
-    CBOX *  dup halloc  dup cbox-bm !
-    d# 0 swap rot cells-fill
-    cbox-bm CBOX CBOX bitmap-port cbox-port ! ;
+    CBOX * halloc cbox-bm !
+    cbox-bm CBOX CBOX bitmap-port cbox-port !
+    clear-cbox  old-box box-empty ;
 
 : crystal-bg ( -- )
-    copy-mode
-    false d# 0 stage-top fb-w @ stage-rows fill-rect ;
+    false d# 0 stage-top fb-w @ stage-rows fill-rect
+    clear-cbox  old-box box-empty ;
 
 : rot-y ( x z -- x1 z1 )
     2dup trig 1+ @ *  swap trig @ * + asr7 >r
@@ -239,11 +269,19 @@ W64? [if]
 
 : pt! ( x y a -- ) tuck 1+ !  ! ;
 
+: box-add ( x y -- )
+    dup new-box 1+ @ min  d# 0 max  new-box 1+ !
+    1+ new-box c# 3 + @ max  CBOX min  new-box c# 3 + !
+    dup PXMASK invert and  new-box @ min  d# 0 max  new-box !
+    PXCELL + PXMASK invert and
+    new-box CELL2 + @ max  CBOX min  new-box CELL2 + ! ;
+
 : proj-one ( i -- ) \ projects vertex i into cbox coordinates
     dup c# 3 * cverts + rot3  drop
     CSCALE * asr7  CBOX u2/ +
     swap  CSCALE * asr7  CBOX u2/ +
-    swap  rot CELL2 * pverts @ + pt! ;
+    swap  2dup box-add
+    rot CELL2 * pverts @ + pt! ;
 
 : v-xy ( v -- x y ) CELL2 * pverts @ +  dup @  swap 1+ @ ;
 
@@ -252,15 +290,22 @@ W64? [if]
     dup 1+ @ v-xy  tri-pts @ CELL2 + pt!
     CELL2 + @ v-xy  tri-pts @ c# 4 + pt! ;
 
+W32+? [if] [else]
 : sm* ( a b -- d. ) \ signed single-cell product as two cells
     2dup xor 0< >r  abs swap abs um*  r> if dnegate then ;
+[then]
 
 : face-vis? ( -- f ) \ true if tri-pts turns clockwise
     tri-pts @ >r
     r@ c# 3 + @  r@ 1+ @ -
-    r@ c# 4 + @  r@ @ -     sm*
-    r@ CELL2 + @ r@ @ -
+    r@ c# 4 + @  r@ @ -
+W32+? [if]
+    *  r@ CELL2 + @ r@ @ -
+    r> d# 5 + @  tri-pts @ 1+ @ -  *  < ;
+[else]
+    sm*  r@ CELL2 + @ r@ @ -
     r> d# 5 + @  tri-pts @ 1+ @ -  sm*  d< ;
+[then]
 
 : face-shade ( f -- pat ) \ pattern for face f's normal
     c# 3 * cnorms + rot3
@@ -273,26 +318,50 @@ W64? [if]
     face-vis? 0= if drop exit then
     face-shade pattern !  copy-mode  tri-pts @ c# 3 fill-poly ;
 
-: set-trig ( t -- ) \ rotation angles for frame t
-    dup 2* dup cos256 trig !  sin256 trig 1+ !
-    c# 3 * d# 19 + dup cos256 trig CELL2 + !
-    sin256 trig c# 3 + ! ;
+: set-trig ( ms -- ) \ rotation angles at ms milliseconds
+W32+? [if]
+    dup d# 226720 * d# 20 rshift
+    dup cos1024 trig !  sin1024 trig 1+ !
+    d# 340079 * d# 20 rshift d# 76 +
+[else]
+    dup d# 8 um* d# 37 um/mod nip
+    dup cos1024 trig !  sin1024 trig 1+ !
+    d# 12 um* d# 37 um/mod nip d# 76 +
+[then]
+    dup cos1024 trig CELL2 + !  sin1024 trig c# 3 + ! ;
 
-: crystal-frame ( t -- ) \ draws one frame of the 3D crystal
-    set-trig
+: box-rect ( a -- x y w h )
+    >r  r@ @  r@ 1+ @
+    r@ CELL2 + @  r@ @ -
+    r@ c# 3 + @  r> 1+ @ - ;
+
+: union-rect ( -- x y w h )
+    old-box @ new-box @ min
+    old-box CELL2 + @ new-box CELL2 + @ max  over -
+    old-box 1+ @ new-box 1+ @ min  swap
+    old-box c# 3 + @ new-box c# 3 + @ max  2over nip - ;
+
+: crystal-blit ( -- )
+    union-rect  2dup min d# 1 < if 2drop 2drop exit then
+    >r >r  2dup  cbox-y +  swap cbox-x +  swap
+    r> r>  copy-mode  >r >r >r >r  cbox-bm -rot
+    r> r> r> r>  copy-bits ;
+
+: crystal-frame ( ms -- ) \ draws one frame of the 3D crystal
+    set-trig  new-box box-empty
     d# 5 d# 0 begin 2dup xor while  dup proj-one  1+  repeat
     2drop
     port @ >r  cbox-port @ port!
-    copy-mode  false d# 0 d# 0 CBOX CBOX fill-rect
+    copy-mode  false old-box box-rect fill-rect
     d# 6 d# 0 begin 2dup xor while  dup draw-face  1+  repeat
     2drop  r> port!
-    copy-mode  cbox-bm d# 0 d# 0 cbox-x cbox-y CBOX CBOX
-    copy-bits ;
+    crystal-blit
+    new-box old-box c# 4 cells-move ;
 
 \ ---- Full-screen desktop window and stage framing
 
 create demo-room 0 , 0 ,
-variable demo-then  variable demo-tick
+variable demo-then  variable demo-ms
 variable demo-act   variable demo-hold
 
 create t-act1 ," HEXAFORTH // I. WORD-PARALLEL XOR MOIRE RINGS"
@@ -333,22 +402,31 @@ create t-keys ," SPACE: ACT   1/2: HOLD   0: AUTO   ^Q: EXIT"
     dup if room-back then  0= ;
 
 : act-shown ( -- )
-    demo-tick @
+    demo-ms @
     demo-act @ if crystal-frame else moire-frame then ;
 
 : act-set ( act -- )
-    d# 1 and  dup demo-act !  stage-draw ;
+    d# 1 and  dup demo-act !  d# 0 demo-ms !  stage-draw ;
 
-: demo-step ( -- )
-    d# 1 demo-tick +!
-    demo-hold @ 0=  demo-tick @ d# 255 and 0=  and if
-        demo-act @ 1+ act-set
+: ms-advance ( dt -- )
+    demo-ms @ +
+    demo-hold @ 0=  over ACT-MS u< 0=  and if
+        drop  demo-act @ 1+ act-set  exit
     then
-    act-shown ;
+    demo-act @ if
+        begin dup CRYSTAL-WRAP u< 0= while
+            CRYSTAL-WRAP -
+        repeat
+    else
+        h# ffff and
+    then
+    demo-ms ! ;
 
 : demo-pass ( -- )
-    msecs demo-then @ -  SHORTEST u< if exit then
-    msecs demo-then !  demo-step ;
+    msecs demo-then @ -
+    dup SHORTEST u< if drop exit then
+    dup demo-then +!
+    ms-advance  act-shown ;
 
 : win-close ( win -- )
     win-i dup 0< if drop else close-at then ;
@@ -356,7 +434,7 @@ create t-keys ," SPACE: ACT   1/2: HOLD   0: AUTO   ^Q: EXIT"
 : demo-front ( win -- )
     cursor-off
     demo-ready 0= if win-close exit then
-    drop  d# 0 demo-tick !  d# 0 demo-hold !
+    drop  d# 0 demo-hold !
     d# 0 act-set  act-shown
     msecs demo-then !  ['] demo-pass 'whole ! ;
 
@@ -370,13 +448,16 @@ create t-keys ," SPACE: ACT   1/2: HOLD   0: AUTO   ^Q: EXIT"
 : demo-key ( c win -- )
     drop  d# 0 auto !
     dup bl = if
-        drop  demo-act @ 1+ act-set  act-shown  exit
+        drop  demo-act @ 1+ act-set  act-shown
+        msecs demo-then !  exit
     then
     dup [char] 1 = if
-        drop  true demo-hold !  d# 0 act-set  act-shown  exit
+        drop  true demo-hold !  d# 0 act-set  act-shown
+        msecs demo-then !  exit
     then
     dup [char] 2 = if
-        drop  true demo-hold !  d# 1 act-set  act-shown  exit
+        drop  true demo-hold !  d# 1 act-set  act-shown
+        msecs demo-then !  exit
     then
     [char] 0 = if d# 0 demo-hold ! then ;
 

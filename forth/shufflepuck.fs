@@ -204,13 +204,10 @@ create kept-from 0 ,    \ the first starts here
     2over 2over keep-at
     copy-mode  >r >r  false -rot  r> r>  fill-rect ;
 
-: mask-blit ( mask ink x y w h -- )
+: mask-blit ( ink mask x y w h -- )
     2over 2over keep-at
-    >r >r >r >r
-    swap  bic-mode  d# 0 d# 0  r> r> r> r>
-    2over 2over  >r >r >r >r  copy-bits
-    or-mode  d# 0 d# 0  r> r> r> r>  copy-bits
-    copy-mode ;
+    >r >r >r >r  d# 0 d# 0 rot
+    r> swap  r> swap  r> swap  r> swap  mask-bits ;
 
 \ ---- the puck: one pair of bitmaps for each width in pixels
 
@@ -279,7 +276,7 @@ create kept-from 0 ,    \ the first starts here
 
 : puck-on ( -- )
     puck-z width-at size-rec >r
-    r@ puck-mask  r@ puck-ink
+    r@ puck-ink  r@ puck-mask
     puck @ puck-z across  r@ puck-half -
     puck-z row-at  r@ puck-flat 1+ +  r@ puck-rows -
     r@ puck-wide  r> puck-rows  mask-blit ;

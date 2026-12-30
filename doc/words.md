@@ -591,6 +591,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `copy-busy` | `( -- a )` |  |
 | `copy-state` | `( -- a )` | a copy, up to copy-end |
 | `copy-end` | `( -- a )` |  |
+| `mask-bits` | `( bitmap sx sy dx dy w h mask -- )` |  |
 | `copy-bits` | `( bitmap sx sy dx dy w h -- )` |  |
 | `keep-bits` | `( bitmap x y w h -- )` |  |
 | `put-bits` | `( bitmap x y w h -- )` | and back |
