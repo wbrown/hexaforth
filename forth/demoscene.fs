@@ -434,16 +434,20 @@ create t-keys ," SPACE: ACT   1/2: HOLD   0: AUTO   ^Q: EXIT"
 : demo-front ( win -- )
     cursor-off
     demo-ready 0= if win-close exit then
-    drop  d# 0 demo-hold !
-    d# 0 act-set  act-shown
+    drop  d# 0 demo-hold !  d# 0 demo-act !  d# 0 demo-ms !
     msecs demo-then !  ['] demo-pass 'whole ! ;
 
 : demo-back ( win -- )
     d# 0 'whole !  room-back  win-close ;
 
+: stage-hit? ( -- f )
+    clip c# 3 + @ stage-top >  clip 1+ @ stage-bot <  and ;
+
 : demo-draw ( win -- )
-    drop  demo-act @ stage-draw
-    demo-room @ if act-shown then ;
+    demo-act @ stage-bars
+    demo-room @ 0=  stage-hit? 0=  or if drop exit then
+    ?dup if win-port else noclip then
+    demo-act @ if crystal-bg then  act-shown ;
 
 : demo-key ( c win -- )
     drop  d# 0 auto !

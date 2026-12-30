@@ -568,9 +568,14 @@ create glass 0 , 0 ,
 : rally-back ( win -- ) \ and gives it back
     d# 0 'whole !  bare room-back  win-close ;
 
+: full-clip ( win -- ) ?dup if win-port else noclip then ;
+
 : rally-draw ( win -- )
-    drop  all-off table-draw
-    rally-room @ if all-on then ;
+    >r  clip @  clip 1+ @  clip CELL2 + @  clip c# 3 + @
+    clip-rgn @  r@ full-clip  >r
+    all-off
+    clip-screen!  r> rgn-clip!  table-draw
+    r> full-clip  rally-room @ if all-on then ;
 
 : rally-key ( c win -- ) 2drop  d# 0 auto ! ;
 

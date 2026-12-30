@@ -352,7 +352,7 @@ static void disk_is(int drive, const char* path) {
 // the desktop: the prompt would otherwise be drawn on the screen as well.
 static void opened(const char* title) {
     line("' uart-emit dup 'emit ! 'console !");
-    line("display-init no-windows");
+    line("display-init wm-regions no-windows");
     line("create game-title ,\" %s\"", title);
     line("game-title rally-open launched  0 rally-draw");
     line("puck paddle rival");
@@ -473,6 +473,22 @@ int main(int argc, char *argv[]) {
         stepped(ms, column, row);
         all_same("frame", frames);
     }
+
+    // A repaint of the bar alone clips rally-draw to the bar, and must not
+    // leave what was drawn on the table in the background kept under it.
+    line("status-box inval-rect refresh");
+    typed("partial refresh", 0, 0);
+    all_same("partial refresh", 0);
+    line("20 frame");
+    typed("frame after partial refresh", 0, 0);
+    stepped(20, column, row);
+    all_same("frame after partial refresh", 0);
+    line("all-off");
+    typed("table after partial refresh", 0, 0);
+    memcpy(drawn, table_is, sizeof(drawn));
+    screen_same("table after partial refresh", 0);
+    line("all-on");
+    typed("things back after partial refresh", 0, 0);
 
     // The closing: the memory it had from is free from its first cell on.
     line("rally-room @  nwin @ 1- close-at  himem @  rally-room @  'whole @");
