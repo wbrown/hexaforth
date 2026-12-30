@@ -58,8 +58,6 @@ W64? [if] [else] W32+? [if]
     over h# ffff and over *  -rot swap d# 16 rshift *
     dup d# 16 lshift  rot over +  tuck swap u< negate
     rot d# 16 rshift + ;
-: d2/ ( d -- d/2 )
-    dup TOPBIT lshift >r  2/ swap u2/ r> or swap ;
 : d0> ( d -- f ) 2dup dnegate nip 0< ;
 : first-over ( w h u -- over. )
     >r  dup *  over 2* 1-  mul16
@@ -224,44 +222,39 @@ header oval-drop
     2drop 2drop 2drop 2drop 2drop ;
 [then]
 
-\ ---- drawn, with the origin at the box's middle
+\ ---- drawn, centred on the box's middle
 
-: mid-run ( n y -- n ) \ draws n pixels of row y, centred
-    over u2/ negate swap 3rd pat-hline ;
+: out-rows ( u my -- up down ) over u2/ - tuck + 1- ;
 
-: out-rows ( u -- up down ) dup u2/ negate tuck + 1- ;
+: oval-y ( xl n m y -- xl n m )
+    >r  dup if
+        3rd r@ 3rd pat-hline
+        3rd 3rd + over -  r> 3rd pat-hline  exit
+    then
+    drop  2dup r> swap pat-hline  d# 0 ;
 
-: pair ( n u -- ) \ draws the two rows u out, n pixels each
-    out-rows 2dup = if drop mid-run drop exit then
-    >r mid-run r> mid-run drop ;
+: edges ( u n next mx my -- )
+    \ draws the rows u out, n pixels wide, or both ends beyond
+    \ next, at least 1 pixel each end
+    >r  3rd u2/ - >r  over d# 2 - min
+    dup d# 1 < if drop d# 0 else over swap - u2/ then
+    r> 2swap  swap >r  rot  r> r> out-rows
+    2dup xor if >r oval-y r> else drop then
+    oval-y drop 2drop ;
 
-: filled ( w h -- )
-    dup >r oval-first
-    begin 2dup swap pair  over r@ < while r@ oval-row repeat
-    r> oval-drop ;
+: box-mid ( x y w h -- w h mx my )
+    2dup u2/ >r u2/ >r  2swap  swap r> +  swap r> + ;
 
-: two-runs ( n m y -- n m )
-    \ draws m pixels at each end of row y, which has n
-    >r  over u2/ negate
-    2dup swap r@ swap pat-hline
-    3rd + over - r> 3rd pat-hline ;
-
-: edges ( n next u -- )
-    \ draws both ends of the rows u out, which have n pixels:
-    \ the pixels beyond the next row out, at least 1 each end
-    >r  over d# 2 - min
-    dup 0> 0= if drop r> pair exit then
-    over swap - u2/  r> out-rows
-    2dup = if drop two-runs 2drop exit then
-    >r two-runs r> two-runs 2drop ;
-
-: outline ( w h -- )
-    dup >r oval-first
-    begin over r@ < while
-        r@ over >r oval-row
-        over d# 2 -  r>  3rd rot edges
-    repeat
-    2dup swap d# 0 swap edges  r> oval-drop ;
+: draw-oval ( x y w h sh -- )
+    >r  box-mid  r> -rot  >r >r >r  oval-first
+    begin
+        over  r@ abs  < if
+            r@ abs  over >r  oval-row
+            over d# 2 -  r>  3rd  r@ 0< and  false
+        else  2dup d# 0 true  then
+        r> r> r@  over >r  rot >r  rot >r  edges  r>
+    until
+    r> abs oval-drop  rdrop rdrop ;
 
 W32+? [if] [else]
 : beyond? ( w h -- f ) \ can cells of 16 bits not draw the box?
@@ -270,124 +263,113 @@ W32+? [if] [else]
 [then]
 
 : no-box? ( x y w h -- x y w h f ) \ empty, or over a limit?
-    2dup min 0> 0=  >r 2dup max BOX-MOST >  r> or
+    2dup min d# 1 <  >r 2dup max BOX-MOST >  r> or
     >r 2over outside?  r> or
 W32+? [if] [else]
     dup if exit then  drop 2dup beyond?
 [then]
 ;
 
-: middle ( x y w h -- mx my ) u2/ rot + >r u2/ + r> ;
-: origin+ ( dx dy -- ) oy +! ox +! ;
-: to-middle ( x y w h -- mx my w h ) \ moves the origin there
-    2over 2over middle 2dup origin+
-    >r >r 2swap 2drop r> r> 2swap ;
-: back ( mx my -- ) negate swap negate swap origin+ ;
-
 header fill-oval
 : fill-oval ( x y w h -- ) \ in the pattern and the mode
-    no-box? if 2drop 2drop exit then
-    to-middle filled back ;
+    no-box? if 2drop 2drop exit then  dup draw-oval ;
 
 \ An oval's edge is its pixels that have a pixel outside the
 \ oval beside, above or below them.
 header frame-oval
 : frame-oval ( x y w h -- ) \ draws the oval's edge
-    no-box? if 2drop 2drop exit then
-    to-middle outline back ;
+    no-box? if 2drop 2drop exit then  dup negate draw-oval ;
 
 \ ---- lines
 
-\ A line is a row of positions, each beside the last or
-\ diagonal to it.  A pen p pixels square is put with its top
-\ left on each, and every pixel it covers is drawn once.
+\ A line goes through positions each beside or diagonal to the
+\ last.  A pen p pixels square has its top left on each, and
+\ every pixel it covers is drawn once.
 
-\ The line is drawn from its upper end, a run at a time: the
-\ positions in one row, or in one column if the line is
-\ taller than it is wide.  The next run starts diagonally.
+\ Drawn from its upper end, a row of the port at a time, across
+\ the rows the clip leaves.  cursor-at finds the last position
+\ on row m in one step, and step1 advances a row, for the
+\ leading position and a trailing one behind it.
 
-\ A run continues while f is above 0, and each step along it
-\ subtracts m from f.  The diagonal step adds k.  f starts 1
-\ higher for a line given from its lower end.
+: quick/mod ( u d -- rem quot )
+    2dup u< if drop d# 0 exit then
+    2dup d# 4 lshift u< if
+        d# 0 >r
+        begin tuck - swap  r> 1+ >r  2dup u< until
+        drop r> exit
+    then
+    u/mod ;
 
-\ sp is the pen's size, negative for a line that goes left.
-\ The origin is at the run's first position.
+: line-c0 ( w h rev -- w h c0 )
+    >r 2dup  2dup > if drop r> + 1- else nip r> - then ;
 
-: pen-1 ( sp -- q ) abs 1- ;
-: lead ( sp -- x ) dup 0> swap pen-1 and ;
-: trail ( sp -- x ) 0< d# 1 and ;
-: thin? ( sp -- sp f ) dup pen-1 0= ;
-: corner ( sp -- ) \ draws the pen's part that no run draws
-    thin? if drop exit then
-    dup trail d# 0 rot pen-1 dup pat-rect ;
-: run-left ( n sp -- x ) 0< d# 1 rot - and ;
+: line-step ( w h -- 2h dr dq w )
+    over >r  dup 2* >r  quick/mod swap 2* swap  r> -rot r> ;
 
-\ A run of n positions newly covers a row, or a column, as
-\ long as the run and the pen together, and a block beside it.
-: across-row ( n sp -- )
-    2dup run-left -rot pen-1 tuck + pat-hline ;
-: across-block ( n sp -- )
-    thin? if 2drop exit then
-    2dup run-left over lead +
-    -rot pen-1 >r >r d# 0 r> r> pat-rect ;
-: down-col ( n sp -- )
-    dup lead -rot pen-1 + >r d# 0 d# 1 r> pat-rect ;
-: down-block ( n sp -- )
-    thin? if 2drop exit then
-    dup trail -rot pen-1 dup rot pat-rect ;
+: cursor-at ( w h c0 m -- w h e u )
+    dup 0= if
+        drop over 2* quick/mod
+    else
+        dup 3rd < 0= if  2drop d# 0 3rd exit  then
+        swap >r  3rd um* d2*  r> d# 0 d+  3rd 2* um/mod
+    then
+    >r  invert  over 2* +  3rd r> min ;
 
-: walk-start ( major minor rev -- k f t m ) \ t counts up to 0
-    >r 2* 2dup - r> + >r  over 2* over - swap
-    rot negate swap  r> -rot ;
+: step1 ( 2h dr dq w e u -- 2h dr dq w e' u' )
+    rot >r  rot tuck + >r
+    swap 3rd -  dup 0< if
+        >r 3rd r> +  r> 1+
+    else  r>  then
+    r> tuck min  rot swap ;
 
-: along ( f t m -- f' t' n )
-    \ steps to the run's last position; the run has n
-    >r  dup >r
-    begin over 0> over and while
-        swap r> r@ swap >r - swap 1+
-    repeat
-    r> negate 1+  rdrop  over + ;
+: step-swap ( 2h dr dq w a b c d -- 2h dr dq w c' d' a b )
+    2swap >r >r  step1  r> r> ;
 
-: across-runs ( k f t m sp -- )
-    dup corner  swap >r >r   ( k f t ) ( R: m sp )
-    begin
-        r> r@ swap >r along  ( k f t n )
-        dup r@ 2dup across-row across-block
-        over while
-        r@ 0< if negate then  ox +!  oy @ 1+ oy !
-        >r over + r> 1+
-    repeat
-    drop 2drop drop rdrop rdrop ;
+: pack-xt ( xt dx -- sxt w )
+    swap FARTHEST + swap
+    dup 0< if negate swap invert swap then ;
 
-: down-runs ( k f t m sp -- )
-    dup corner  swap >r >r   ( k f t ) ( R: m sp )
-    begin
-        r> r@ swap >r along  ( k f t n )
-        dup r@ 2dup down-col down-block
-        over while
-        oy +!  r@ 0< 2* 1+ ox +!
-        >r over + r> 1+
-    repeat
-    drop 2drop drop rdrop rdrop ;
+: line-rows ( yt h p -- y0 y1 k0 f )
+    + over +  clip-rows
+    rot min  >r  over max
+    tuck swap -  r> swap
+    >r 2dup < r> swap ;
 
-: downward ( x dx y dy -- x' dx' y' h rev )
+: thick-start ( w h c0 k0 d -- .. elo ulo ehi uhi wait )
+    over -  dup d# 0 max >r  negate d# 0 max >r
+    over >r  cursor-at
+    r> r>  2swap >r >r  cursor-at
+    >r >r  line-step
+    r> r>  r> r>  r> ;
+
+: thick-span ( ulo ehi uhi wait sp sxt -- ulo ehi uhi x n )
+    >r >r  if  d# 0  else  3rd r@ 0< -  then
+    over over -  r> abs +  r> swap >r
+    dup 0< if  nip invert over -  else  +  then
+    FARTHEST -  r> ;
+
+: downward ( x dx y dy -- yt h xt dx rev )
     \ the line from its upper end; rev is 1 if it was reversed
     dup 0< if
-        dup >r + r> negate  2swap dup >r + r> negate  2swap
-        d# 1
-    else d# 0 then ;
+        dup >r + r> negate  2swap
+        dup >r + r> negate  d# 1
+    else  2swap d# 0  then ;
 
-: sloping-line ( x dx y h rev p -- )
-    ox @ >r oy @ >r
-    swap >r >r  >r swap r>  2swap origin+  ( dx h ) ( R: rev p )
-    over 0< r> swap if negate then         ( dx h sp )
-    >r swap abs swap r>  r> swap >r  ( adx h rev ) ( R: sp )
-    >r 2dup > r> swap if
-        walk-start r> across-runs
-    else
-        >r swap r> walk-start r> down-runs
-    then
-    r> oy ! r> ox ! ;
+: sloping-line ( yt h rev p xt dx -- )
+    pack-xt  swap >r  swap >r  swap >r
+    over  r> line-c0  3rd 3rd >
+    r> dup rot  if dup negate else 1- over then  >r
+    >r >r >r  2swap  r> -rot  r>  line-rows 0= if
+        rdrop rdrop rdrop  drop 2drop 2drop drop exit
+    then  r>  2swap >r >r  thick-start  >r
+    begin
+        r> r> r> r> r@  over >r rot >r rot >r  3rd >r
+        thick-span  r> -rot  r> dup 1+ >r  swap pat-hline
+        r> dup r@ xor  while  >r
+        dup if  1- >r  step-swap 2swap
+        else  >r  step-swap step-swap  then
+    repeat
+    rdrop rdrop rdrop  2drop 2drop 2drop 2drop 2drop ;
 
 : level-line ( x dx y dy p -- ) \ a horizontal or vertical line
     >r tuck d# 0 min + swap abs r@ +  2swap
@@ -402,7 +384,7 @@ header line
     no-line? if drop 2drop 2drop exit then
     >r  rot tuck - >r >r over - r> r>       ( x dx y dy )
     3rd 0= over 0= or if r> level-line exit then
-    downward r> sloping-line ;
+    downward  r> 2swap  sloping-line ;
 
 \ ---- polygons
 
@@ -426,14 +408,6 @@ header line
 \   first, last   the polygon's first and last corners
 
 $9 constant SIDE
-: s-e ( s -- a ) 1+ ;
-: s-b ( s -- a ) d# 2 + ;
-: s-d ( s -- a ) d# 3 + ;
-: s-left ( s -- a ) d# 4 + ;
-: s-at ( s -- a ) d# 5 + ;
-: s-by ( s -- a ) d# 6 + ;
-: s-first ( s -- a ) d# 7 + ;
-: s-last ( s -- a ) d# 8 + ;
 
 : from-corners ( c c' -- x dx dy )
     over @ -rot  over @ over @ swap - -rot  1+ @ swap 1+ @ - ;
@@ -462,12 +436,12 @@ $9 constant SIDE
     2drop r> ;
 
 : in-ring ( c s -- c' ) \ wraps c from one end to the other
-    >r  r@ s-first @ over swap u< if drop r@ s-last @ then
-    r@ s-last @ over u< if drop r@ s-first @ then
+    >r  r@ d# 7 + @ over swap u< if drop r@ d# 8 + @ then
+    r@ d# 8 + @ over u< if drop r@ d# 7 + @ then
     rdrop ;
 
 : next-corner ( s -- c )
-    dup >r s-at @ r@ s-by @ +  r> in-ring ;
+    dup >r d# 5 + @ r@ d# 6 + @ +  r> in-ring ;
 
 : settled ( x e d -- x' e' )
     \ moves x until e is from 0 to d-1
@@ -476,29 +450,29 @@ $9 constant SIDE
     begin dup r@ < 0= while  r@ -  swap 1- swap  repeat
     rdrop ;
 
-: settle ( x e s -- ) >r  r@ s-d @ settled  r@ s-e !  r> ! ;
+: settle ( x e s -- ) >r  r@ d# 3 + @ settled  r@ 1+ !  r> ! ;
 
 : new-edge ( s -- ) \ starts the side's next edge that goes down
     >r
     begin
-        r@ s-at @  r@ next-corner  dup r@ s-at !
-        from-corners dup 0> 0=  ( x dx dy other? )
+        r@ d# 5 + @  r@ next-corner  dup r@ d# 5 + !
+        from-corners dup d# 1 <  ( x dx dy other? )
     while drop 2drop repeat
-    r@ s-d 2dup ! 1+ !          \ d, and left after it
-    r@ s-b over swap !  r@ s-d @ swap - 2/  r> settle ;
+    dup r@ d# 3 + 2dup ! 1+ !    \ d, and left after it
+    over r@ d# 2 + !  swap - 2/  r> settle ;
 
 : step-edge ( s -- ) \ moves the side a row down its edge
-    >r  r@ @  r@ s-e @ r@ s-b @ -  r> settle ;
+    >r  r@ @  r@ 1+ @ r@ d# 2 + @ -  r> settle ;
 
 : side-row ( s -- x ) \ the side's x in the next row
-    dup s-left @ if dup step-edge else dup new-edge then
-    d# -1 over s-left +!  @ ;
+    dup d# 4 + @ if dup step-edge else dup new-edge then
+    d# -1 over d# 4 + +!  @ ;
 
 : sides-start ( first last top p -- ) \ starts both sides at top
-    >r  r@ s-at !  r@ s-last !  r@ s-first !
-    CELL2 r@ s-by !  d# 0 r@ s-left !
+    >r  r@ d# 5 + !  r@ d# 8 + !  r@ d# 7 + !
+    CELL2 r@ d# 6 + !  d# 0 r@ d# 4 + !
     r@ dup SIDE + SIDE cells-move
-    CELL2 negate r> SIDE + s-by ! ;
+    CELL2 negate r> SIDE + d# 6 + ! ;
 
 : sides-row ( p -- x n ) \ the next row's left end and length
     dup side-row swap SIDE + side-row
@@ -515,11 +489,11 @@ $9 constant SIDE
 \ polygon must turn the same way at every corner.
 header fill-poly
 : fill-poly ( a n -- ) \ in the pattern and the mode
-    dup 0> 0= if 2drop exit then
+    dup d# 1 < if 2drop exit then
     1- CELL2 * over +                       ( first last )
     2dup all-in? 0= if 2drop exit then
     2dup top-corner                         ( first last top )
     SIDE 2* halloc >r  r@ sides-start       ( R: sides )
-    r@ s-at @ c-y  r@ s-first @ r@ s-last @ lowest-y
+    r@ d# 5 + @ c-y  r@ d# 7 + @ r@ d# 8 + @ lowest-y
     r@ poly-rows
     r> SIDE 2* hgive ;

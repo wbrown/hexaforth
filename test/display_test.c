@@ -1239,6 +1239,62 @@ static bool picture_laid(const char* dir, const char* file, const char* name) {
     return(right && !differ);
 }
 
+// Runs two tasks that draw shapes in the same port at once, with a mode
+// that pauses at every cell of every row.  Xor-mode commutes, so the screen
+// after both have finished must match the model's screen with one drawn
+// after the other, the origin must be where it started, neither task may
+// take memory from the heap, and the spawned task must stay in its half of
+// its stack part.
+static void two_tasks(void) {
+    static const char* TASK_A =
+        "12 15 119 75 fill-oval  40 -10 95 210 fill-oval\n"
+        "180 20 84 61 frame-oval  150 -40 290 120 5 line\n"
+        "300 5 240 195 1 line  10 140 260 175 1 line  70 30 210 180 7 line";
+    static const char* TASK_B =
+        "65 40 90 112 fill-oval  25 85 131 54 frame-oval\n"
+        "280 90 30 45 1 line  190 210 235 15 1 line\n"
+        "20 200 250 155 9 line  110 160 40 380 6 line";
+    const int part = (int)constant("tasks.fs", "VIEW1-PART");
+    display_start();
+    line("code-on");
+    line("create trec 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 , 0 ,");
+    line("create tdone 0 ,");
+    line("xor-mode  'mode @ constant xor-xt");
+    line(": m-pause pause xor-xt execute ;");
+    line(": task-a\n%s ;", TASK_A);
+    line(": task-run task-a  ['] cells up @ 2 + !  1 tdone ! ;");
+    line(": task-wait begin tdone @ 0= while pause repeat  up @ dup !  xor-mode"
+         "  ox @ 17 <>  oy @ 23 <>  or if 99 then ;");
+    type_more();
+
+    nothing_typed();
+    more("noclip 17 23 origin! copy-mode p-white pattern ! -17 -23 %d %d pat-rect xor-mode p-black pattern !\n%s\n%s",
+         W, H, TASK_A, TASK_B);
+    pixels_do(typed);
+
+    int was_deep[2] = { deepest[0], deepest[1] };
+    char was_in[2][256];
+    memcpy(was_in, deepest_in, sizeof(was_in));
+    nothing_typed();
+    more("noclip 17 23 origin! copy-mode p-white pattern ! -17 -23 %d %d pat-rect p-black pattern !\n"
+         "0 tdone !  ' m-pause 'mode !  ' task-run %d %d trec spawn\n"
+         "%s\n"
+         "task-wait",
+         W, H, part, part, TASK_B);
+    bool right = typed_leaves("two tasks drawing shapes at once", typed, true);
+    const bool fit = STOPS.sp_most <= part + part / 2 && STOPS.rsp_most <= part + part / 2;
+    if (!fit) {
+        printf("FAIL two tasks drawing shapes at once%s: stacks reached %d and %d, past %d\n",
+               WHERE, STOPS.sp_most, STOPS.rsp_most, part + part / 2);
+        right = false;
+    }
+    memcpy(deepest, was_deep, sizeof(deepest));
+    memcpy(deepest_in, was_in, sizeof(deepest_in));
+    checks++;
+    if (!right) failed++;
+    printf("%s two tasks drawing shapes at once%s\n", right ? "ok  " : "FAIL", WHERE);
+}
+
 // Makes every check on the port in use, which is the display's, or with
 // in_bitmap one that has a bitmap of its own: the listed checks, each from
 // a display freshly started, and then the steps and the shapes by chance,
@@ -1453,6 +1509,7 @@ static void drawn_all(int given) {
            wrong || !all_seen ? "FAIL" : "ok  ", STEPS, WHERE, wrong,
            seen[0], tried[0], seen[1], tried[1], seen[2], tried[2], seen[3], tried[3]);
     failed += wrong + !all_seen;
+    two_tasks();
 }
 
 int main(int argc, char *argv[]) {

@@ -279,9 +279,8 @@ A name is packed into cells at five bits per character, and the first cell holds
 `line` (`shapes.fs`) draws the pixels a square pen covers along a line, each of them once. A dot of the pen at every place draws most of a thick line's pixels as many times as the pen is wide.
 
 - A level or an upright line is one rectangle.
-- Any other line is taken a run at a time: the places it has in one row, or in one column where it goes down more than across. A run draws what the pen newly covers there, which is a row or a column as long as the run and the pen, and a block beside it (`across-runs`, `down-runs`).
-
-A line drawn this way takes no memory, and between two runs it keeps only where the next one starts, which is the port's origin while the line is drawn. It was timed against a run for each row, found by going along the line twice, once some rows behind (`bench-shapes`), and it is the slower of the two: a run for each row calls the word that draws a row once a row, and this calls a word that draws a rectangle once or twice a run.
+- Any other line is clipped first to the rows the clip rectangle leaves (`line-rows`), and the line's position at the first visible row is worked out in one step (`cursor-at`) rather than walked to from the line's end.
+- Each visible row is one span (`pat-hline`), between a leading position and a trailing one stepped by a whole step and remainder worked out once (`line-step`, `step1`, `sloping-line`), with all working values on the stacks and the port's origin untouched.
 
 ### Decide outside the loop
 
