@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository. It holds the rules for working here and says where things are.
 
-Do not put a size, a count, a profile figure or the history of a change in this file. The build prints the first three and the history belongs in a commit message, so a figure written here is a second copy that someone has to keep in step. The README is the one document with figures: the ones the project exists to show, each next to the target that prints it.
+Do not put a size, a count, a profile figure or the history of a change in this file. The build prints the first three and the history belongs in a commit message, so a figure written here is a second copy that someone has to keep in step. The README is the one document with figures: the ones the project exists to show, each next to the target that prints it. Write Markdown documents, tables, source comments and reports as `doc/documentation.md` describes.
 
 ## Languages
 
@@ -671,6 +671,7 @@ Each compiler implements these in its own way:
 | `hello.fs` | the window `DESKTOP.md` describes, which the target `hello` types at the reference VM |
 | `words.md` | every word that has a header, by file, with its stack comment and its description. It is generated (`util/glossary.c`, the target `words`), and ends with the Forth-2012 core words the system lacks |
 | `formatting.md` | how Forth source is formatted, from *Thinking Forth*: what is written by hand and what `util/wrap.c` does |
+| `documentation.md` | how Markdown documents, tables, source comments and reports are written |
 | `boot.md` | how the machine starts from its ROM and a disk, and compiles the system from source on the machine: what is built, what is decided, what is still to be decided, and the order of the work. It is a plan, and its first part is built |
 | `disk.md` | block 0, the disk's index: what is on a disk, where, and of what type. Part of the design is built |
 | `dictionary.md` | how a name is found, the dictionary's chains, what a search costs and which target reports that, what reads a header, and the changes to the dictionary that are held back: what each is, what it would change, and the room it needs in the ROM |
