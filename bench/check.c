@@ -2,6 +2,7 @@
 // check IMAGE.hex picture PICTURE.tiff own|half|doubled MEMORY CONSOLE TIMED WHAT ON [PIECE ...]
 // check IMAGE.hex view PICTURE.tiff own|half DISK CONSOLE TIMED WHAT ON [PIECE ...]
 // check IMAGE.hex gray PICTURE.tiff SHIFT DSHIFT N AT MEMORY CONSOLE TIMED WHAT ON [PIECE ...]
+// check IMAGE.hex io PICTURE.tiff MEMORY DISK CONSOLE TIMED WHAT ON [PIECE ...]
 // check IMAGE.hex display MEMORY MEMORY TIMED WHAT ON [PIECE ...]
 // check table RESULT ...
 //
@@ -41,6 +42,11 @@
 // bitmap is compared with the same drawing done one pixel at a time
 // (test/gray.h).  The display is compared too: the machine copied the
 // bitmap to the top of the display, AT pixels from the left.
+//
+// `io` checks what bench/io.fs read and wrote without dithering.  It
+// compares the last row of the colour picture and of its grays in MEMORY,
+// and compares DISK_VIEW_BLOCKS blocks written to DISK from
+// DISK_VIEW_BLOCK.
 //
 // `display` compares the display in the memory of two machines that were
 // typed the same input: the reference VM (main.c writes its memory) and
@@ -212,6 +218,79 @@ static char* grays(const char* is_picture, int shift, int dshift, int n, int dx,
     return(why);
 }
 
+// ios checks what bench/io.fs read and wrote.  It compares the last row of
+// the colour picture and of its grays in memory, and compares
+// DISK_VIEW_BLOCKS blocks written to the disk from DISK_VIEW_BLOCK.  It
+// returns a description of any mismatch, or NULL when all three match.
+static char* ios(const char* is_picture, const char* is_memory, const char* is_disk, const char* said) {
+    static const char asked[] = "row-last row-last wbuf @ . ";
+    const char* at = strstr(said, asked);
+    char* why = NULL;
+    if (at == NULL) {
+        text_more(&why, "NOT CHECKED: the machine was not asked where its rows and blocks are");
+        return(why);
+    }
+    const char* p = at + strlen(asked);
+    char* end = NULL;
+    uint64_t gray_at = ucell(strtoll(p, &end, 10));
+    uint64_t gray_cells = end > p ? ucell(strtoll((p = end), &end, 10)) : 0;
+    uint64_t colour_at = end > p ? ucell(strtoll((p = end), &end, 10)) : 0;
+    uint64_t colour_cells = end > p ? ucell(strtoll((p = end), &end, 10)) : 0;
+    uint64_t wbuf_at = end > p ? ucell(strtoll((p = end), &end, 10)) : 0;
+    bool parsed = end > p;
+
+    tiff picture = read_tiff(is_picture);
+    int gw, gh;
+    int* gray = grays_of(picture.bytes, picture.w, picture.h, picture.samples, false, &gw, &gh);
+    size_t mem_len, disk_len;
+    uint8_t* memory = (uint8_t*)read_all(is_memory, &mem_len);
+    uint8_t* disk = (uint8_t*)read_all(is_disk, &disk_len);
+
+    size_t colour_row = (size_t)picture.w * picture.samples;
+    size_t gray_row = (size_t)gw;
+    size_t block_cells = DISK_BLOCK / CELL_BYTES;
+    if (!parsed || !colour_row || !gray_row ||
+        gray_cells * CELL_BYTES != gray_row || (gray_at + gray_cells) * CELL_BYTES > mem_len ||
+        colour_cells * CELL_BYTES != colour_row || (colour_at + colour_cells) * CELL_BYTES > mem_len ||
+        (wbuf_at + block_cells + DISK_VIEW_BLOCKS) * CELL_BYTES > mem_len) {
+        text_more(&why, "NOT CHECKED: rows of %llu and %llu cells and blocks at %llu do not fit memory",
+                  (unsigned long long)colour_cells, (unsigned long long)gray_cells, (unsigned long long)wbuf_at);
+        free(picture.bytes), free(gray), free(memory), free(disk);
+        return(why);
+    }
+
+    int colour_differ = 0, gray_differ = 0, disk_differ = 0, non_zero = 0;
+    const uint8_t* want_colour = picture.bytes + (size_t)(picture.h - 1) * colour_row;
+    const uint8_t* got_colour = memory + colour_at * CELL_BYTES;
+    for(size_t idx=0; idx < colour_row; idx++) {
+        if (got_colour[idx] != want_colour[idx]) colour_differ++;
+    }
+    const int* want_gray = gray + (size_t)(gh - 1) * gw;
+    const uint8_t* got_gray = memory + gray_at * CELL_BYTES;
+    for(size_t idx=0; idx < gray_row; idx++) {
+        if (got_gray[idx] != (uint8_t)want_gray[idx]) gray_differ++;
+    }
+    int disk_bytes = DISK_VIEW_BLOCKS * DISK_BLOCK;
+    for(int b=0; b < DISK_VIEW_BLOCKS; b++) {
+        size_t disk_at = (size_t)(DISK_VIEW_BLOCK + b) * DISK_BLOCK;
+        const uint8_t* want_blk = memory + (wbuf_at + b) * CELL_BYTES;
+        for(int idx=0; idx < DISK_BLOCK; idx++) {
+            if (want_blk[idx]) non_zero++;
+            if (disk_at + idx >= disk_len || disk[disk_at + idx] != want_blk[idx]) disk_differ++;
+        }
+    }
+    fprintf(stderr, "io: %d colour bytes (%d differ), %d gray bytes (%d differ), %d disk bytes (%d differ)\n",
+            (int)colour_row, colour_differ, (int)gray_row, gray_differ, disk_bytes, disk_differ);
+    if (!non_zero) {
+        text_more(&why, "NOT CHECKED: nothing non-zero was written to the disk");
+    } else if (colour_differ || gray_differ || disk_differ) {
+        text_more(&why, "io: %d colour, %d gray and %d disk bytes differ",
+                  colour_differ, gray_differ, disk_differ);
+    }
+    free(picture.bytes), free(gray), free(memory), free(disk);
+    return(why);
+}
+
 // Prints each result file.  Returns 1 if any of them says FAIL or is
 // empty, and 0 otherwise.
 static int table(char** results, int count) {
@@ -234,14 +313,16 @@ int main(int argc, char *argv[]) {
     if (told) argv++, argc--;
     bool display = argc >= 7 && !strcmp(argv[1], "display"), picture = argc >= 9 && !strcmp(argv[1], "picture");
     bool gray = argc >= 12 && !strcmp(argv[1], "gray"), view = argc >= 9 && !strcmp(argv[1], "view");
-    if (!told || (!display && !picture && !gray && !view)) {
+    bool io = argc >= 9 && !strcmp(argv[1], "io");
+    if (!told || (!display && !picture && !gray && !view && !io)) {
         fprintf(stderr, "Usage: %s IMAGE.hex picture PICTURE.tiff own|half|doubled MEMORY CONSOLE TIMED WHAT ON [PIECE ...]\n"
                         "       %s IMAGE.hex view PICTURE.tiff own|half DISK CONSOLE TIMED WHAT ON [PIECE ...]\n"
                         "       %s IMAGE.hex gray PICTURE.tiff SHIFT DSHIFT N AT MEMORY CONSOLE TIMED WHAT ON [PIECE ...]\n"
+                        "       %s IMAGE.hex io PICTURE.tiff MEMORY DISK CONSOLE TIMED WHAT ON [PIECE ...]\n"
                         "       %s IMAGE.hex display MEMORY MEMORY TIMED WHAT ON [PIECE ...]\n"
                         "       %s table RESULT ...\n"
                         "IMAGE.hex is the image the machine ran, which says its machine beside it.\n",
-                self, self, self, self, self);
+                self, self, self, self, self, self);
         return(1);
     }
     int before = display ? 4 : gray ? 9 : 6;            // the index of TIMED in argv
@@ -266,6 +347,7 @@ int main(int argc, char *argv[]) {
         }
         if (!why && view) why = views(argv[2], argv[3], argv[4]);
         if (!why && gray) why = grays(argv[2], atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), argv[7], said);
+        if (!why && io) why = ios(argv[2], argv[3], argv[4], said);
     }
     if (why) {
         char* failed = NULL;

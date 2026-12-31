@@ -35,6 +35,12 @@
 #                   dither.  One block of the bitmap is in memory at a
 #                   time, so the machine of 64K cells makes the picture at
 #                   its own size with the whole desktop's system
+#   bench-io        bench/io.fs: reading the Mandrill and its grays from
+#                   disk through forth/tiff.fs without dithering, and
+#                   writing the blocks of a full-size bitmap to the
+#                   machine's first disk.  bench_check verifies the last
+#                   row read of each picture and the blocks written to the
+#                   disk
 #
 # and two things are there to compare the machine with:
 #
@@ -45,8 +51,8 @@
 #                   and fetches Musashi, which is the 68000
 #   gates           how big the CPU is beside a Z80 and a 68000
 #
-#   bench           bench-draw, bench-dither, bench-gray, bench-view and
-#                   bench-m68k
+#   bench           bench-draw, bench-dither, bench-gray, bench-view,
+#                   bench-io and bench-m68k
 #
 # One is counted on the reference VM, in instructions:
 #
@@ -339,6 +345,23 @@ function(bench_on NAME)
             set_property(GLOBAL APPEND PROPERTY VIEW_KEPT
                          COMMAND ${KEEP} view-${PIC}-${SIZE}-${NAME}-${LAT} ${NUC} ${J}.txt ${J}.fs)
         endforeach()
+
+        set(J ${BB}/io-${NAME}-${LAT})
+        add_custom_command(
+                OUTPUT            ${J}.txt
+                COMMAND           ${CAT} ${BENCH}/tb-disk.fs ${BENCH}/pictures.fs ${BENCH}/io.fs > ${J}.fs
+                COMMAND           ${COPY} ${BB}/system.img ${J}.img
+                COMMAND           ${T}/tb run ${NUC} "${J}.img,${PICTURES},${BB}/grays.img" ${J}.mem
+                                    < ${J}.fs > ${J}.out 2> ${J}.err
+                COMMAND           bench_check ${NUC} io ${PICTURE} ${J}.mem ${J}.img ${J}.out ${J}.err
+                                    "io" "${ON}" "colour read" "gray read" "bitmap write"
+                                    > ${J}.txt 2> ${J}.check
+                COMMAND           ${REMOVE} ${J}.mem ${J}.img
+                DEPENDS           ${WANTS} bench/pictures.fs bench/tb-disk.fs bench/io.fs picture ${PICTURE}
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY IO_FIGURES ${J}.txt)
+        set_property(GLOBAL APPEND PROPERTY IO_KEPT
+                     COMMAND ${KEEP} io-${NAME}-${LAT} ${NUC} ${J}.txt ${J}.fs)
     endforeach()
 
     # Each dither made on the system with the picture alone is a test as
@@ -499,7 +522,7 @@ endif()
 # them, each under the image it is of (KEEP): every time, since a figure
 # that is already kept is not kept again.  The 68000's are of no image of
 # this machine's, and change only when its program does.
-foreach(KIND DRAW DITHER GRAY VIEW)
+foreach(KIND DRAW DITHER GRAY VIEW IO)
     get_property(${KIND}_FIGURES GLOBAL PROPERTY ${KIND}_FIGURES)
     get_property(${KIND}_KEPT GLOBAL PROPERTY ${KIND}_KEPT)
     string(TOLOWER ${KIND} KIND_OF)
@@ -527,5 +550,6 @@ figures(bench-draw DRAW)
 figures(bench-dither DITHER)
 figures(bench-gray GRAY)
 figures(bench-view VIEW)
+figures(bench-io IO)
 figures(bench-m68k M68K)
-figures(bench DRAW DITHER GRAY VIEW M68K)
+figures(bench DRAW DITHER GRAY VIEW IO M68K)
