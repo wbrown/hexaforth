@@ -582,6 +582,8 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `kept-clear` | `( buf -- )` | nothing kept in buf |
 | `keep-on` | `( buf -- )` | save cells drawn over into buf |
 | `keep-off` | `( -- )` | stop saving cells drawn over |
+| `pair-on` | `( -- )` | fill polygons two rows at a time |
+| `pair-off` | `( -- )` | fill polygons one row at a time |
 | `kept-off` | `( buf -- )` | put back what buf kept, last first |
 | `fringe-room` | `( rows -- n )` | cells for a fringe of rows |
 | `fringe-use` | `( buf -- )` | resume tracking spans in buf |
@@ -600,7 +602,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `copy-busy` | `( -- a )` |  |
 | `copy-state` | `( -- a )` | a copy, up to copy-end |
 | `copy-end` | `( -- a )` |  |
-| `fringe-end` | `( on? -- )` |  |
+| `fringe-end` | `( on? -- )` | erase old fringe |
 | `mask-bits` | `( bitmap sx sy dx dy w h mask -- )` |  |
 | `copy-bits` | `( bitmap sx sy dx dy w h -- )` |  |
 | `keep-bits` | `( bitmap x y w h -- )` |  |

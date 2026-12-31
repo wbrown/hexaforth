@@ -224,7 +224,8 @@ W64? [if]
 
 : crystal-bg ( -- )
     false d# 0 stage-top fb-w @ stage-rows fill-rect
-    cfringe @ stage-top stage-rows fringe-on  fringe-off ;
+    pair-on  cfringe @ stage-top stage-rows fringe-on
+    pair-off  fringe-off ;
 
 : rot-y ( x z -- x1 z1 )
     2dup trig 1+ @ *  swap trig @ * + asr7 >r
@@ -255,22 +256,12 @@ W64? [if]
     dup 1+ @ v-xy  tri-pts @ CELL2 + pt!
     CELL2 + @ v-xy  tri-pts @ c# 4 + pt! ;
 
-W32+? [if] [else]
-: sm* ( a b -- d. ) \ signed single-cell product as two cells
-    2dup xor 0< >r  abs swap abs um*  r> if dnegate then ;
-[then]
-
 : face-vis? ( -- f ) \ true if tri-pts turns clockwise
     tri-pts @ >r
     r@ c# 3 + @  r@ 1+ @ -
-    r@ c# 4 + @  r@ @ -
-W32+? [if]
-    *  r@ CELL2 + @ r@ @ -
-    r> d# 5 + @  tri-pts @ 1+ @ -  *  < ;
-[else]
-    sm*  r@ CELL2 + @ r@ @ -
-    r> d# 5 + @  tri-pts @ 1+ @ -  sm*  d< ;
-[then]
+    r@ c# 4 + @  r@ @ -  *
+    r@ CELL2 + @  r@ @ -
+    r> d# 5 + @  tri-pts @ 1+ @ -  *  - 0< ;
 
 : face-shade ( f -- pat ) \ pattern for face f's normal
     c# 3 * cnorms + rot3
@@ -281,7 +272,14 @@ W32+? [if]
 : draw-face ( f -- ) \ fills face f if it faces the eye
     dup c# 3 * cfaces + tri-load
     face-vis? 0= if drop exit then
-    face-shade pattern !  copy-mode  tri-pts @ c# 3 fill-poly ;
+    face-shade pattern !  tri-pts @ c# 3 fill-poly ;
+
+W32+? [if] [else]
+: mul8/37 ( u -- a ) \ u * 8 / 37 for u < CRYSTAL-WRAP
+    dup d# 7 rshift d# 221 *
+    swap d# 127 and d# 221 * d# 7 rshift +
+    d# 3 rshift  dup d# 9 rshift + ;
+[then]
 
 : set-trig ( ms -- ) \ rotation angles at ms milliseconds
 W32+? [if]
@@ -289,9 +287,8 @@ W32+? [if]
     dup cos1024 trig !  sin1024 trig 1+ !
     d# 340079 * d# 20 rshift d# 76 +
 [else]
-    dup d# 8 um* d# 37 um/mod nip
-    dup cos1024 trig !  sin1024 trig 1+ !
-    d# 12 um* d# 37 um/mod nip d# 76 +
+    mul8/37  dup cos1024 trig !  dup sin1024 trig 1+ !
+    dup u2/ + d# 76 +
 [then]
     dup cos1024 trig CELL2 + !  sin1024 trig c# 3 + ! ;
 
@@ -299,10 +296,10 @@ W32+? [if]
     set-trig
     d# 5 d# 0 begin 2dup xor while  dup proj-one  1+  repeat
     2drop
-    cfringe @ fringe-use
+    pair-on  copy-mode  cfringe @ fringe-use
     d# 6 d# 0 begin 2dup xor while  dup draw-face  1+  repeat
     2drop
-    false fringe-end  fringe-off ;
+    false fringe-end  fringe-off  pair-off ;
 
 \ ---- Full-screen desktop window and stage framing
 
@@ -384,7 +381,7 @@ create t-keys ," SPACE: ACT   1/2: HOLD   0: AUTO   ^Q: EXIT"
     msecs demo-then !  ['] demo-pass 'whole ! ;
 
 : demo-back ( win -- )
-    fringe-off  d# 0 'whole !  room-back  win-close ;
+    fringe-off  pair-off  d# 0 'whole !  room-back  win-close ;
 
 : stage-hit? ( -- f )
     clip c# 3 + @ stage-top >  clip 1+ @ stage-bot <  and ;

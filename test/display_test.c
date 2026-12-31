@@ -1445,6 +1445,155 @@ static void fringe_mode(void) {
            sizeof(FRAMES) / sizeof(FRAMES[0]), WHERE);
 }
 
+// Checks the port's paired-row polygon and fringe mode (pair-on, pair-off):
+// even/odd row span pairing with full 1px vertical pattern rows, watertight
+// shared edges, odd clip boundaries, incremental paired fringe-end against
+// fresh full-stage redraws, and per-port preservation across port!.
+static void pair_mode(void) {
+    static const char* FRAMES[] = {
+        "p-white pattern !  60 17 118 35 60 55 3 poly  p-ltgray pattern !  60 17 60 55 18 35 3 poly",
+        "p-white pattern !  68 21 124 37 68 51 3 poly  p-gray pattern !  68 21 68 51 26 37 3 poly",
+        "p-ltgray pattern !  175 19 235 39 191 59 3 poly  p-white pattern !  30 62 96 74 52 94 3 poly",
+        "p-gray pattern !  26 18 176 38 36 58 3 poly  p-white pattern !  140 60 198 74 164 84 3 poly",
+        "p-white pattern !  10 14 235 42 36 96 3 poly",
+        ""
+    };
+    uint8_t* ref = malloc(SCREEN);
+    uint8_t* inc = malloc(SCREEN);
+    display_start();
+    line("code-on  96 fringe-room halloc constant pfbuf");
+    line("create pbm 0 , 0 ,  32 PXMASK + PXSHIFT rshift dup pbm 1+ ! 16 * halloc pbm !");
+    line("pbm 32 16 bitmap-port constant pp1");
+    type_more();
+    heap_was[0] = fetch(heap_cells[0]);
+
+    // Paired polygon over black: rows (2k, 2k+1) share [x0, x1) while p-ltgray
+    // keeps distinct even/odd pattern rows, and two triangles sharing an edge
+    // leave no interior black crack.
+    line("11 17 origin!  copy-mode  p-black pattern !  -11 -17 %d %d pat-rect", W, H);
+    line("pair-on  p-white pattern !  40 15 100 35 40 55 3 poly  40 15 40 55 12 35 3 poly");
+    line("p-ltgray pattern !  130 15 200 35 150 57 3 poly  pair-off");
+    type_more();
+    bool right = true;
+    int pat_even = 0, pat_odd = 0;
+    for(int k=16; k < 36; k++) {
+        int y0 = 2 * k, y1 = y0 + 1;
+        for(int x=0; x < 125; x++) {
+            if (machine_pixel(x, y0) != machine_pixel(x, y1)) {
+                printf("FAIL pair-on%s: row %d and %d differ at x=%d\n", WHERE, y0, y1, x);
+                right = false;
+                break;
+            }
+        }
+        if (k >= 20 && k < 28 && machine_pixel(51, y0) != 0) {
+            printf("FAIL pair-on%s: shared mesh edge left a gap at (51, %d)\n", WHERE, y0);
+            right = false;
+        }
+        for(int x=135; x < 215; x++) {
+            pat_even += !machine_pixel(x, y0);
+            pat_odd += !machine_pixel(x, y1);
+        }
+    }
+    if (!pat_even || !pat_odd || pat_even == pat_odd) {
+        printf("FAIL pair-on%s: pattern rows did not stay 1px (%d vs %d)\n", WHERE, pat_even, pat_odd);
+        right = false;
+    }
+
+    // Odd clip top (29) and odd clip bottom (101) cut through row pairs cleanly.
+    for(int y=0; y < H; y++) for(int x=0; x < W; x++) ref[(size_t)y * W + x] = machine_pixel(x, y);
+    line("pair-on  p-white pattern !  20 12 160 72 clip!  10 5 210 45 40 95 3 poly  noclip  pair-off");
+    type_more();
+    int clipped_in = 0;
+    for(int y=0; y < H; y++) {
+        for(int x=0; x < W; x++) {
+            uint8_t is = machine_pixel(x, y), was = ref[(size_t)y * W + x];
+            bool in_clip = x >= 31 && x < 191 && y >= 29 && y < 101;
+            if (!in_clip && is != was) {
+                printf("FAIL pair-on odd clip%s: pixel (%d, %d) changed outside clip\n", WHERE, x, y);
+                right = false;
+                y = H;
+                break;
+            }
+            clipped_in += in_clip && is != was;
+        }
+    }
+    if (!clipped_in) {
+        printf("FAIL pair-on odd clip%s: nothing changed inside clip\n", WHERE);
+        right = false;
+    }
+
+    // port! preserves port-pair per port, and pair-off restores exact 1px polygons.
+    line("pair-on  port @  pp1 port!  p-black pattern ! 0 0 32 16 pat-rect");
+    line("p-white pattern ! 2 1 30 7 6 15 3 poly  port!");
+    type_more();
+    line("p-black pattern ! -11 -17 %d %d pat-rect  p-white pattern ! 40 15 104 35 40 55 3 poly  pair-off", W, H);
+    type_more();
+    for(int x=0; x < 130; x++) {
+        if (machine_pixel(x, 40) != machine_pixel(x, 41)) {
+            printf("FAIL port!%s: did not preserve pair-on on original port at x=%d\n", WHERE, x);
+            right = false;
+            break;
+        }
+    }
+
+    // Paired fringe-on / fringe-end across moving frames vs fresh full-stage redraws.
+    nothing_typed();
+    more("11 17 origin!  copy-mode  p-black pattern !  -11 -17 %d %d pat-rect\n"
+         "p-gray pattern !  -11 5 %d 8 pat-rect  -11 109 %d 8 pat-rect", W, H, W, W);
+    pixels_do(typed);
+    right &= typed_leaves("the stage before paired fringe-on", typed, true);
+    for(int y=0; y < H; y++) for(int x=0; x < W; x++) inc[(size_t)y * W + x] = machine_pixel(x, y);
+
+    for(size_t f=0; f < sizeof(FRAMES) / sizeof(FRAMES[0]); f++) {
+        const bool clipped = f == 4;
+        // Reference: fresh clear of the stage + draw frame f with pair-on.
+        line("copy-mode  p-black pattern !  -11 13 %d 96 pat-rect  pair-on", W);
+        if (clipped) line("21 16 200 74 clip!");
+        if (FRAMES[f][0]) line("%s", FRAMES[f]);
+        if (clipped) line("noclip");
+        line("pair-off");
+        type_more();
+        for(int y=0; y < H; y++) for(int x=0; x < W; x++) ref[(size_t)y * W + x] = machine_pixel(x, y);
+
+        // Replay incremental paired fringe-on..fringe-end up to frame f on clean stage.
+        line("copy-mode  p-black pattern !  -11 -17 %d %d pat-rect", W, H);
+        line("p-gray pattern !  -11 5 %d 8 pat-rect  -11 109 %d 8 pat-rect", W, W);
+        line("pair-on  pfbuf 30 96 fringe-on  fringe-off  pair-off");
+        for(size_t j=0; j < f; j++) {
+            if (j == 4) line("21 16 200 74 clip!");
+            line("pair-on  copy-mode  pfbuf fringe-use");
+            if (FRAMES[j][0]) line("%s", FRAMES[j]);
+            line("0 fringe-end  fringe-off  pair-off");
+            if (j == 4) line("noclip");
+        }
+        type_more();
+        nothing_typed();
+        if (clipped) more("21 16 200 74 clip!\n");
+        more("pair-on  copy-mode  pfbuf fringe-use");
+        if (FRAMES[f][0]) more("\n%s", FRAMES[f]);
+        more("\n0 fringe-end  fringe-off  pair-off");
+        if (clipped) more("\nnoclip");
+        memcpy(px, ref, SCREEN);
+        char label[64];
+        snprintf(label, sizeof(label), "paired fringe-end frame %zu", f);
+        right &= typed_leaves(label, typed, true);
+    }
+
+    // Exact 1px fill-poly after pair-off matches the pixel model.
+    memcpy(px, inc, SCREEN);
+    nothing_typed();
+    more("copy-mode  p-black pattern !  -11 13 %d 96 pat-rect\n"
+         "p-ltgray pattern !  25 18 195 39 55 97 3 poly", W);
+    pixels_do(typed);
+    right &= typed_leaves("pair-off restores exact 1px fill-poly", typed, true);
+
+    free(inc);
+    free(ref);
+    checks++;
+    if (!right) failed++;
+    printf("%s paired-row polygon and fringe mode%s\n", right ? "ok  " : "FAIL", WHERE);
+}
+
 // Makes every check on the port in use, which is the display's, or with
 // in_bitmap one that has a bitmap of its own: the listed checks, each from
 // a display freshly started, and then the steps and the shapes by chance,
@@ -1662,6 +1811,7 @@ static void drawn_all(int given) {
     two_tasks();
     kept_mode();
     fringe_mode();
+    pair_mode();
 }
 
 int main(int argc, char *argv[]) {

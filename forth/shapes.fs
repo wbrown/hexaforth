@@ -412,7 +412,8 @@ header line
 \               the edge
 \   at          the corner the edge ends at
 
-: c-y ( c -- y ) 1+ @ ;
+: c-y ( c -- y )
+    1+ @  port-pair @ if oy @ + d# -2 and oy @ - then ;
 
 : from-corners ( c c' -- x dx dy )
     over @ -rot  over @ over @ swap - -rot  c-y swap c-y - ;
@@ -462,43 +463,70 @@ W32+? [if]
     r> r> swap ;
 
 : edge-at ( first last y by top -- d dr e dq x cy )
-    find-edge >r  edge-start  r> ;
+    find-edge >r
+    port-pair @ if u2/ swap u2/ swap then
+    edge-start  r> ;
 
 : poly-hline ( x1 x2 rowa sy -- rowa' sy' )
-    dup >r  swap port-stride @ +  swap 1+  2swap
-    2dup > if swap then  over -
-    r> oy @ -  swap  pat-hline ;
+    nip  -rot  2dup > if swap then  over -  rot
+    dup 1+ >r  oy @ - swap
+    port-pair @ if
+        3dup pat-hline  swap 1+ swap pat-hline  d# 0 r> 1+ exit
+    then
+    pat-hline  d# 0 r> ;
 
 : band-start ( first last top y yendA -- .. syend rowa sy )
     >r >r  3dup  r@ d# 1 rot edge-at
     r> swap  r> min
-    oy @ tuck +  -rot +  dup row swap ;
+    oy @ tuck +  -rot +
+    port-pair @ if d# -2 and swap 1+ d# -2 and swap then
+    d# 0 swap ;
 
-W64? [if]
-: fast-poly-rows ( first last top y0 y1 -- )
-    >r begin
-        >r  3dup  r@ true rot find-edge  set-e1
-        r> swap >r  >r
-        3dup  r@ d# 1 rot find-edge  set-e2
-        r> swap  r> min  r@ min
-        tuck copy-band
-        dup r@ <
-    while repeat  2drop 2drop rdrop ;
+: next-fp1 ( f l top c1 c2 y -- f l top c1' c2 y )
+    swap >r >r  dup r@ = if
+        drop  3dup  r@ true rot find-edge  set-fp1
+    then  r> r> swap ;
 
-[else] W32+? [if]
-: fast-poly-rows ( first last top y0 y1 -- )
-    >r begin
-        >r  3dup  r@ true rot edge-at  set-e1
-        r> swap >r  >r
-        3dup  r@ d# 1 rot edge-at  set-e2
-        r> swap  r> min  r@ min
-        tuck copy-band
-        dup r@ <
-    while repeat  2drop 2drop rdrop ;
+: next-fp2 ( f l top c1 c2 y -- f l top c1 c2' y )
+    2dup = if
+        nip  swap >r >r  3dup  r@ d# 1 rot find-edge  set-fp2
+        r> r> -rot
+    then ;
+
+: fp-poly-rows ( first last top y0 y1 -- )
+    >r  dup dup
+    begin
+        next-fp1 next-fp2
+        >r  2dup min  r> swap  r@ min
+        tuck fp-band
+        dup r@ < 0=
+    until  2drop 2drop 2drop rdrop ;
+
+W32+? [if] W64? [if] [else]
+
+: next-b1 ( f l top c1 c2 y -- f l top c1' c2 y )
+    swap >r >r  dup r@ = if
+        drop  3dup  r@ true rot edge-at  set-b1
+    then  r> r> swap ;
+
+: next-b2 ( f l top c1 c2 y -- f l top c1 c2' y )
+    2dup = if
+        nip  swap >r >r  3dup  r@ d# 1 rot edge-at  set-b2
+        r> r> -rot
+    then ;
+
+: b32-poly-rows ( first last top y0 y1 -- )
+    >r  dup dup
+    begin
+        next-b1 next-b2
+        >r  2dup min  r> swap  r@ min
+        tuck b32-band
+        dup r@ < 0=
+    until  2drop 2drop 2drop rdrop ;
+
 [then] [then]
 
-: poly-rows ( first last top y0 y1 -- )
-    W32+? [if] copy-band? if fast-poly-rows exit then [then]
+: slow-poly-rows ( first last top y0 y1 -- )
     >r begin
         >r  3dup  r@ true rot edge-at
         r> swap  r@ min
@@ -513,6 +541,19 @@ W64? [if]
         drop6 drop  r> oy @ -  rdrop rdrop rdrop rdrop rdrop
         dup r@ <
     while repeat  2drop 2drop rdrop ;
+
+: poly-rows ( first last top y0 y1 -- )
+    rot >r  2over 2over poly-fast? if
+        r> -rot
+W64? [if]
+        fp-poly-rows exit
+[else] W32+? [if]
+        port-pair @ if fp-poly-rows else b32-poly-rows then exit
+[else]
+        fp-poly-rows exit
+[then] [then]
+    then
+    r> -rot slow-poly-rows ;
 
 \ fill-poly takes n corners at a, an x and a y each.  The
 \ polygon must turn the same way at every corner.
