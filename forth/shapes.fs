@@ -450,7 +450,7 @@ W32+? [if]
     then
     2dup = if drop over exit then  CELL2 + ;
 
-: edge-at ( first last y by top -- d dr e dq x cy )
+: find-edge ( first last y by top -- x0 dx d skip cy )
     rot >r  swap >r
     begin
         dup r@  swap >r  ring-step
@@ -459,12 +459,12 @@ W32+? [if]
     drop  2swap 2drop
     r> over c-y - >r
     over c-y >r  swap from-corners
-    r> r> swap >r  edge-start  r> ;
+    r> r> swap ;
+
+: edge-at ( first last y by top -- d dr e dq x cy )
+    find-edge >r  edge-start  r> ;
 
 : poly-hline ( x1 x2 rowa sy -- rowa' sy' )
-W32+? [if]
-    copy-span? if copy-hline exit then
-[then]
     dup >r  swap port-stride @ +  swap 1+  2swap
     2dup > if swap then  over -
     r> oy @ -  swap  pat-hline ;
@@ -474,7 +474,31 @@ W32+? [if]
     r> swap  r> min
     oy @ tuck +  -rot +  dup row swap ;
 
+W64? [if]
+: fast-poly-rows ( first last top y0 y1 -- )
+    >r begin
+        >r  3dup  r@ true rot find-edge  set-e1
+        r> swap >r  >r
+        3dup  r@ d# 1 rot find-edge  set-e2
+        r> swap  r> min  r@ min
+        tuck copy-band
+        dup r@ <
+    while repeat  2drop 2drop rdrop ;
+
+[else] W32+? [if]
+: fast-poly-rows ( first last top y0 y1 -- )
+    >r begin
+        >r  3dup  r@ true rot edge-at  set-e1
+        r> swap >r  >r
+        3dup  r@ d# 1 rot edge-at  set-e2
+        r> swap  r> min  r@ min
+        tuck copy-band
+        dup r@ <
+    while repeat  2drop 2drop rdrop ;
+[then] [then]
+
 : poly-rows ( first last top y0 y1 -- )
+    W32+? [if] copy-band? if fast-poly-rows exit then [then]
     >r begin
         >r  3dup  r@ true rot edge-at
         r> swap  r@ min

@@ -257,8 +257,7 @@ header rgn-clip! : rgn-clip! ( rgn|0 -- ) clip-rgn !  reclip ;
 nearby-end
 
 : under! ( a mask row -- a ) \ the row's pixels the mask says
-    over and >r  invert over @ and  r> or  over !
-;
+    >r over @ r> xor and  over xor! ;
 
 \ ---- a row's cells: n pixels from bit b of the cell at a
 
@@ -281,16 +280,38 @@ nearby-end
     dup PXMASK and leftn  swap PXSHIFT rshift  true r> PIXR
 ;
 
+W32+? [if]
+: many-slab ( b n a src -- )
+    >r >r  parts  r> swap r@ under!  1+ tuck + swap
+    begin 2dup xor while  r@ over !  1+  repeat
+    drop swap dup if r@ under! else drop then  drop rdrop ;
+
 \ a row of the pattern
 : fast-slab ( b a row n -- )
-    swap RAW>SRC >r  swap >r  swap      ( n b ) ( R: row a )
+    swap RAW>SRC >r  swap >r            ( b n ) ( R: src a )
+    2dup +  dup PXCELL > 0= if
+        drop  in-place leftn swap PIXR
+        r> tuck @ r> xor and swap xor!  exit
+    then
+    dup PXCELL 2* > 0= if
+        nip  PXCELL in-place - in-place leftn
+        swap true swap PIXR
+        r> tuck @ r@ xor and over xor!
+        1+ tuck @ r> xor and swap xor!  exit
+    then
+    drop  r> r> many-slab ;
+[else]
+\ a row of the pattern
+: fast-slab ( b a row n -- )
+    swap RAW>SRC >r  swap >r  swap      ( n b ) ( R: src a )
     2dup + PXCELL > 0= if
-        swap leftn swap PIXR  r> swap r> under! drop  exit
+        swap leftn swap PIXR
+        r> tuck @ r> xor and swap xor!  exit
     then
     swap parts  r> swap r@ under!  1+ tuck + swap
     begin 2dup xor while  r@ over !  1+  repeat
-    drop swap ?dup if r@ under! then  drop rdrop
-;
+    drop swap ?dup if r@ under! then  drop rdrop ;
+[then]
 
 : cell-mode ( a mask row -- a ) \ through the mode and region
     >r over rm  r> -rot  'mode @ execute
@@ -387,7 +408,11 @@ meta small-first target
 
 header fringe-room
 : fringe-room ( rows -- n ) \ cells for a fringe of rows
+W32+? [if]
+    d# 2 lshift c# 8 + ;
+[else]
     d# 2 lshift c# 4 + ;
+[then]
 
 header fringe-use
 : fringe-use ( buf -- ) \ resume tracking spans in buf
@@ -398,14 +423,39 @@ meta 0 small-page target
 header fringe-on
 : fringe-on ( buf y0 rows -- ) \ track spans on rows from y0
     rot >r  dup r@ 1+ !  swap r@ !  r@ port-fringe !
-    r@ c# 4 +  dup r@ CELL2 + !
-    over CELL2 * +  r> c# 3 + !
+W32+? [if]
+    dup r@ c# 4 + !  d# 0 r@ c# 5 + !
+    dup r@ c# 6 + !  d# 0 r@ c# 7 + !
+    r@ c# 8 +  dup r@ CELL2 + !  over 2* +  r> c# 3 + !
+    d# 0  port-fringe @ c# 8 +  rot d# 2 lshift  cells-fill ;
+[else]
+    r@ c# 4 +  dup r@ CELL2 + !  over 2* +  r> c# 3 + !
     d# 0  port-fringe @ c# 4 +  rot d# 2 lshift  cells-fill ;
+[then]
 
 header fringe-off
 : fringe-off ( -- ) \ stop tracking spans
     d# 0 port-fringe ! ;
 
+W32+? [if]
+: fringe-range ( i0 i1 f -- )
+    >r  r@ c# 7 + @ max r@ c# 7 + !
+    r@ c# 6 + @ min r> c# 6 + ! ;
+
+: fringe-1st ( x0 x1 i p f -- )
+    >r  swap >r  tuck 1+ !  !
+    r> dup 1+  r> fringe-range ;
+
+: fringe-span ( x0 x1 y -- )
+    port-fringe @ >r  r@ @ in-place -
+    dup r@ 1+ @ u< 0= if drop 2drop rdrop exit then
+    dup 2*  r@ c# 3 + @ +
+    dup 1+ @ ?dup 0= if  r> fringe-1st exit  then
+    rdrop  swap >r  nip
+    over < if  r@ 1+ !  else  drop  then
+    dup r@ @ < if  r> !  exit  then
+    drop rdrop ;
+[else]
 : fringe-span ( x0 x1 y -- )
     port-fringe @ >r  r@ @ in-place -
     dup r@ 1+ @ u< 0= if drop 2drop rdrop exit then
@@ -414,6 +464,7 @@ header fringe-off
     over < if  r@ 1+ !  else  drop  then
     dup r@ @ < if  r> !  exit  then
     drop rdrop ;
+[then]
 
 : fringe-box ( x y n rows -- )
     rot tuck + >r  >r over + r>
@@ -499,110 +550,6 @@ header pat-hline : pat-hline ( x y n -- )
     dup 0> if slab else drop 2drop then
 ;
 nearby-end
-
-meta small-first target
-
-W32+? [if]
-: fringe-cut ( x0 x1 y -- )
-    >r  2dup < 0= if 2drop rdrop exit then
-    mrgn @ port-kept @ or if
-        over -  swap ox @ -  r> oy @ -  rot pat-hline  exit
-    then
-    r@ clip CELL + @ <  r@ clip c# 3 + @ < 0=  or if
-        2drop rdrop exit
-    then
-    clip CELL2 + @ min  swap clip @ max  tuck -
-    dup 0> if
-        r> swap >r  prow  pattern @ @  r>  fast-slab  exit
-    then
-    2drop rdrop ;
-[else]
-: fringe-cut ( x0 x1 y -- )
-    >r  2dup < if
-        over -  swap ox @ -  r> oy @ -  rot pat-hline  exit
-    then  2drop rdrop ;
-[then]
-
-: old-take ( pold -- ol or )
-    >r  r@ @  r@ 1+ @  d# 0 r> 1+ ! ;
-
-: fringe-1row ( pold pnew y -- )
-    >r  swap old-take
-    rot  dup 1+ @ ?dup 0= if  drop r> fringe-cut exit  then
-    swap @  >r -rot swap r>
-    2dup < if
-        3rd min  r@ fringe-cut
-        2dup < if  r> fringe-cut exit  then
-        2drop rdrop exit
-    then
-    drop >r  2dup < if
-        swap r> max  swap  r> fringe-cut  exit
-    then
-    2drop rdrop rdrop ;
-
-W32+? [if]
-: fast-cut ( x0 x1 rowa -- )
-    >r  over in-place -
-    swap dup PXMASK and  swap PXSHIFT rshift r> +
-    -rot  2dup + PXCELL > 0= if
-        swap leftn swap PIXR
-        pattern @ @ RAW>SRC under! drop exit
-    then
-    swap >r  swap  pattern @ @  r>  fast-slab ;
-
-: fast-1row ( pold pnew rowa -- )
-    >r  swap old-take
-    rot  dup 1+ @ ?dup 0= if  drop r> fast-cut exit  then
-    swap @  >r -rot swap r>
-    2dup < if
-        3rd min  r@ fast-cut
-        2dup < if  r> fast-cut exit  then
-        2drop rdrop exit
-    then
-    drop >r  2dup < if
-        swap r> max  swap  r> fast-cut  exit
-    then
-    2drop rdrop rdrop ;
-
-: full-fringe? ( f -- f ok? )
-    mrgn @ port-kept @ or if false exit then
-    clip @  clip CELL2 + @ port-w @ xor  or if false exit then
-    dup @ clip CELL + @ < if false exit then
-    dup @ over 1+ @ +  clip c# 3 + @ > 0= ;
-
-: fast-fringe ( f -- )
-    >r  r@ CELL2 + @  dup r@ 1+ @ CELL2 * +
-    r@ c# 3 + @  r> @ row  rot >r
-    begin 3rd r@ xor while
-        3rd 1+ @ if 3dup fast-1row then
-        port-stride @ + >r  CELL2 +  swap CELL2 + swap  r>
-    repeat
-    drop 2drop rdrop ;
-[then]
-
-: slow-fringe ( f -- )
-    dup @  over 1+ @ over + >r
-    swap dup CELL2 + @  swap c# 3 + @  rot
-    begin dup r@ xor while
-        3rd 1+ @ if 3dup fringe-1row then
-        >r  CELL2 +  swap CELL2 + swap  r> 1+
-    repeat  rdrop  drop 2drop ;
-
-\ erase pixels left outside new spans
-header fringe-end : fringe-end ( on? -- )
-    port-fringe @ ?dup 0= if drop exit then
-    d# 0 port-fringe !  pattern @ >r  'mode @ >r  swap solid
-    dup >r
-W32+? [if]
-    full-fringe? if fast-fringe else slow-fringe then
-[else]
-    slow-fringe
-[then]
-    r>  dup CELL2 + @  over c# 3 + @  rot
-    tuck CELL2 + !  tuck c# 3 + !
-    r> 'mode !  r> pattern !  port-fringe ! ;
-
-meta 0 small-page target
 
 \ plain white or black is filled a column of cells at a time
 BANKED? [if]
@@ -921,6 +868,138 @@ create bdirect 0 ,  \ true if rows go straight across
 create rowbuf  meta disp-stride 4 + cell-bytes * target allot
 header copy-end create copy-end
 
+meta small-first 4 big-page target
+
+W32+? [if]
+: fringe-cut ( x0 x1 y -- )
+    >r  2dup < 0= if 2drop rdrop exit then
+    mrgn @ port-kept @ or if
+        over -  swap ox @ -  r> oy @ -  rot pat-hline  exit
+    then
+    r@ clip CELL + @ <  r@ clip c# 3 + @ < 0=  or if
+        2drop rdrop exit
+    then
+    clip CELL2 + @ min  swap clip @ max  tuck -
+    dup 0> if
+        r> swap >r  prow  pattern @ @  r>  fast-slab  exit
+    then
+    2drop rdrop ;
+[else]
+: fringe-cut ( x0 x1 y -- )
+    >r  2dup < if
+        over -  swap ox @ -  r> oy @ -  rot pat-hline  exit
+    then  2drop rdrop ;
+[then]
+
+: old-take ( pold -- ol or )
+    >r  r@ @  r@ 1+ @  d# 0 r> 1+ ! ;
+
+: fringe-1row ( pold pnew y -- )
+    >r  swap old-take
+    rot  dup 1+ @ ?dup 0= if  drop r> fringe-cut exit  then
+    swap @  >r -rot swap r>
+    2dup < if
+        3rd min  r@ fringe-cut
+        2dup < if  r> fringe-cut exit  then
+        2drop rdrop exit
+    then
+    drop >r  2dup < if
+        swap r> max  swap  r> fringe-cut  exit
+    then
+    2drop rdrop rdrop ;
+
+meta 0 small-page target
+
+W32+? [if]
+: fast-cut ( x0 x1 -- )
+    d# -1 +
+    2dup xor PXSHIFT rshift 0= if
+        over in-place - 1+ in-place leftn
+        over PXMASK and PIXR
+        swap PXSHIFT rshift bi0 @ +
+        bh @ if in-place ink else in-place paper then  exit
+    then
+    1+ over in-place -
+    swap dup PXMASK and  swap PXSHIFT rshift bi0 @ +
+    rot  bh @ swap  fast-slab ;
+
+: cut-row ( -- )
+    mp0 @ 1+ @  dup 0= if
+        drop  bp0 @ @  bp0 @ 1+ @  d# 0 bp0 @ 1+ !
+        fast-cut  exit
+    then
+    bp0 @ 1+ @  d# 0 bp0 @ 1+ !
+    bp0 @ @  mp0 @ @
+    2dup < if
+        swap >r  2dup < if drop dup then
+        r> swap  fast-cut
+        2dup < if  fast-cut exit  then  2drop exit
+    then
+    drop  swap >r  2dup < if nip else drop then  r>
+    2dup < if  fast-cut exit  then  2drop ;
+
+: full-fringe? ( f -- f ok? )
+    mrgn @ port-kept @ or copy-busy @ or if false exit then
+    clip @  clip CELL2 + @ port-w @ xor  or if false exit then
+    dup @ clip CELL + @ < if false exit then
+    dup @ over 1+ @ +  clip c# 3 + @ > 0= ;
+
+: fast-fringe ( f -- )
+    >r  r@ c# 4 + @  r@ c# 5 + @
+    2dup < 0= if 2drop rdrop exit then
+    true copy-busy !  pattern @ @ bh !
+    2* r@ CELL2 + @ +
+    swap dup 2* r@ CELL2 + @ + bp0 !
+    dup 2* r@ c# 3 + @ + mp0 !
+    r> @ + row bi0 !  >r
+    begin bp0 @ r@ xor while
+        bp0 @ 1+ @ if cut-row then
+        port-stride @ bi0 +!  CELL2 bp0 +!  CELL2 mp0 +!
+    repeat
+    rdrop  d# 0 copy-busy ! ;
+
+: slow-fringe ( f -- )
+    >r  r@ c# 4 + @  r@ c# 5 + @
+    2dup < 0= if 2drop rdrop exit then
+    swap  dup 2* r@ CELL2 + @ +
+    over 2* r@ c# 3 + @ +  rot r@ @ +
+    2swap swap  r> @ + >r  -rot
+    begin dup r@ xor while
+        3rd 1+ @ if 3dup fringe-1row then
+        >r  CELL2 +  swap CELL2 + swap  r> 1+
+    repeat  rdrop  drop 2drop ;
+[else]
+meta small-first target
+
+: slow-fringe ( f -- )
+    dup @  over 1+ @ over + >r
+    swap dup CELL2 + @  swap c# 3 + @  rot
+    begin dup r@ xor while
+        3rd 1+ @ if 3dup fringe-1row then
+        >r  CELL2 +  swap CELL2 + swap  r> 1+
+    repeat  rdrop  drop 2drop ;
+[then]
+
+meta small-first target
+
+\ erase pixels left outside new spans
+header fringe-end : fringe-end ( on? -- )
+    port-fringe @ ?dup 0= if drop exit then
+    d# 0 port-fringe !  pattern @ >r  'mode @ >r  swap solid
+    dup >r
+W32+? [if]
+    full-fringe? if fast-fringe else slow-fringe then
+[else] slow-fringe [then]
+    r>  dup CELL2 + @  over c# 3 + @  rot
+    tuck CELL2 + !  tuck c# 3 + !
+W32+? [if]
+    dup c# 6 + @ over c# 4 + !  dup c# 7 + @ over c# 5 + !
+    dup 1+ @ over c# 6 + !  d# 0 over c# 7 + !
+[then]
+    r> 'mode !  r> pattern !  port-fringe ! ;
+
+meta 0 small-page 0 big-page target
+
 : bm-row ( y bm -- a )
     dup @ ?dup if -rot 1+ @ * + else drop row then ;
 
@@ -1228,21 +1307,210 @@ BANKED? [if] false [else]
     mrgn @ 0=  'mode @ ['] m-copy =  and  port-kept @ 0=  and
 [then] ;
 
-: copy-hline ( x1 x2 rowa sy -- rowa' sy' )
-    swap >r >r  2dup > if swap then
-    ox @ ?dup if tuck +  swap rot + else swap then
-    dup clip @ < if drop clip @ then  swap
-    dup clip CELL2 + @ > if drop clip CELL2 + @ then
-    over in-place -
-    dup d# 1 < if
-        2drop  r> 1+  r> port-stride @ +  swap exit
+: pat-prep ( -- )
+    pattern @  d# 0
+    begin dup d# 8 xor while
+        2dup + @ RAW>SRC  over rowbuf + !  1+
+    repeat  2drop ;
+
+: copy-band? ( -- f )
+    copy-span?  copy-busy @ 0=  and
+W64? [if]
+    ox @ h# 20000 + h# 40000 u<  and
+[then]
+    dup if pat-prep then ;
+
+: band-fringe-init ( sy syend -- )
+    port-fringe @ ?dup 0= if  2drop d# 0 bdirect ! exit  then
+    >r  r@ @ -  swap r@ @ -  swap
+    over 0<  over r@ 1+ @ >  or if
+        2drop rdrop  true bdirect !  exit
     then
-    port-fringe @ if  2dup over +  r@  fringe-span  then
-    >r  dup PXMASK and  swap PXSHIFT rshift
-    r>  r>  r>  dup port-stride @ + >r
-    swap  dup 1+ >r  d# 7 and pattern @ + @
-    >r  swap >r  +  r> r> swap  fast-slab
-    r> r> swap ;
+    d# 1 bdirect !  over 2* r@ c# 3 + @ + bp0 !
+    r> fringe-range ;
+
+: band-fp ( x0 x1 fp -- )
+    >r  r@ 1+ @  dup if
+        over < if  r@ 1+ !  else  drop  then
+        dup r@ @ < if  r> !  exit  then
+        drop rdrop exit
+    then
+    drop  r@ 1+ !  r> ! ;
+
+W64? [if]
+
+: norm14 ( d -- dp s )
+    d# 0
+    over d# 128 < if d# 8 +  swap d# 8 lshift swap then
+    over d# 2048 < if d# 4 +  swap d# 4 lshift swap then
+    over d# 8192 < if d# 2 +  swap d# 2 lshift swap then
+    over d# 16384 < if 1+  swap 2* swap then ;
+
+: nr30 ( dp x -- dp x' )
+    2dup *  h# 80000000 swap in-place -  *  d# 30 rshift ;
+
+: recip44 ( d -- q )
+    dup d# 1 = if  drop d# 1 d# 44 lshift exit  then
+    dup >r  norm14 >r
+    d# 94906 over 2* in-place -
+    nr30 nr30 nr30
+    2dup *  h# 80000000 swap in-place -  *  d# 16 rshift
+    nip  r> lshift
+    d# 1 d# 44 lshift  over r@ *  in-place -
+    over d# 15 rshift  *  d# 29 rshift  +
+    dup r> *  d# 1 d# 44 lshift  < if 1+ then ;
+
+: edge64 ( x0 dx d skip -- step acc )
+    2* 1+  3rd *
+    over d# 15 lshift +  over + 1-  u2/
+    >r  recip44
+    tuck *  swap r> *
+    rot ox @ + h# 3c000 + d# 44 lshift + ;
+
+: set-e1 ( x0 dx d skip cy -- cy )
+    >r edge64  bdx !  ssy !  r> ;
+
+: set-e2 ( x0 dx d skip cy -- cy )
+    >r edge64  boffr !  boff !  r> ;
+
+: step-e1 ( -- x1 )
+    bdx @  dup ssy @ + bdx !  d# 44 rshift ;
+
+: step-e2 ( -- x2 )
+    boffr @  dup boff @ + boffr !  d# 44 rshift ;
+
+: swap-e64 ( -- )
+    bdx @ boffr @ bdx ! boffr !
+    ssy @ boff @ ssy ! boff ! ;
+
+: order-e64 ( -- )
+    bdx @ boffr @ 2dup = if
+        2drop  ssy @ boff @ > if swap-e64 then  exit
+    then
+    > if swap-e64 then ;
+
+: fast-band64? ( sy syend -- sy syend ok? )
+    bdirect @ 0<  clip @ 0<  or if false exit then
+    order-e64  2dup swap - 1-
+    dup ssy @ * bdx @ +  swap boff @ * boffr @ +
+    2dup > if 2drop false exit then
+    boffr @ max d# 44 rshift baside @ > if drop false exit then
+    bdx @ min d# 44 rshift mp0 @ < 0= ;
+
+: span-slab64 ( x0 x1 src -- )
+    bh !  d# -1 +
+    2dup xor PXSHIFT rshift 0= if
+        over in-place - 1+ in-place leftn
+        over PXMASK and PIXR
+        swap PXSHIFT rshift bi0 @ +
+        tuck @ bh @ xor and swap xor!  exit
+    then
+    dup PXMASK and 1+ in-place leftn >r
+    PXSHIFT rshift bi0 @ + >r
+    dup PXMASK and  true swap PIXR
+    swap PXSHIFT rshift bi0 @ +
+    tuck @ bh @ xor and over xor!
+    begin 1+  dup r@ xor while  bh @ over !  repeat
+    rdrop  dup @ bh @ xor r> and swap xor! ;
+
+: fast-row64 ( x0 x1 -- )
+    bp0 @ dup if
+        >r  r@ 1+ @  dup if
+            over < if dup r@ 1+ ! then
+            over r@ @ < if over r> ! else rdrop then
+        else
+            drop  dup r@ 1+ !  over r> !
+        then
+    else  drop  then
+    bdy @ d# 7 and rowbuf + @  span-slab64 ;
+
+: fast-band64 ( sy syend -- )
+    mbm !  dup bdy !  row bi0 !
+    bdirect @ if CELL2 else d# 0 dup bp0 ! then sbm !
+    bdx @ d# 1 d# 62 lshift in-place -
+    boffr @ d# 1 d# 62 lshift in-place -
+    begin
+        over d# 44 rshift  over d# 44 rshift
+        2dup < if fast-row64 else 2drop then
+        port-stride @ bi0 +!  sbm @ bp0 +!
+        boff @ +  swap ssy @ + swap
+        bdy @ 1+ dup bdy !  mbm @ =
+    until  2drop ;
+
+: cband-row ( xb0 n sy -- )
+    >r  swap h# -40000 +   tuck +
+    bdirect @ if
+        2dup
+        bdirect @ 0< if r@ fringe-span else bp0 @ band-fp then
+    then
+    r> d# 7 and rowbuf + @  span-slab64 ;
+
+[else]
+
+: src-slab ( x0 n src -- )
+    >r  over PXSHIFT rshift bi0 @ + >r
+    swap PXMASK and  swap
+    2dup +  dup PXCELL > 0= if
+        drop  in-place leftn swap PIXR
+        r> tuck @ r> xor and swap xor!  exit
+    then
+    dup PXCELL 2* > 0= if
+        nip  PXCELL in-place - in-place leftn
+        swap true swap PIXR
+        r> tuck @ r@ xor and over xor!
+        1+ tuck @ r> xor and swap xor!  exit
+    then
+    drop  r> r> many-slab ;
+
+: set-e1 ( d dr e dq x cy -- cy )
+    >r  ox @ + bdx !  ssy !  ssx !  negate mbm !  sbm !  r> ;
+
+: set-e2 ( d dr e dq x cy -- cy )
+    >r  ox @ + boffr !  boff !  bh !  negate bw !  bdy !  r> ;
+
+: step-e1 ( -- x1 )
+    bdx @  ssy @
+    ssx @ mbm @ +  dup 0< if  sbm @ +  swap 1+ swap  then
+    ssx !  bdx +! ;
+
+: step-e2 ( -- x2 )
+    boffr @  boff @
+    bh @ bw @ +  dup 0< if  bdy @ +  swap 1+ swap  then
+    bh !  boffr +! ;
+
+: cband-row ( x0 n sy -- )
+    >r  bdirect @ if
+        2dup over +
+        bdirect @ 0< if r@ fringe-span else bp0 @ band-fp then
+    then
+    r> d# 7 and rowbuf + @  src-slab ;
+
+[then]
+
+: clip-band ( sy syend -- )
+    swap dup row bi0 !
+    begin
+        step-e1 step-e2  2dup > if swap then
+        dup baside @ > if drop baside @ then
+        swap dup mp0 @ < if drop mp0 @ then  tuck in-place -
+        d# 0 over < if 3rd cband-row else 2drop then
+        port-stride @ bi0 +!
+        d# 0 bdirect @ < if CELL2 bp0 +! then
+        1+  2dup =
+    until  2drop ;
+
+: copy-band ( y yend -- )
+    oy @ +  swap oy @ +  swap
+    2dup < 0= if 2drop exit then
+    true copy-busy !  clip @  clip CELL2 + @
+W64? [if]
+    h# 40000 + swap h# 40000 + swap
+[then]
+    baside !  mp0 !  2dup band-fringe-init
+W64? [if]
+    fast-band64? if fast-band64 d# 0 copy-busy ! exit then
+[then]
+    clip-band  d# 0 copy-busy ! ;
 
 : put-fast? ( x0 x1 y0 h -- x0 x1 y0 h f )
     copy-span? 0= if false exit then

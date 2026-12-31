@@ -595,12 +595,12 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `clip-to` | `( x y w h -- )` | this and the clip |
 | `clip-rows` | `( -- top bottom )` | in the port |
 | `pat-hline` | `( x y n -- )` |  |
-| `fringe-end` | `( on? -- )` |  |
 | `pat-rect` | `( x y w h -- )` |  |
 | `screen` | `( -- a )` | the one that is drawn in |
 | `copy-busy` | `( -- a )` |  |
 | `copy-state` | `( -- a )` | a copy, up to copy-end |
 | `copy-end` | `( -- a )` |  |
+| `fringe-end` | `( on? -- )` |  |
 | `mask-bits` | `( bitmap sx sy dx dy w h mask -- )` |  |
 | `copy-bits` | `( bitmap sx sy dx dy w h -- )` |  |
 | `keep-bits` | `( bitmap x y w h -- )` |  |
