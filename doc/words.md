@@ -578,6 +578,15 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `p-dkgray` | `( -- a )` |  |
 | `leftn` | `( n -- mask )` |  |
 | `rgn-clip!` | `( rgn\|0 -- )` |  |
+| `kept-room` | `( w h -- n )` | cells to keep a box w by h |
+| `kept-clear` | `( buf -- )` | nothing kept in buf |
+| `keep-on` | `( buf -- )` | save cells drawn over into buf |
+| `keep-off` | `( -- )` | stop saving cells drawn over |
+| `kept-off` | `( buf -- )` | put back what buf kept, last first |
+| `fringe-room` | `( rows -- n )` | cells for a fringe of rows |
+| `fringe-use` | `( buf -- )` | resume tracking spans in buf |
+| `fringe-on` | `( buf y0 rows -- )` | track spans on rows from y0 |
+| `fringe-off` | `( -- )` | stop tracking spans |
 | `slab` | `( x y n -- )` |  |
 | `solid` | `( on? -- )` |  |
 | `clip!` | `( x y w h -- )` |  |
@@ -586,6 +595,7 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `clip-to` | `( x y w h -- )` | this and the clip |
 | `clip-rows` | `( -- top bottom )` | in the port |
 | `pat-hline` | `( x y n -- )` |  |
+| `fringe-end` | `( on? -- )` |  |
 | `pat-rect` | `( x y w h -- )` |  |
 | `screen` | `( -- a )` | the one that is drawn in |
 | `copy-busy` | `( -- a )` |  |

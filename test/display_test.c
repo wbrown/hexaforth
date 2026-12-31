@@ -1304,6 +1304,147 @@ static void two_tasks(void) {
     printf("%s two tasks drawing shapes at once%s\n", right ? "ok  " : "FAIL", WHERE);
 }
 
+// Checks offscreen copy-bits and mask-bits (aligned, bit-shifted and clipped)
+// and the port's save-under mode (keep-on, keep-off, kept-off, kept-clear).
+static void kept_mode(void) {
+    enum { SW = 45, SH = 16 };
+    uint8_t s_px[SW * SH] = { 0 }, m_px[SW * SH] = { 0 };
+    for(int y=0; y < SH; y++) {
+        for(int x=0; x < SW; x++) {
+            s_px[y * SW + x] = (x >= 17 && x < 30 && y >= 5 && y < 11) ? 0 :
+                               (x >= 5 && x < 30 && y >= 3 && y < 13) ? 1 :
+                               pattern_pixel(&patterns[2], x, y);
+            m_px[y * SW + x] = (x >= 3 && x < 42 && y >= 2 && y < 14) &&
+                               !(x >= 14 && x < 25 && y >= 5 && y < 11);
+        }
+    }
+    display_start();
+    line("code-on");
+    line("create sbm 0 , 0 ,  create mbm 0 , 0 ,");
+    line(": bmm ( w h bm -- ) >r swap PXMASK + PXSHIFT rshift dup r@ 1+ ! * halloc r> ! ;");
+    line("%d %d sbm bmm  %d %d mbm bmm", SW, SH, SW, SH);
+    line("port @  sbm %d %d bitmap-port constant sp0  sp0 port!", SW, SH);
+    line("p-gray pattern ! 0 0 %d %d pat-rect", SW, SH);
+    line("p-black pattern ! 5 3 25 10 pat-rect  p-white pattern ! 17 5 13 6 pat-rect");
+    line("dup port!  mbm sp0 port-bitmap!  sp0 port!  p-white pattern ! 0 0 %d %d pat-rect", SW, SH);
+    line("p-black pattern ! 3 2 39 12 pat-rect  p-white pattern ! 14 5 11 6 pat-rect  port!");
+    line("create kbuf 700 >c allot  kbuf kept-clear");
+    type_more();
+    heap_was[0] = fetch(heap_cells[0]);
+
+    nothing_typed();
+    more("13 19 origin!  p-ltgray pattern !  -13 -19 %d %d pat-rect\n"
+         "p-gray pattern !  18 10 95 45 fill-oval  p-black pattern !  110 12 70 41 frame-oval\n"
+         "10 55 185 25 4 line  sans font !  -1 bold !  t\" Ground text\" 22 30 draw-chars\n"
+         "mono font !  0 bold !  10 8 220 110 clip!", W, H);
+    pixels_do(typed);
+    bool right = typed_leaves("the ground for offscreen blits and keep-on", typed, true);
+
+    static const struct { int sx, sy, dx, dy, w, h; bool masked; } BLITS[] = {
+        { 0, 0, 23, 14, 45, 16, false },
+        { 2, 1, 83, 18, 41, 14, true },
+        { 0, 0, 51, 44, 45, 16, true },
+        { 4, 2, -3, 10, 30, 14, true }
+    };
+    nothing_typed();
+    for(size_t b=0; b < sizeof(BLITS) / sizeof(BLITS[0]); b++) {
+        const int sx = BLITS[b].sx, sy = BLITS[b].sy, dx = BLITS[b].dx, dy = BLITS[b].dy;
+        for(int r=0; r < BLITS[b].h; r++) {
+            for(int c=0; c < BLITS[b].w; c++) {
+                const int xx = dx + ox + c, yy = dy + oy + r;
+                if (!visible(xx, yy)) continue;
+                if (BLITS[b].masked && !m_px[(sy + r) * SW + sx + c]) continue;
+                px[(size_t)yy * W + xx] = s_px[(sy + r) * SW + sx + c];
+            }
+        }
+        more("%ssbm %d %d %d %d %d %d %s", b ? "\n" : "", sx, sy, dx, dy, BLITS[b].w, BLITS[b].h,
+             BLITS[b].masked ? "mbm mask-bits" : "copy-bits");
+    }
+    right &= typed_leaves("offscreen copy-bits and mask-bits", typed, true);
+
+    line("kbuf keep-on");
+    line("p-black pattern ! 20 12 50 14 pat-rect  p-dkgray pattern ! 35 16 40 12 pat-rect");
+    line("p-black pattern ! 80 14 28 12 fill-oval  15 34 75 44 3 line");
+    line("115 15 155 21 135 33 3 poly  -1 text-or ! t\" Kept\" 24 20 draw-chars  0 text-or !");
+    line("sbm 0 0 47 22 45 16 copy-bits  sbm 0 0 97 24 45 16 mbm mask-bits  keep-off");
+    type_more();
+    int over_px = 0;
+    for(int y=0; y < H; y++) for(int x=0; x < W; x++) over_px += machine_pixel(x, y) != px[(size_t)y * W + x];
+    if (over_px < 400) {
+        printf("FAIL keep-on%s: only %d pixels changed while drawing\n", WHERE, over_px);
+        right = false;
+    }
+    right &= typed_leaves("kept-off restores what was drawn over", "kbuf kept-off", true);
+
+    pixels_do(CORNERS "0 rgn-clip!");
+    nothing_typed();
+    more(CORNERS "re rgn-clip!  kbuf keep-on  p-black pattern ! 25 25 70 30 pat-rect\n"
+         "sbm 0 0 93 52 45 16 mbm mask-bits  keep-off  0 rgn-clip!  kbuf kept-off");
+    right &= typed_leaves("kept-off under a non-rectangular region", typed, true);
+
+    pixels_do("p-black pattern !  30 30 45 18 pat-rect");
+    right &= typed_leaves("kept-clear discards what was kept",
+                          "kbuf keep-on  p-black pattern ! 30 30 45 18 pat-rect  kbuf kept-clear  keep-off  kbuf kept-off",
+                          true);
+    checks++;
+    if (!right) failed++;
+    printf("%s offscreen blits and save-under mode%s\n", right ? "ok  " : "FAIL", WHERE);
+}
+
+// Checks the port's fringe-erase mode (fringe-room, fringe-on, fringe-use,
+// fringe-off, fringe-end) across moving shapes without full-band clears.
+static void fringe_mode(void) {
+    static const char* FRAMES[] = {
+        "p-white pattern !  60 16 110 35 60 54 3 poly  60 16 60 54 20 35 3 poly  p-gray pattern ! 130 60 45 28 pat-rect",
+        "p-white pattern !  66 20 114 35 66 50 3 poly  66 20 66 50 28 35 3 poly  p-ltgray pattern ! 124 64 50 22 pat-rect",
+        "p-white pattern !  54 15 108 36 54 56 3 poly  54 15 54 56 14 35 3 poly  p-dkgray pattern ! 138 58 36 34 pat-rect",
+        "p-white pattern !  185 18 235 36 195 54 3 poly  p-gray pattern ! 240 62 30 26 fill-oval",
+        "p-white pattern !  18 20 58 35 26 52 3 poly  p-ltgray pattern ! 65 60 28 28 fill-oval",
+        "p-white pattern !  40 16 95 26 50 38 3 poly  110 64 175 74 130 94 3 poly",
+        "p-white pattern !  10 15 190 36 30 55 3 poly  p-gray pattern ! 150 60 80 34 pat-rect",
+        ""
+    };
+    display_start();
+    line("code-on  96 fringe-room halloc constant fbuf");
+    type_more();
+    heap_was[0] = fetch(heap_cells[0]);
+
+    nothing_typed();
+    more("11 17 origin!  copy-mode  p-black pattern !  -11 -17 %d %d pat-rect\n"
+         "p-gray pattern !  -11 5 %d 8 pat-rect  -11 109 %d 8 pat-rect", W, H, W, W);
+    pixels_do(typed);
+    bool right = typed_leaves("the stage before fringe-on", typed, true);
+    line("fbuf 30 96 fringe-on  fringe-off");
+    type_more();
+
+    for(size_t f=0; f < sizeof(FRAMES) / sizeof(FRAMES[0]); f++) {
+        const bool clipped = f == 6, restore_mode = f == 7;
+        nothing_typed();
+        if (clipped) more("20 10 200 92 clip!\n");
+        more("copy-mode  p-black pattern !  -11 13 %d 96 pat-rect", W);
+        if (FRAMES[f][0]) more("\n%s", FRAMES[f]);
+        if (clipped) more("\nnoclip");
+        if (restore_mode) more("\np-ltgray pattern !  xor-mode  0 -10 24 8 pat-rect  copy-mode");
+        pixels_do(typed);
+
+        nothing_typed();
+        if (clipped) more("20 10 200 92 clip!\n");
+        more("copy-mode  fbuf fringe-use");
+        if (FRAMES[f][0]) more("\n%s", FRAMES[f]);
+        if (restore_mode) more("\np-ltgray pattern !  xor-mode");
+        more("\n0 fringe-end  fringe-off");
+        if (clipped) more("\nnoclip");
+        if (restore_mode) more("\n0 -10 24 8 pat-rect  copy-mode");
+        char label[64];
+        snprintf(label, sizeof(label), "fringe-end frame %zu", f);
+        right &= typed_leaves(label, typed, true);
+    }
+    checks++;
+    if (!right) failed++;
+    printf("%s fringe-erase mode across %zu frames%s\n", right ? "ok  " : "FAIL",
+           sizeof(FRAMES) / sizeof(FRAMES[0]), WHERE);
+}
+
 // Makes every check on the port in use, which is the display's, or with
 // in_bitmap one that has a bitmap of its own: the listed checks, each from
 // a display freshly started, and then the steps and the shapes by chance,
@@ -1519,6 +1660,8 @@ static void drawn_all(int given) {
            seen[0], tried[0], seen[1], tried[1], seen[2], tried[2], seen[3], tried[3]);
     failed += wrong + !all_seen;
     two_tasks();
+    kept_mode();
+    fringe_mode();
 }
 
 int main(int argc, char *argv[]) {

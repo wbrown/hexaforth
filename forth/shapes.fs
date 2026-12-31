@@ -461,9 +461,6 @@ W32+? [if]
     over c-y >r  swap from-corners
     r> r> swap >r  edge-start  r> ;
 
-: step-top ( d dr e dq x -- d dr e' dq x' x )
-    dup >r  edge-step  r> ;
-
 : poly-hline ( x1 x2 rowa sy -- rowa' sy' )
 W32+? [if]
     copy-span? if copy-hline exit then
@@ -484,10 +481,10 @@ W32+? [if]
         2swap >r >r  2swap >r >r  rot >r
         band-start  rot >r
         begin
-            r>  r> r> r> r> r>  step-top
+            r>  r> r> r> r> r>  dup >r edge-step r>
             swap >r  swap >r  swap >r  swap >r  swap >r
             swap >r  swap >r  swap >r  >r
-            step-top  r> r> r>  poly-hline  dup r@ =
+            dup >r edge-step r>  r> r> r>  poly-hline  dup r@ =
         until
         drop6 drop  r> oy @ -  rdrop rdrop rdrop rdrop rdrop
         dup r@ <

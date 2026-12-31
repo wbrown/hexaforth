@@ -8,12 +8,10 @@ W32+? [if]
 d# 960 constant RING-W   d# 318 constant MROWS
 d# 18 constant RPITCH    d# 88 constant XAMP
 d# 48 constant YAMP      d# 180 constant CSCALE
-d# 384 constant CBOX
 [else]
 d# 640 constant RING-W   d# 180 constant MROWS
 d# 12 constant RPITCH    d# 56 constant XAMP
 d# 28 constant YAMP      d# 104 constant CSCALE
-d# 224 constant CBOX
 [then]
 
 create qsin
@@ -61,7 +59,8 @@ W32+? [if]
 \ ---- Act I: concentric discs in a bitmap port, word-XORed
 
 create ring-bm 0 , 0 ,
-create mring 0 , 0 , 0 , 0 ,
+variable cy1      variable rb1
+variable cy2      variable rb2
 variable s1l      variable s1r
 variable s2l      variable s2r
 variable p2d      variable dstd
@@ -151,22 +150,17 @@ variable p2d      variable dstd
     swap d# 5 mul/64 cos1024 YAMP * asr7
     stage-top stage-rows u2/ + swap - ;
 
-: ring-set ( x y a -- b )
-    tuck !
-    over PXSHIFT rshift ring-bm @ +  swap 1+ !
-    PXMASK and ;
-
-: p-at ( y a -- p )
-    dup @ rot - abs msw *  swap 1+ @ + ;
-
 : moire-frame ( ms -- ) \ draws one frame of the moire rings
     moire-at  over PXMASK and 0= if 2swap then
-    mring CELL2 + ring-set >r  mring ring-set  r> xrow-xt >r
-    stage-top row  stage-top
-    begin dup stage-bot xor while
-        2dup  dup mring p-at  swap mring CELL2 + p-at
-        rot  r@ execute
-        swap port-stride @ +  swap 1+
+    cy2 !  dup PXSHIFT rshift ring-bm @ + rb2 !  PXMASK and >r
+    cy1 !  dup PXSHIFT rshift ring-bm @ + rb1 !  PXMASK and
+    r> xrow-xt >r
+    stage-top  stage-top row
+    begin over stage-bot xor while
+        over cy1 @ - abs msw * rb1 @ +
+        3rd cy2 @ - abs msw * rb2 @ +
+        3rd  r@ execute
+        port-stride @ +  swap 1+ swap
     repeat
     2drop rdrop ;
 
@@ -195,18 +189,11 @@ create cnorms
     d# 59 ,   d# -51 , d# -101 ,  d# 59 ,   d# 51 ,  d# 101 ,
     d# -117 , d# 51 ,  d# 0 ,     d# 59 ,   d# 51 ,  d# -101 ,
 
-create cbox-bm 0 , 0 ,
 create trig 0 , 0 , 0 , 0 ,
-create old-box 0 , 0 , 0 , 0 ,
-create new-box 0 , 0 , 0 , 0 ,
 variable bayer
-variable cbox-port
+variable cfringe
 variable pverts
 variable tri-pts
-
-: cbox-x ( -- x ) fb-w @ CBOX - u2/  PXMASK invert and ;
-: cbox-y ( -- y )
-    stage-top stage-rows u2/ +  CBOX u2/ -  d# 7 invert and ;
 
 : rep8 ( b -- cell ) \ an 8-pixel byte repeated across a cell
     dup d# 8 lshift or
@@ -230,28 +217,14 @@ W64? [if]
     repeat
     2drop ;
 
-: box-empty ( a -- )
-    CBOX over !  CBOX over 1+ !
-    d# 0 over CELL2 + !  d# 0 swap c# 3 + ! ;
-
-: clear-cbox ( -- )
-    cbox-port @ ?dup if
-        port @ >r  port!
-        false d# 0 d# 0 CBOX CBOX fill-rect
-        r> port!
-    then ;
-
-: build-crystal ( -- ) \ patterns, vertices and crystal port
+: build-crystal ( -- ) \ patterns, vertices and fringe buffer
     build-bayer
     d# 10 halloc pverts !  d# 6 halloc tri-pts !
-    CBOX PXSHIFT rshift  dup cbox-bm 1+ !
-    CBOX * halloc cbox-bm !
-    cbox-bm CBOX CBOX bitmap-port cbox-port !
-    clear-cbox  old-box box-empty ;
+    stage-rows fringe-room halloc cfringe ! ;
 
 : crystal-bg ( -- )
     false d# 0 stage-top fb-w @ stage-rows fill-rect
-    clear-cbox  old-box box-empty ;
+    cfringe @ stage-top stage-rows fringe-on  fringe-off ;
 
 : rot-y ( x z -- x1 z1 )
     2dup trig 1+ @ *  swap trig @ * + asr7 >r
@@ -269,19 +242,11 @@ W64? [if]
 
 : pt! ( x y a -- ) tuck 1+ !  ! ;
 
-: box-add ( x y -- )
-    dup new-box 1+ @ min  d# 0 max  new-box 1+ !
-    1+ new-box c# 3 + @ max  CBOX min  new-box c# 3 + !
-    dup PXMASK invert and  new-box @ min  d# 0 max  new-box !
-    PXCELL + PXMASK invert and
-    new-box CELL2 + @ max  CBOX min  new-box CELL2 + ! ;
-
-: proj-one ( i -- ) \ projects vertex i into cbox coordinates
+: proj-one ( i -- ) \ projects vertex i onto the stage
     dup c# 3 * cverts + rot3  drop
-    CSCALE * asr7  CBOX u2/ +
-    swap  CSCALE * asr7  CBOX u2/ +
-    swap  2dup box-add
-    rot CELL2 * pverts @ + pt! ;
+    CSCALE * asr7  stage-top stage-rows u2/ + +
+    swap  CSCALE * asr7  fb-w @ u2/ +
+    swap  rot CELL2 * pverts @ + pt! ;
 
 : v-xy ( v -- x y ) CELL2 * pverts @ +  dup @  swap 1+ @ ;
 
@@ -330,33 +295,14 @@ W32+? [if]
 [then]
     dup cos1024 trig CELL2 + !  sin1024 trig c# 3 + ! ;
 
-: box-rect ( a -- x y w h )
-    >r  r@ @  r@ 1+ @
-    r@ CELL2 + @  r@ @ -
-    r@ c# 3 + @  r> 1+ @ - ;
-
-: union-rect ( -- x y w h )
-    old-box @ new-box @ min
-    old-box CELL2 + @ new-box CELL2 + @ max  over -
-    old-box 1+ @ new-box 1+ @ min  swap
-    old-box c# 3 + @ new-box c# 3 + @ max  2over nip - ;
-
-: crystal-blit ( -- )
-    union-rect  2dup min d# 1 < if 2drop 2drop exit then
-    >r >r  2dup  cbox-y +  swap cbox-x +  swap
-    r> r>  copy-mode  >r >r >r >r  cbox-bm -rot
-    r> r> r> r>  copy-bits ;
-
 : crystal-frame ( ms -- ) \ draws one frame of the 3D crystal
-    set-trig  new-box box-empty
+    set-trig
     d# 5 d# 0 begin 2dup xor while  dup proj-one  1+  repeat
     2drop
-    port @ >r  cbox-port @ port!
-    copy-mode  false old-box box-rect fill-rect
+    cfringe @ fringe-use
     d# 6 d# 0 begin 2dup xor while  dup draw-face  1+  repeat
-    2drop  r> port!
-    crystal-blit
-    new-box old-box c# 4 cells-move ;
+    2drop
+    false fringe-end  fringe-off ;
 
 \ ---- Full-screen desktop window and stage framing
 
@@ -438,7 +384,7 @@ create t-keys ," SPACE: ACT   1/2: HOLD   0: AUTO   ^Q: EXIT"
     msecs demo-then !  ['] demo-pass 'whole ! ;
 
 : demo-back ( win -- )
-    d# 0 'whole !  room-back  win-close ;
+    fringe-off  d# 0 'whole !  room-back  win-close ;
 
 : stage-hit? ( -- f )
     clip c# 3 + @ stage-top >  clip 1+ @ stage-bot <  and ;

@@ -164,49 +164,25 @@ create rally-then 0 ,   \ the time of the frame before
 
 \ ---- what is drawn on the screen, and what it covers
 
-\ Each rectangle drawn over the table has the cells it covers
-\ kept first with keep-bits, followed by a six-cell record: the
-\ bitmap's cells and stride, and x, y, w and h.  all-off puts
-\ them back with put-bits, the last drawn first.
-create kept 0 ,         \ past the last record kept
-create kept-from 0 ,    \ the first starts here
+create kept-buf 0 ,     \ what keep-on saves into, or 0
 
-: bm-stride   ( w -- n ) PXMASK + PXSHIFT rshift ;
-: keep-stride ( w -- n ) bm-stride 1+ ;
+: bm-stride ( w -- n ) PXMASK + PXSHIFT rshift ;
 
 : bm-made ( w h bm -- n ) \ blank bitmap, returns its cell count
     >r  swap bm-stride  dup r@ 1+ !  *
     dup halloc  dup r> !  over d# 0 -rot cells-fill ;
 
-: keep-at ( x y w h -- ) \ keeps what x y w h covers
+: all-off ( -- ) \ put back what was drawn over, last first
+    kept-buf @ ?dup if kept-off then ;
+: bare ( -- ) \ nothing is drawn
+    kept-buf @ ?dup if kept-clear then ;
+
+: black-box ( x y w h -- ) \ black on the screen
     2dup min d# 1 < if 2drop 2drop exit then
-    over keep-stride  dup >r  over *  kept @ +
-    r> over 1+ !  kept @ over !  >r
-    2dup  r@ d# 5 + !  r@ c# 4 + !
-    2over  r@ c# 3 + !  r@ CELL2 + !
-    r@ d# 6 + kept !
-    r> -rot  >r >r  -rot  r> r>  keep-bits ;
-
-: one-off ( end -- prev )
-    d# 6 - >r
-    r@  r@ CELL2 + @  r@ c# 3 + @
-    r@ c# 4 + @  r@ d# 5 + @  put-bits
-    r> @ ;
-
-: all-off ( -- ) \ the last drawn first
-    copy-mode  kept @
-    begin dup kept-from @ xor while one-off repeat
-    kept ! ;
-: bare ( -- ) kept-from @ kept ! ;  \ nothing is drawn
-
-: black-box ( x y w h -- ) \ black on the screen, kept first
-    2dup min d# 1 < if 2drop 2drop exit then
-    2over 2over keep-at
-    copy-mode  >r >r  false -rot  r> r>  fill-rect ;
+    >r >r  false -rot  r> r>  fill-rect ;
 
 : mask-blit ( ink mask x y w h -- )
-    2over 2over keep-at
-    >r >r >r >r  d# 0 d# 0 rot
+    copy-mode  >r >r >r >r  d# 0 d# 0 rot
     r> swap  r> swap  r> swap  r> swap  mask-bits ;
 
 \ ---- the puck: one pair of bitmaps for each width in pixels
@@ -331,12 +307,10 @@ create glass 0 , 0 ,
     screen-port @ port! ;
 
 : rival-on ( -- )
+    copy-mode  glass d# 0 d# 0
     rival @ rival-z across  glass-wide u2/ -
     rival-z row-at 1+  glass-tall -
-    glass-wide glass-tall
-    2over 2over keep-at
-    copy-mode  >r >r >r >r  glass d# 0 d# 0  r> r> r> r>
-    copy-bits ;
+    glass-wide glass-tall  copy-bits ;
 
 \ ---- the three of them, the farthest drawn first
 
@@ -344,12 +318,14 @@ create glass 0 , 0 ,
 : past-player? ( -- f ) paddle pad-z puck-z < ;
 : past-rival?  ( -- f ) rival pad-z puck-z < ;
 
-: all-on ( -- )
+: (all-on) ( -- )
     past-rival? if puck-on rival-on paddle pad-on exit then
     rival-on
     past-player? if puck-on paddle pad-on exit then
-    paddle pad-on puck-on
-;
+    paddle pad-on puck-on ;
+
+: all-on ( -- )
+    kept-buf @ keep-on  (all-on)  keep-off ;
 
 \ ---- the puck's motion
 
@@ -527,20 +503,20 @@ create glass 0 , 0 ,
 : room-back ( -- ) \ its memory is free, if it is the last kept
     rally-room @ ?dup 0= if exit then
     rally-room 1+ @ over -                  ( a n )
-    2dup hlast? if hgive  d# 0 rally-room ! else 2drop then
+    2dup hlast? if
+        hgive  d# 0 kept-buf !  d# 0 rally-room !
+    else 2drop then
 ;
 
-: box-room ( w h -- n ) \ the cells to keep what a box covers
-    swap keep-stride * d# 6 + ;
 : pad-room ( z -- n )
-    >r  r@ pad-wide  r@ pad-edge  box-room
-    r@ pad-edge  r> pad-tall  box-room  +  2* ;
+    >r  r@ pad-wide  r@ pad-edge  kept-room
+    r@ pad-edge  r> pad-tall  kept-room  +  2* ;
 : puck-room ( rec -- n )
-    dup puck-wide swap puck-rows box-room ;
+    dup puck-wide swap puck-rows kept-room ;
 : kept-made ( -- ) \ room for all that is ever drawn at once
-    d# 0 pad-room  glass-wide glass-tall box-room +
-    widest size-rec puck-room +
-    halloc kept-from !  bare ;
+    d# 0 pad-room  glass-wide glass-tall kept-room +
+    widest size-rec puck-room +  1+
+    halloc dup kept-buf !  kept-clear ;
 
 : pictures ( -- )
     port @ >r

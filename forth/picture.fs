@@ -6,6 +6,9 @@ include blocks.fs       \ block interface, BLOCK UPDATE FLUSH LOAD
 include sans.fs         \ the font
 include spin.fs         \ the disk light in the menu bar
 meta
+: big-page ( n -- ) small if drop else sys-page then ;
+: small-page ( n -- ) small if sys-page else drop then ;
+: small-first ( -- ) small if 1 code-page then ;
 :: SYSTEM-FONT s" sans" evaluate ;  \ plain-font, display.fs
 target
 
