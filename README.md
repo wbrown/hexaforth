@@ -1,100 +1,146 @@
 # hexaforth
 
-A stack machine whose instructions are fields that drive the hardware directly; a Forth operating system for it, with windows, a pointer and menus; and the Verilog to build it.
+Hexaforth is a stack machine whose instructions are fields that drive the hardware directly, a self-hosting Forth operating system with a desktop in the style of QuickDraw, and the Verilog to build the CPU. Its instruction set follows the Novix NC4016 and James Bowman's J1.
 
-The CPU with 16-bit cells is 7,326 gates, fewer than a Z80 counted the same way (with the memory for its two stacks left out). When drawing, it takes 1.06 to 1.36 clocks per instruction, so at 1.2 MHz it runs 0.88 to 1.13 million instructions a second.
+![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png)
 
-The 1.2 MHz clock is chosen to show how little the machine needs, and the machine can be clocked faster. In a single instruction the machine takes its input from a stack, the return stack or memory, does an operation, sends the result to a stack or to memory, and moves both stacks, all in one clock, plus one for a memory read or a shift. A 68000 instruction takes at least four clocks, and often twelve or more.
+The 16-bit machine has 65,536 cells (128KB in all) and a 512 by 342 monochrome display in main memory:
 
-One step of the same dither shows the difference: a pixel's value is compared with a threshold, and an eighth of the error is kept to pass on. On a 68000, as `bench/m68k/atk.s` does it after MacPaint, the step is four instructions, one of them a branch, and about 30 clocks:
+- **7,326 gates with a hardware multiplier (6,365 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 (9,868) and under a third of the gates of a 68000 (23,423) in the same pass. The gate count includes the top stack cells, program counter and stack pointers as flip-flops. The Z80 and 68000 counts include their registers the same way. The count excludes the two 256-cell stack RAMs below those registers (1KB in all) as memory. The Z80 and 68000 counts likewise exclude a stack in main RAM and the 68000 microcode ROMs.
+- **1.2 MHz demo throttle:** An instruction averages 1.06 to 1.36 clocks while drawing. A 1.2 MHz clock gives 0.88 to 1.13 MIPS. An 8 MHz 68000 runs at about 1 MIPS. The demo throttles the machine to 1 MIPS (a 1979 microcomputer clock) and a 40 KB/s 8-inch floppy to show how little hardware the desktop needs. The TTL design targets 10 to 14 MHz. `synth` places and routes the 64-bit system at 27 MHz on an ECP5 FPGA.
+- **4KB Forth kernel ROM:** The 1984 Macintosh 128K had 64KB of ROM outside its 128KB of RAM for QuickDraw and the Toolbox. That ROM did not have a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space. That ROM does not have graphics or windowing code. The ROM has an interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader, and the disk bootstrap.
+- **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, clipping regions, proportional fonts, the window manager, the peephole optimizer, the framebuffer and the open programs are all in that 128KB. All 1,719 compiled words fit in 43,120 bytes. That total is smaller than the Macintosh's 64KB ROM. A machine booted from its 4KB ROM and a floppy compiles the desktop from Forth source on disk (`demo-boot-16`). The menu compiles each application from disk on demand (Forth prompt, block editor, Words decompiler and browser, calculator, Mandrill TIFF viewer, HexaPaint, and the 3D game Shufflepuck Cantina).
+
+One instruction takes its input from a stack or memory, runs an ALU operation, sends the result to a stack or memory, and moves both stacks in one clock. A memory read or a shift adds one clock. A subroutine return folds into the instruction and does not add a clock. A 68000 instruction takes at least four clocks and often twelve or more.
+
+One step of the Atkinson dither shows why instruction counts alone mislead. Each step compares a pixel with a threshold and keeps an eighth of the error to pass to neighbouring pixels. The 68000 code in `bench/m68k/atk.s` follows MacPaint and takes four instructions (one of them a branch) and about 30 clocks:
 
     cmp.w   d7,d2           ;  4   is it more than 127?
     bgt.s   ItsWhite        ; 10
     sub.w   d4,d2           ;  4   the error: how far short of white it is
     asr.w   #3,d2           ; 12   an eighth of it
 
-With 16-bit cells hexaforth does the step in nine branch-free instructions and 10 clocks, by keeping whether the pixel is black inside the number it passes on (`forth/atkinson.fs`):
+The 16-bit hexaforth CPU uses nine branch-free instructions in `forth/atkinson.fs` and finishes the step in 10 clocks by keeping the pixel's black-or-white bit inside the error value:
 
     dup 896 <  h# 80ff and + 1+  3 rshift
 
-As a result, dithering the Mandrill in colour takes 21.5 million clocks with 64-bit cells, reading the picture from disk, where a 68000 takes 63.2 million with the picture already in memory. At the Mac 128K's 8 MHz that is 2.7 seconds against 7.9. The design is meant to run at 10 to 14 MHz built from TTL, and on an FPGA the 64-bit system places and routes at 27 MHz, where the same picture takes 0.8 seconds.
+The benchmarks dither the full 512 by 512 colour Mandrill:
 
-![The desktop: the Forth window, the Words window, the calculator and the picture, with HexaPaint in front](doc/desktop.png)
+- **16-bit hexaforth:** `bench-dither` takes **30.5 million clocks** to parse the TIFF header, read the 768KB file in 1KB blocks through the OS block interface into a sliding window, multiply RGB weights, and dither into RAM. The TIFF read accounts for 1.72 million of those clocks (`bench-io`). `bench-view` takes **30.9 million clocks** in the desktop viewer. The viewer reads the TIFF in 1KB blocks from one disk, switches tasks on every row, and writes the 32KB dithered bitmap in 1KB blocks to another disk. Streaming one block at a time fits the full desktop in 128KB.
+- **64-bit hexaforth:** `bench-dither` takes **21.5 million clocks** into RAM (including 0.69 million clocks for the TIFF read). `bench-view` takes **22.0 million clocks** to read and write blocks in the viewer.
+- **68000:** The host harness unpacks the TIFF and precomputes the RGB weight tables before starting the clock. `bench-m68k` then takes **63.2 million clocks** to run hand-written assembly from RAM to RAM.
+- **Equal and target clocks:** The 16-bit CPU finishes in under half the clocks of the 68000. Its run includes TIFF parsing, sliding-window copies, RGB multiplies and block-device calls that the 68000 benchmark omits. The 64-bit CPU takes 2.7 seconds at 8 MHz against 7.9 seconds on an 8 MHz 68000, and 0.8 seconds at the FPGA's 27 MHz.
 
 ## What it is meant to show
 
-- How much a 7,326-gate machine can do at 1.2 MHz, which is fewer gates than the 1976 Z80 at a clock speed that microcomputers of 1979 ran at.
-- How much more it does per clock than the processors of its time, so that at their clock speeds it is the faster machine.
-- What could have been: a desktop on a machine of that size and speed.
-- A Forth operating system with a desktop: overlapping windows, regions, a menu, a pointer, proportional text, and programs. There is a Forth prompt in a window, a block editor, a viewer that reads a TIFF and dithers it, a calculator, a paint program and a decompiler.
-- The instruction set, in which an instruction is a control word: where the ALU's input comes from, the operation, where the result goes, and how each stack moves.
-- How little code it takes. The kernel is 3,522 bytes, in a 4,096-byte ROM, the paint program is 2,292 bytes, and the whole machine, written in AArch64 assembler, is 864 bytes.
+- A 7,326-gate CPU throttled to 1.2 MHz and an 8-inch floppy runs a self-hosting graphical desktop in fewer gates than a 1976 Z80 at a 1979 microcomputer clock.
+- The CPU does more work per clock than 1970s and early-1980s microprocessors even when a task takes more instructions.
+- A 128KB machine fits a QuickDraw-class drawing layer, window manager, optimizing compiler, framebuffer and applications together in RAM on a CPU under a third the size of a 68000 at a seventh of the 68000's clock.
+- Each ALU instruction acts directly as a hardware control word that selects the input, the operation, the destination and both stack movements.
+- The whole system is small. The kernel takes 3,522 bytes in its 4,096-byte ROM. The paint program takes 2,292 bytes. All 1,719 compiled words take 43,120 bytes. The entire 64-bit machine in AArch64 assembler takes 864 bytes.
 
-It is meant to be built from TTL, on an FPGA, or through TinyTapeout.
+The CPU targets TTL boards, FPGAs and TinyTapeout.
 
 ## The machine
 
-The machine is two stacks, a memory of cells, and ports for devices. A cell is 16, 32 or 64 bits, and an instruction is always 16 bits. `MODEL.md` defines the machine, and `UNDERSTANDING.md` explains why it is designed this way.
+The machine has a data stack, a return stack, a cell-addressed memory and device ports. A cell is 16, 32 or 64 bits. An instruction is always 16 bits. `MODEL.md` defines the machine. `UNDERSTANDING.md` explains the design.
 
-An ALU instruction is three bits that mark it as one, followed by six fields. Every combination of field values is an instruction the machine will carry out:
+The J1 routes a result with one three-bit field of fixed paths. Hexaforth replaces that field with a two-bit input field and a two-bit output field. An ALU instruction has a three-bit tag and six control fields. The hardware executes every combination of those fields:
 
     15   14 13   12    11 10    9 8      7 6 5 4     3 2      1 0
      0    1  1   ret   input    output   operation   d-stack  r-stack
 
-| Field | What it chooses |
+| Field | Choices |
 |---|---|
-| input | the top of the stack, the cell under it, the memory cell the top points to, or the top of the return stack |
-| operation | one of sixteen: pass the input through, two that also write the cell under the top, add, and, or, xor, multiply, complement, three comparisons, two shifts, fetch, and read a port |
-| output | the top of the stack, the top of the return stack, the memory cell the top points to, or a port |
-| d-stack, r-stack | whether each stack moves up one, down one or two, or stays where it is |
-| ret | whether the instruction also returns |
+| `input` | top of data stack, cell under top, memory cell addressed by top, or top of return stack |
+| `operation` | pass input through, two operations that also write the cell under top, add, and, or, xor, multiply, complement, three comparisons, two shifts, fetch, or read a port |
+| `output` | top of data stack, top of return stack, memory cell addressed by top, or a port |
+| `d-stack`, `r-stack` | move up one, move down one or two, or stay in place |
+| `ret` | return from subroutine in the same cycle |
 
-Fetching is a choice of input and storing is a choice of output, so an operation can be done on memory in place. `+!` is one instruction (read memory, add, write memory), and so is OR-ing a mask into a cell of the display, which is what drawing a glyph is made of. Subtraction is three instructions, a complement, an add of one and an add, and the value being complemented can come from any of the four inputs.
+Fetching is an input choice. Storing is an output choice. One instruction can therefore modify memory in place. `+!` is a single instruction (read memory, add, write memory). Drawing a glyph ORs a mask into a display cell in one instruction the same way. Subtraction takes three instructions (complement, add 1, add). The complemented value can come from any of the four inputs.
 
-The other instructions are a jump, a conditional jump, a call, and a 12-bit literal that is either pushed or added to the top of the stack, or that fetches or stores one of 4,096 variables.
+The other instruction formats are a jump, a conditional jump, a call, and a 12-bit literal. A literal pushes a shifted number, adds that number to the top of the stack, or fetches or stores one of 4,096 variables in a single instruction.
 
-A Forth word is a name for one of these instructions or for a sequence of them. Leaving out the ones that read or write a port, the fields give 4,960 instructions that behave differently, because many combinations do the same thing. Fifty-eight of those have names, and the system uses 429 (the target `profile` counts them, for the 64-bit image). The unnamed ones it uses come from the compiler, which replaces a sequence with a single instruction wherever one does the same work, and finds out which by asking the machine. `MODEL.md` describes every field.
+A Forth word names one instruction or a sequence of instructions. Many field combinations have the same effect. The fields form 4,960 distinct non-port instructions. Fifty-eight of those instructions have baseword names. The 64-bit system uses 429 of them (counted by the target `profile`). The cross-compiler and the on-machine peephole optimizer synthesize the unnamed instructions. Each compiler steps a symbolic model of the machine on two or three adjacent instructions to combine them into one. The compilers do not use a hand-written rule table. `MODEL.md` describes every field.
 
 ## The numbers
 
-Each figure below is printed by one of the tree's own targets, named so it can be run again. They were current when this was written.
+Named targets in the build print and check every figure below.
 
-**The CPU** (`gates`). A gate is a NAND, a NOT or a flip-flop as Yosys counts them, with memories left out. For hexaforth that leaves out its two stacks, 256 cells each; the Z80's storage is all registers, which are counted. The Z80 and 68000 figures come from other people's Verilog put through the same count.
+### The CPU (`gates`)
 
-| | gates |
+`cmake/gates.cmake` runs every CPU through the same Yosys synthesis pass:
+
+- **Gate unit:** Yosys maps logic to two-input NANDs (1 gate), inverters (0.5 gates) and D flip-flops (4 gates). The synthesis pass compares logic on equal terms across all three designs. The original 1970s NMOS chips used hand-drawn pass-transistor layouts that do not map one-to-one to CMOS standard cells.
+- **Registers (counted):** Yosys maps every CPU's registers to flip-flops. Hexaforth's counted registers are the top three data-stack cells (`T`, `N` and the cell under `N`), the top two return-stack cells (`R` and the cell under `R`), the program counter and the stack pointers. The Z80 (`tv80`) and 68000 (`fx68k`) figures include their register files the same way.
+- **Memories (excluded):** Yosys reports RAM and ROM blocks separately and leaves them out on every CPU. Hexaforth's excluded memories are the two 256-cell stack RAMs below the top-of-stack registers (1KB in all at 16 bits). Dedicated SRAM ports serve those two stack RAMs on the model of the Novix NC4016 and J1a. Stack accesses do not contend with main memory. A Z80 or 68000 keeps its stack in main RAM. `fx68k`'s excluded memories are its microcode and nanocode ROMs.
+- **Multiplier:** The 7,326-gate figure includes a hardware multiplier. The Z80 does not have a hardware multiplier.
+
+| CPU | Gates |
 |---|---|
 | hexaforth, 16-bit cells | 7,326 |
-| the same without its multiplier | 6,365 |
-| a Z80 (tv80) | 9,868 |
-| a 68000 (fx68k) | 23,423 |
+| hexaforth, 16-bit cells without multiplier | 6,365 |
+| Z80 (`tv80`) | 9,868 |
+| 68000 (`fx68k`) | 23,423 |
 | hexaforth, 32-bit cells | 16,337 |
 | hexaforth, 64-bit cells | 42,017 |
 
-**Speed** (`bench-draw`). On the 16-bit Verilog CPU, with one-cycle memory, an instruction takes 1.35 clocks on average drawing text, 1.16 scrolling and 1.06 filling. An instruction is one clock, plus one for a memory read or a shift, and two more for a multiply.
+### Drawing speed (`bench-draw`)
 
-**Against a 68000** (`bench-dither`, `bench-m68k`). The Mandrill, 512 by 512, is read from disk a block at a time, as the system reads it, and dithered on the Verilog CPU with one-cycle memory. The 68000 runs the same dither, in code written for it, with the picture already in memory. Every bitmap is checked against a reference dither, done a pixel at a time, before its figure is printed. The figures are millions of clocks:
+An instruction on the 16-bit Verilog CPU with one-cycle memory averages 1.35 clocks drawing text, 1.16 clocks scrolling and 1.06 clocks filling. Every instruction takes one base clock. A memory read or a shift adds one clock. A multiply adds two clocks.
 
-| | 68000 | 64-bit cells | 32-bit | 16-bit |
+### Against a 68000 (`bench-dither`, `bench-m68k`)
+
+Both benchmarks dither the 512 by 512 Mandrill. `bench_check` compares every output pixel against the reference C dither before printing a figure:
+
+- **Hexaforth (`bench/dither.fs`):** The timed run on the one-cycle-memory Verilog CPU parses the TIFF header and directory tags, reads the file in 1KB blocks through the OS block words into a sliding window, multiplies RGB weights, and writes the dithered bitmap into RAM. `cells-move` shifts partial rows across block boundaries.
+- **68000 (`bench/m68k/run68k.c`):** The C harness unpacks the TIFF and precomputes three 512-byte RGB weight tables into flat RAM before starting Musashi's clock. Musashi then times hand-written 68000 assembly dithering from RAM to RAM.
+- **Block transfer timing (`rtl/tb.cpp`, `bench/tb-disk.fs`):** Each block read or write costs the Verilog CPU its block words and a 9-byte port command. The test bench copies the 1KB block directly between disk and memory and does not simulate a drive wait. `demo-time` measures wall-clock time with a 40 KB/s floppy throttle separately on QEMU.
+
+| Picture | 68000 (M clocks) | 64-bit (M clocks) | 32-bit (M clocks) | 16-bit (M clocks) |
 |---|---|---|---|---|
 | colour, full size | 63.2 | 21.5 | 31.5 | 30.5 * |
 | colour, half size | 40.3 | 11.7 | 17.4 | 17.4 |
 | grayscale, full size | 31.7 | 14.8 | 21.2 | 21.4 * |
 | grayscale, half size | 13.3 | 4.4 | 6.7 | 7.6 |
 
-\* Run on a smaller system, `forth/picture.fs`, which is the windowing system, the TIFF reader and the dither, with the other applications left out. The 16-bit machine has 128KB, and with the full desktop loaded the 32KB bitmap is larger than what is left.
+\* `bench-dither` runs full-size 16-bit dithers on `forth/picture.fs` (the windowing system, the TIFF reader and the dither). Keeping a whole 32KB output bitmap in RAM at once to match `bench-m68k` does not fit in a 128KB image that also preloads every application. `bench-view` runs on the full desktop in 128KB.
 
-**The viewer's picture** (`bench-view`). The same picture is made as the desktop's viewer makes it, on the whole system at every cell size. The viewer reads a block of the picture, dithers its rows, and writes each block of the bitmap to the disk, so one block of the bitmap is in memory at a time. The bitmap is read back from the disk and checked against the same reference dither. The figures are millions of clocks:
+### The viewer's picture (`bench-view`)
 
-| | 64-bit cells | 32-bit | 16-bit |
+`bench/view.fs` runs on the full desktop image at all three cell widths (64, 32 and 16 bits):
+
+- The timed run opens the TIFF on the pictures disk, spawns the background viewer task, yields with `pause` on every row, reads the TIFF in 1KB blocks from the pictures disk, and writes the dithered bitmap in 1KB blocks (32 blocks at full size, 8 at half size) to the system disk. The viewer keeps one 1KB block of the bitmap in RAM at a time.
+- `bench_check` reads the bitmap back from the modified system disk image after the machine halts and compares every pixel against the reference dither. The viewer's per-row task switches, block-offset arithmetic and 32 block writes add 0.48 million clocks (0.43 million instructions) to `bench-dither` at full size.
+
+| Picture | 64-bit (M clocks) | 32-bit (M clocks) | 16-bit (M clocks) |
 |---|---|---|---|
 | colour, full size | 22.0 | 32.0 | 30.9 |
 | colour, half size | 11.9 | 17.6 | 17.7 |
 
-**On an FPGA** (`synth`). The 64-bit system, placed and routed for an 85k ECP5, is 15,836 LUTs and 1,039 flip-flops, at 27.49 MHz.
+### TIFF loading and disk block writes (`bench-io`)
 
-**The system** (`examine-16`). These figures are for the 16-bit machine, which has 65,536 cells (128KB) and a 512 by 342 display.
+`bench/io.fs` isolates the disk and sliding-window work from dithering on the full desktop image with one-cycle memory. `bench_check` verifies the last row read of each TIFF in memory and all 32 blocks written back to the system disk:
 
-| | words | bytes of code |
+| Work | Blocks | 64-bit clocks | 32-bit clocks | 16-bit clocks | 64-bit instructions | 32-bit instructions | 16-bit instructions |
+|---|---|---|---|---|---|---|---|
+| colour TIFF read (768KB) | 771 | 693,325 | 1,036,086 | 1,715,091 | 591,091 | 885,209 | 1,466,924 |
+| grayscale TIFF read (256KB) | 257 | 160,427 | 161,145 | 159,192 | 133,529 | 134,249 | 132,286 |
+| dithered bitmap write (32KB) | 32 | 10,618 | 10,750 | 10,788 | 9,359 | 9,488 | 9,516 |
+
+- **Sliding-window copies:** Each 512-byte grayscale row divides a 1,024-byte block evenly. `forth/tiff.fs` therefore does not shift partial rows. Grayscale read time stays flat across cell widths. Each 1,536-byte colour row straddles block boundaries. `cells-move` shifts the leftover cells in the sliding window as each block arrives. The colour TIFF read accounts for 5.6% of the 16-bit full-size dither clocks and 3.2% of the 64-bit clocks.
+- **Block writes vs viewer streaming:** Writing all 32 bitmap blocks through `blk-write` and the 9-byte test-bench port command takes under 11,000 clocks (~337 clocks per 1KB block on 16-bit). Cooperative `pause` task switching on every row and per-row block-offset division (`u/mod`) account for almost all of the 0.48-million-clock difference between `bench-view` and `bench-dither`.
+
+### On an FPGA (`synth`)
+
+`synth` places and routes the 64-bit system for an 85k ECP5 at 15,836 LUTs, 1,039 flip-flops and 27.49 MHz.
+
+### Code size (`examine-16`)
+
+`examine-16` measures the compiled 16-bit desktop image (65,536 cells, 128KB, 512 by 342 display):
+
+| Part | Words | Code (bytes) |
 |---|---|---|
 | The kernel, in a 4,096-byte ROM | 273 | 3,522 |
 | All drawing: fills, copying, text | 151 | 5,144 |
@@ -111,14 +157,16 @@ Each figure below is printed by one of the tree's own targets, named so it can b
 | The menu's applications, compiled when they are picked | 29 | 662 |
 | The drivers of a virtio keyboard and pointer | 23 | 600 |
 | Files on the disks, found by label, and the boot's console | 62 | 1,800 |
-| The compiler's peephole, for typed code | 113 | 3,690 |
+| The compiler's peephole, on the machine | 113 | 3,690 |
 | Everything | 1,719 | 43,120 |
 
-The dictionary holds 696 names in 6,556 bytes, at five bits per character.
+The dictionary has 696 names in 6,556 bytes at five bits per character. The prebuilt image does not include the games on the third floppy. `playing-16` and `playing-64` measure `forth/shufflepuck.fs` from that floppy. A machine booted from disk (`demo-boot-16`, `demo-boot`) compiles a game from the menu and frees the game's working memory on close.
 
-**The machine on another processor** (`size`). `baremetal/hexaforth.S` is the whole machine in AArch64 assembler, with a console. It is 864 bytes:
+### The machine in AArch64 assembler (`size`)
 
-| | bytes |
+`baremetal/hexaforth.S` implements the whole 64-bit machine and console in 864 bytes of AArch64 assembler:
+
+| Part | Bytes |
 |---|---|
 | Starting up, and the time it started | 80 |
 | Fetching an instruction and telling what kind it is | 24 |
@@ -130,11 +178,11 @@ The dictionary holds 696 names in 6,556 bytes, at five bits per character.
 | The ports: the console, the stack depths, the clock, device cells | 296 |
 | Halting | 24 |
 
-The code that carries out every instruction is 464 bytes, or 116 AArch64 instructions.
+The instruction execution loop takes 464 bytes (116 AArch64 instructions).
 
 ## What is in the kernel
 
-The kernel is the first 4KB of page 0, the part that sits in ROM, and it is everything needed to type Forth at the machine and have it compiled. It has about 270 words, of which these have names you can type:
+The Forth image is the nucleus (`forth/nuc.fs`). The kernel is the first 4KB of the nucleus on page 0 in ROM. The kernel does not have drawing or windowing code. All graphics and windowing code is in RAM. The kernel has an interactive interpreter and compiler, dictionary lookup, cooperative task switching, `catch` and `throw`, a serial loader for a diskless board, and a disk driver that boots from block 0. A bare machine with only this 4KB ROM runs and compiles Forth at its console. The ROM has about 270 words. The dictionary names these kernel words:
 
 | Group | Words |
 |---|---|
@@ -146,114 +194,143 @@ The kernel is the first 4KB of page 0, the part that sits in ROM, and it is ever
 | Memory | `@ ! +! or! and! xor! *! not! char@ c@ c! w! field@ field! ifield >c c> hi32 lo32 hi16 lo16 count cell+ cells aligned align cmove cells-move cells-fill /string bounds i@ i!` |
 | The console and the ports | `key key? emit uart-emit 'emit 'console cr space bl type type-chars . .x .x2 hex1 accept io@ io!` |
 | The interpreter | `source source-id sourceid >in parse parse-name isspace? isnotspace? isnotdelim >number base decimal hex state interpret1 numbered refill evaluate quit execute \ (` |
-| The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole, which comes straight after the kernel, and so does `[']` on a machine with a display |
+| The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole optimizer after the kernel. `[']` is there too on a machine with a display |
 | The dictionary | `forth chain its-chain sfind >key samename? here allot dp cp` |
 | Errors | `catch throw -throw` |
 | Tasks | `up sbase spawn pause` |
 | Blocks | `blk 'blk-read 'blk-write` |
 
-More words of the nucleus are in the other half of the kernel's page, outside the ROM, because the machine first uses them once the system is in memory: `words`, `name>`, `2rot`, `fill`, `cmove>`, and the double-cell `dabs d>s d= d< du< d- d0< d0= d2/`. Moving them out left room in the ROM for the driver of the disk a machine starts from, and each kind of machine has its own driver file.
+The upper half of page 0 is outside the ROM and has nucleus words that the machine first uses after loading the system into memory: `words`, `name>`, `2rot`, `fill`, `cmove>`, and the double-cell words `dabs d>s d= d< du< d- d0< d0= d2/`. Keeping those words outside the ROM leaves room in the 4KB ROM for the boot disk driver. Each machine target has its own driver file.
 
 ## Running it
 
-You need CMake and either Homebrew or apt. Configuring installs the rest: it runs `brew install`, or `apt-get install` as root, for whichever of the twenty programs and libraries it needs are missing, QEMU, Verilator, Yosys and LLVM among them. With `-DINSTALL_NEEDED=OFF` it only checks and reports what is missing. `cmake/needs.cmake` lists them all.
+Building needs CMake and either Homebrew or apt. The CMake configure step runs `brew install` (or `apt-get install` as root) for any missing program or library among the twenty dependencies listed in `cmake/needs.cmake` (QEMU, Verilator, Yosys, LLVM and others). `cmake -DINSTALL_NEEDED=OFF` checks and reports missing dependencies and does not install anything.
 
     cmake -S . -B build/cmake
-    cmake --build build/cmake --target demo      # the desktop, on QEMU
-    cmake --build build/cmake --target demo-boot # from its ROM and a disk: each application is compiled when it is picked from the menu
+    cmake --build build/cmake --target demo         # the desktop, on QEMU
+    cmake --build build/cmake --target demo-boot    # from ROM and disk: compiles each application when picked
     cmake --build build/cmake --target demo-boot-16 # the same, on the 16-bit machine
-    cmake --build build/cmake --target quick     # the tests on the reference VM alone; the default target runs them too
-    cmake --build build/cmake --target check     # every test
-    cmake --build build/cmake --target bench     # the benchmarks, on the Verilog CPU
-    cmake --build build/cmake --target gates     # the gate counts
+    cmake --build build/cmake --target quick        # tests on the reference VM alone (also the default target)
+    cmake --build build/cmake --target check        # every test
+    cmake --build build/cmake --target bench        # the benchmarks, on the Verilog CPU
+    cmake --build build/cmake --target gates        # the gate counts
 
-`demo` runs the machine the project is meant to show: a million instructions a second, a disk as fast as an 8-inch floppy, and each pixel drawn at twice its size. These settings, which also apply to `run`, `demo-test` and `demo-time`, are given to CMake when it is configured, and stay until they are changed:
+`demo` throttles QEMU to one million instructions a second (~1.2 MHz) and a 40 KB/s 8-inch floppy, and draws each pixel at twice actual size. CMake stores these configure-time settings for `demo`, `demo-boot`, `demo-16`, `demo-boot-16`, `run`, `demo-test` and `demo-time` until reconfigured:
 
-| Setting | What it sets | Default |
+| Setting | Meaning | Default |
 |---|---|---|
-| `MIPS` | millions of instructions a second; empty for as fast as the host can go | 1 |
-| `DISK` | thousands of bytes a second the disk reads and writes; empty for full speed | 40 |
-| `SCALE` | how many times larger each pixel is drawn | 2 |
-| `KERNEL` | `hexaforth`, the small one, or `hexaforth-fast` | `hexaforth` |
-| `STRICT` | the kernel halts on a fetch or a store outside memory | `OFF` |
+| `MIPS` | millions of instructions per second (empty runs as fast as the host) | 1 |
+| `DISK` | disk throughput in KB/s (empty runs at full host speed) | 40 |
+| `SCALE` | display pixel scale factor | 2 |
+| `KERNEL` | QEMU assembly kernel (`hexaforth` or `hexaforth-fast`) | `hexaforth` |
+| `STRICT` | halt the kernel on an out-of-range memory fetch or store | `OFF` |
 
     cmake -DMIPS= -DDISK= -DSCALE=1 build/cmake    # as fast as the host, at actual size
     cmake -USCALE -UMIPS -UDISK build/cmake        # back to the defaults
     cmake --build build/cmake --target demo
 
-The settings belong to the configure step, so one written after `--target demo` on a `cmake --build` line is ignored. The tests that `check` runs set their own.
+`cmake --build` ignores `-D` flags passed after `--target demo`. Those settings belong to the configure step. `check` chooses its own settings for each test.
 
-`demo` needs a QEMU built with a display. Without one:
+`demo` requires a QEMU binary built with display support. Two targets render on the reference VM without QEMU:
 
-    cmake --build build/cmake --target hello        # a window typed at the reference VM, and a picture of it
-    cmake --build build/cmake --target screenshot   # remakes the picture above
+    cmake --build build/cmake --target hello        # types a window program at the reference VM and writes a PNG
+    cmake --build build/cmake --target screenshot   # remakes doc/desktop.png
 
 `DESKTOP.md` explains how to use the desktop and how to write a program for it.
 
 ## Using local LLM agents
 
-A model served on the same machine can work in this tree as an agent. `AGENTS.md` is what an agent reads: the rules, the machine, and how to write, run and debug Forth here. An agent keeps its files of Forth in `scratch/` and runs them with `./hexaforth`, a link that the build puts at the top of the tree. `./hexaforth --typed FILE.fs` and `--evaluate 'TEXT'` type the Forth at the built system and print what it printed, the stack and why the machine stopped. `--trace 'TEXT'` also prints each step of the agent's definitions as it runs, and `--expect 'TEXT -> CELLS'` compares the stack that the text leaves with the cells given and prints that trace when the two differ.
+A model served on the local machine can work in this repository as an agent. `AGENTS.md` gives the rules, the machine model, and the workflow for writing, running and debugging Forth. An agent writes scratch Forth files under `scratch/` and runs them through `./hexaforth` (a symlink at the top of the tree):
 
-[doc/local-llm-models.md](doc/local-llm-models.md) has which model works and how the others did on the same task, the setup, with oMLX as the inference server and `omp` as the agent, the sampling and reasoning settings for each model, and what each server does with a request's fields.
+- `./hexaforth --typed FILE.fs` and `--evaluate 'TEXT'` type Forth at the built system and print the console output, the data stack and the halt reason.
+- `--trace 'TEXT'` prints each step of the file's definitions and both stacks during execution.
+- `--expect 'TEXT -> CELLS'` compares the final data stack against `CELLS` and prints the trace when they differ.
 
-`omp` reads its settings for this tree from `.omp/config.yml`, which gives its `edit` tool the form in which a call names a file, the text to find and the text to put in its place.
+[doc/local-llm-models.md](doc/local-llm-models.md) records which local models pass the evaluation task, the oMLX inference server and `omp` agent setup, the sampling and reasoning settings for each model, and how each server handles request fields. `omp` loads its repository settings and edit-tool format from `.omp/config.yml`.
 
 ## What is in the tree
 
-The machine is implemented three times, and the second and third are tested against the first:
+The repository has three implementations of the machine. The test suite checks the assembly kernels and the Verilog CPU against `vm.c`:
 
-| Where | What it is |
+| Where | Implementation |
 |---|---|
-| `vm.c` | the reference: a virtual machine in C |
-| `baremetal/` | the machine in assembler for QEMU, where the desktop is shown: two in AArch64 for 64-bit cells, the small one above and a faster one that decodes by table, and one in Thumb-2 for 16-bit cells |
-| `rtl/` | the CPU in Verilog, which runs the system in simulation and which the target `synth` places and routes for an FPGA |
+| `vm.c` | reference virtual machine in C |
+| `baremetal/` | assembly machines for QEMU, where the desktop runs: two 64-bit AArch64 kernels (the 864-byte one and `hexaforth-fast`, which decodes by table) and one 16-bit Thumb-2 kernel |
+| `rtl/` | synthesizable Verilog CPU, run in Verilator simulation and placed and routed for an ECP5 FPGA by `synth` |
 
-The tree also calls those three programs kernels (`KERNEL`, `kernel_size`, `build/kernel/`), since they are what QEMU boots. Everywhere else, "the kernel" means the first 4KB of the Forth.
+Build options such as `KERNEL`, `kernel_size` and `build/kernel/` call those three assembly programs kernels because QEMU boots them. "The kernel" means the first 4KB of the Forth image everywhere else in the tree.
 
-The system is written in Forth (`forth/`) and built by a cross-compiler that is also Forth. The image it builds is called the nucleus, after `nuc.fs`: the kernel, which is the part in ROM, plus the system that file includes. The tests, tools and benchmarks are in C. All of it, at 64, 32 and 16-bit cells, is built by CMake.
+The operating system is Forth under `forth/`. The cross-compiler in `forth/cross.fs` is also Forth. The tests, inspection tools and benchmarks are C. CMake builds all three cell widths (64, 32 and 16 bits).
 
-**The cross-compiler** (`forth/cross.fs`) runs on gforth and builds the image. Code is split into pages: a branch is relative to its page, and a call to another page goes through an execution token. Its peephole optimizer replaces a sequence of instructions with a single one wherever one does the same work, and it asks the machine which, in place of keeping a table of those sequences. `util/fuse.h`, which gforth builds and calls, finds each answer by stepping the machine on symbols instead of numbers (`vm_step.h`, the same step `vm.c` runs on real values), and each answer is then run on `vm.c` before it is used. A headerless word keeps its name as a label, for the tools and the decompiler. A small word is compiled inline where the inline code is at most as long as a call to it.
+### The cross-compiler (`forth/cross.fs`)
 
-**The nucleus** is a Forth system at its prompt: an interpreter and a compiler, `create` and `does>`, `catch` and `throw`, comments, blocks loaded as Forth source, and names stored at five bits per character. It has cooperative tasks, each with its own part of the two stacks, and the Forth window and the picture's dither run as tasks. Code typed at the prompt is compiled through its own peephole optimizer (`forth/join.fs`), which works out constant arithmetic by running it, and keeps only the rules that proved worth their space when measured.
+gforth runs `forth/cross.fs` to build the nucleus image:
 
-**The desktop** is drawn in the style of QuickDraw, on a one-bit-per-pixel display in the machine's memory: transfer modes and patterns, `copy-bits`, a port for each window, fonts stored as strikes with proportional text, and regions. Each window is repainted only where it is visible, and only where it is out of date. Words keep their working values on the stacks rather than in variables. The two that need too many values for that, `copy-bits` and `draw-chars`, save their state if they are called again while running, so drawing can be restarted partway through. The programs on the desktop are the Forth window, a block editor, the Words window and a decompiler that shows each instruction as the words that make it up, a calculator, a viewer that reads a TIFF from disk and dithers it a row at a time, and HexaPaint, whose canvas is stored on disk.
+- `cross.fs` divides code into 4,096-instruction pages. Branches are page-relative. Calls within a page or into page 0 take one instruction. Calls to other pages go through an execution token.
+- Its peephole optimizer combines adjacent instructions into one instruction wherever one does the same work. `util/fuse.h` steps the machine on symbolic terms (`vm_step.h`, the same step function `vm.c` executes on concrete cells) and checks every replacement on `vm.c` before emitting it.
+- `bench/shorter.c` searches straight-line runs and loop bodies for shorter instruction sequences (`doc/superoptimizations.md`) and verifies each replacement on `vm.c`.
+- Headerless words retain their names as labels for the disassembler and profiler. `cross.fs` inlines small words whenever the inlined instructions do not exceed the length of a call.
 
-**The CPU** follows the design of the J1a: one memory read port, the top cells of each stack in registers and the rest in two small memories, and the expensive operations taking extra cycles rather than slowing the clock. Its memory can answer in one cycle or two, and the kernel can be in a ROM, which spares a jump the extra cycle that two-cycle memory adds.
+### The nucleus
+
+The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, disk blocks loaded as Forth source, five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
+
+- The optimizer steps two or three instructions on a symbolic model of the machine to combine them into one instruction.
+- The optimizer folds constant arithmetic by running the operation and applies generated rules from `forth/folds.fs`.
+- The optimizer compiles single-instruction variable accesses and inlines small words.
+
+### The desktop
+
+The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in main memory, with transfer modes, patterns, `copy-bits`, a drawing port per window, proportional strike fonts and clipping regions. The window manager repaints a window only where it is visible and out of date. Drawing words keep working values on the stacks. `copy-bits` and `draw-chars` save their state on re-entry so interrupted drawing can restart cleanly. The desktop includes seven programs:
+
+- **Forth** runs an interactive prompt in the compiler task while the rest of the desktop runs.
+- **Editor** edits 16-by-64-character disk blocks, saves them to disk and loads them as Forth.
+- **Words** browses and decompiles the dictionary into Forth words and shows each instruction's hardware fields under the pointer.
+- **Mandrill** reads a TIFF from disk in a background task and renders it with Atkinson dithering or 16-level gray through Bayer or blue-noise masks.
+- **Calculator** evaluates stack arithmetic from keys or pointer clicks.
+- **HexaPaint** provides drawing tools and fill patterns, saves its canvas to disk and frees its RAM when sent behind another window.
+- **Shufflepuck Cantina** runs a full-screen 3D air-hockey game compiled from `forth/shufflepuck.fs` on the games floppy when picked from the menu.
+
+### The CPU (`rtl/`)
+
+The Verilog CPU follows the J1a organization: one memory read port, top-of-stack cells in flip-flops, deeper stack cells in two dedicated small RAMs, and multi-cycle shifts, memory reads and multiplies that keep the clock period short. Its memory interface supports one-cycle or two-cycle read latency. `HF_KROM` maps the kernel to a zero-wait ROM that saves jumps the extra cycle of two-cycle memory.
 
 ## How it is tested
 
-`cmake --build build/cmake --target check` runs every test and prints a line for each:
+`cmake --build build/cmake --target check` runs the full test suite and prints one line per test:
 
-- Each instruction test is compiled by a small Forth compiler written in C and by `cross.fs`. The two results are compared instruction for instruction, and then the test is run.
-- The image built with the peephole optimizer is compared with the image built without it: every straight-line sequence must leave the same result, and every call, jump and branch must go to the same place.
-- On the 64, 32 and 16-bit machines, the tests cover the nucleus at its prompt, comments and blocks read as source, regions against their pixels, every drawing word against a model that draws a pixel at a time, the dither and the TIFF reader against a reference dither, and the desktop driven with keys and a pointer and its screen checked.
-- Each of the three kernels is run against `vm.c` on eight thousand cases. The desktop is run on QEMU with the small kernel and its screens are checked, and it is run again with each kernel started with only its ROM in memory, where the machine reads the system from the disk, compiles the desktop from source, and compiles each application when it is picked from the menu.
-- The Verilog is run against `vm.c` at every cell size, with one-cycle and two-cycle memory, and with the kernel in ROM, on the same cases and on a session typed at the nucleus.
-- Every word in the kernel must be reachable.
+- A small Forth compiler in C and `forth/cross.fs` both compile every instruction test, verify that their emitted instructions match, and run the test.
+- The build compares the peephole-optimized image against an unoptimized build of the same source. Every straight-line run must leave the same state. Every call, jump and branch must reach the same target.
+- The 64-bit, 32-bit and 16-bit machine suites test the nucleus prompt, comments and disk blocks loaded as source, clipping regions against pixel-by-pixel models, every drawing primitive against a pixel-at-a-time model, the TIFF reader and Atkinson dither against the C reference dither, scripted keyboard and pointer sessions on the desktop against expected screen bitmaps, and Shufflepuck Cantina compiled from the games disk frame by frame against a pixel-at-a-time C model (`test/game_test.c`).
+- Each of the three assembly kernels runs 8,000 differential test cases against `vm.c`, boots the prebuilt desktop on QEMU for screen checks, and boots again from only its 4KB ROM and a floppy to verify self-hosted compilation of the desktop and menu applications.
+- The Verilog CPU runs the differential test cases and a typed Forth session against `vm.c` at all three cell widths, with one-cycle and two-cycle memory, and with the kernel in ROM.
+- `kernel_test` verifies that every word in the kernel ROM is reachable.
 
-`MODEL.md` defines the machine, and the kernels and the Verilog are checked against `vm.c`, the reference implementation. The reports show where the work goes and what a change costs (`profile`, `peephole`, `pairs`, `phrases`, `subtracts` and `examine`), and `CLAUDE.md` describes each one.
+`MODEL.md` specifies the machine. Every test checks the assembly kernels and the Verilog against `vm.c`. `CLAUDE.md` documents the profiling and code-size report targets (`profile`, `peephole`, `pairs`, `phrases`, `subtracts` and `examine`).
 
 ## Status
 
-It has yet to be built as hardware. The starting point for that is `rtl/soc.v`: the CPU and its memory, with a clock, a reset, a console that sends and receives bytes with a handshake, and a signal that says the machine has halted. The cell size, the memory size and the memory's latency are parameters, and with `HF_KROM` the kernel is a ROM. The target `synth` places and routes it for an ECP5 and reports the clock it would reach.
+`rtl/soc.v` is the starting point for a hardware build. The module wraps the CPU and memory with a clock, reset, handshake UART console and halt line. Parameters set the cell width, memory size, memory latency and `HF_KROM`. `synth` places and routes `rtl/soc.v` for an ECP5 FPGA and reports the achieved clock frequency.
 
-A physical machine still needs:
+A physical machine requires three additional parts:
 
-- video output for the display, because the Verilog only keeps the bitmap in memory
-- a keyboard, a pointer and a disk, with a driver for each, because the system's drivers are for QEMU's devices (`DESKTOP.md` says what the system needs from each)
-- a board
+- Video scanout hardware must drive a display from the bitmap in main memory.
+- Keyboard, pointer and disk interfaces need Forth drivers for physical hardware. The repository's drivers target QEMU devices. `DESKTOP.md` specifies each driver interface.
+- A board must connect the CPU, memory and devices.
 
 ## History
 
-It began in 2020 as an experiment: would a virtual machine with unencoded instructions, in the style of the Novix NC4016 and the [J1](https://excamera.com/files/j1.pdf), be faster than one that decodes bytecode? The instruction format came from the J1, as swapforth's J1b has it, with its single field of fixed routes for where a result goes replaced by two fields: one choosing the input and one the output.
+Hexaforth started in 2020 to test whether a virtual machine with unencoded control-word instructions runs faster than a bytecode-decoding VM. Its instruction layout came from the Novix NC4016, the [J1](https://excamera.com/files/j1.pdf) and swapforth's J1b, and replaced the J1's single three-bit result-routing field with separate two-bit input and output fields.
 
 ## Further reading
 
-| Document | What it covers |
+| Document | Contents |
 |---|---|
-| `MODEL.md` | the definition of the machine, which all three implementations follow |
-| `UNDERSTANDING.md` | why it is designed the way it is |
-| `DESKTOP.md` | how to use the desktop, and how to write a program for it |
-| `doc/superoptimizations.md` | the ways the machine's work has been made shorter and faster, by hand and by search |
-| `CLAUDE.md` | how to build, test and measure, where everything is, and the rules for working on it |
-| the commit history | what each commit changed, why, and what it cost or saved |
+| `MODEL.md` | machine specification followed by `vm.c`, the assembly kernels and the Verilog |
+| `UNDERSTANDING.md` | rationale behind the instruction fields and machine organization |
+| `DESKTOP.md` | user guide and programming guide for the desktop |
+| `doc/boot.md` | how the machine starts from its 4KB ROM and compiles the desktop and applications from disk |
+| `doc/hardware.md` | 1980-era hardware realization: stack RAMs, pin counts, bit-slices, gate arrays vs TTL, and device controllers |
+| `doc/superoptimizations.md` | instruction sequences shortened by hand and by `bench/shorter.c` |
+| `CLAUDE.md` | build, test and measurement targets, repository layout, and development rules |
+| commit history | what each commit changed, why, and its measured cost or saving |

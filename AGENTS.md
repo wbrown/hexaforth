@@ -17,6 +17,7 @@ Hexaforth is a stack machine, a Forth system that runs on it, and three implemen
 - Do not reason inside a tool call's arguments. Decide what a file will contain before you write it, and put only that in the call: `hexaforth` types a file line by line, so a note to yourself in it is a line of undefined words.
 - When the user asks a question about work in progress, stop all running and editing, and answer the question: yes or no first, then what was done and why. End the answer there, because the user decides what happens next. "Stop" means the same.
 - Report what was done, what failed, and what the user must decide. A decision stays decided once it is made, so act on it.
+- Follow `doc/documentation.md` when writing or editing Markdown documents, comments and reports. Follow `doc/formatting.md` when formatting Forth source under `forth/`.
 - The project is written in C and Forth, so a test, a generator or a measuring tool is C in the tree that CMake builds and runs. Python, shell scripts and Makefiles stay out of the tree.
 - Each fact (an encoding, a layout, a table, a size) is defined in one place, and everything else is generated from it or reads it there. Refer to a size or an address by its name.
 - Measure instead of estimating. Find out what instructions do by running them on `vm.c`, and what a change costs by running the benchmark before and after it. Runtime is counted in cycles, because a memory read, a shift and a multiply each take more than one.
@@ -633,4 +634,4 @@ A target is run with `cmake --build build/cmake --target NAME`.
 | `baremetal/` | the kernels and the QEMU test harness |
 | `rtl/` | the Verilog CPU, its memory and its test bench |
 | `cmake/` | the build, one file to a subject |
-| `doc/` | the other documents, among them `doc/words.md`, which lists every word with its stack comment, and `doc/formatting.md` on how Forth source is laid out |
+| `doc/` | the other documents, among them `doc/words.md`, which lists every word with its stack comment, `doc/formatting.md` on how Forth source is laid out, and `doc/documentation.md` on how documents and comments are written |
