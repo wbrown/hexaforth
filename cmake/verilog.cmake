@@ -103,9 +103,11 @@ set(SOC_RTL_DEPENDS rtl/soc.v rtl/hexaforth.v rtl/hf_mem.v rtl/hf_video.v
                     rtl/hf_ring_tap.v rtl/hf_ring_host.v rtl/hf_ring_term.v
                     rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
 
-set(SOC_ULA_VERILOG soc_ula.v hexaforth.v ula_vid_ring.v ula_ring_tap2.v
+set(SOC_ULA_VERILOG soc_ula.v ula_slice4.v ula_ctrl.v ttl_parts.v
+                    ula_vid_ring.v ula_ring_tap2.v
                     hf_ring_disk.v hf_ring_kbd.v hf_ring_mouse.v)
-set(SOC_ULA_DEPENDS rtl/soc_ula.v rtl/hexaforth.v rtl/ula_vid_ring.v rtl/ula_ring_tap2.v
+set(SOC_ULA_DEPENDS rtl/soc_ula.v rtl/ula_slice4.v rtl/ula_ctrl.v rtl/ttl_parts.v
+                    rtl/ula_vid_ring.v rtl/ula_ring_tap2.v
                     rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
 
 # A way the CPU is built, and its tests.
@@ -169,6 +171,43 @@ foreach(CELL 64 32 16)
     verilog(${CELL} 2)
 endforeach()
 verilog(64 2 KROM)
+
+# Differential verification of the bit-sliced 40-pin ULA CPU (W/4 copies of
+# rtl/ula_slice4.v + 1 copy of rtl/ula_ctrl.v + discrete 2148 stack SRAMs and
+# 74LS193 counters in rtl/ttl_parts.v) across all 8,000 instruction test cases
+# and typed Forth sessions at 16, 32 and 64 bits.
+function(verilog_ula_cpu CELL)
+    set(NAME ula-c${CELL})
+    set(B ${RB}/${NAME})
+    default_machine(M ${CELL})
+    set(NUC ${BUILD}/${M}/nuc.hex)
+    cells_of(ADDR ${RTL_MEMORY} ${CELL})
+    add_custom_command(
+            OUTPUT            ${B}/tb_ula
+            COMMAND           ${MKDIR} ${B}
+            COMMAND           ${VERILATED} -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DMSEC=${RTL_MSEC}"
+                                --cc ula_slice4.v ula_ctrl.v ttl_parts.v --top-module ula_test_board -GW=${CELL}
+                                --exe ${RTL}/tb_ula.cpp --Mdir ${B}/cpu -o ../tb_ula --build -j 4 > ${B}/tb_ula.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The 40-pin bit-slice ULA CPU ${NAME} (${B}/tb_ula.log)"
+            DEPENDS           rtl/ula_slice4.v rtl/ula_ctrl.v rtl/ttl_parts.v rtl/tb_ula.cpp
+            VERBATIM)
+    add_custom_command(
+            OUTPUT            ${B}/cpu.out ${B}/cpu.err
+            COMMAND           ${B}/tb_ula run ${NUC} < ${RTL}/session.fs > ${B}/cpu.out 2> ${B}/cpu.err
+            DEPENDS           ${B}/tb_ula verilog-${CELL} ${NUC} rtl/session.fs)
+    add_custom_target(verilog-${NAME} DEPENDS ${B}/tb_ula ${B}/cpu.out)
+
+    add_test(NAME verilog-cases-${NAME} COMMAND ${B}/tb_ula cases ${RB}/cases-${CELL}.bin)
+    needs(verilog-cases-${NAME} verilog-${NAME})
+    add_test(NAME verilog-session-${NAME}
+             COMMAND session_test ${RB}/session-${CELL}.out ${B}/cpu.out ${B}/cpu.out ${B}/cpu.err)
+    needs(verilog-session-${NAME} verilog-${NAME} session_test)
+endfunction()
+
+foreach(CELL 64 32 16)
+    verilog_ula_cpu(${CELL})
+endforeach()
 
 # Wire-level raster video scanout tests on each machine of util/machines
 # that has a display: rtl/video.fs runs on vm.c and on soc.v, and tb_soc

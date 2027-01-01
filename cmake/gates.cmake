@@ -87,6 +87,12 @@ tee -o ${GB}/${LABEL}.stat stat
     gates(hf-ring-mouse IN ${RTL} TOP hf_ring_mouse
           READ "read_verilog hf_ring_tap.v hf_ring_mouse.v"
           AFTER rtl/hf_ring_tap.v rtl/hf_ring_mouse.v)
+    gates(ula-slice4 IN ${RTL} TOP ula_slice4 ULA_PINS 38
+          READ "read_verilog ula_slice4.v"
+          AFTER rtl/ula_slice4.v)
+    gates(ula-ctrl IN ${RTL} TOP ula_ctrl ULA_PINS 38
+          READ "read_verilog ula_ctrl.v"
+          AFTER rtl/ula_ctrl.v)
     gates(ula-vid-ring IN ${RTL} TOP ula_vid_ring ULA_PINS 38
           READ "read_verilog ula_vid_ring.v"
           AFTER rtl/ula_vid_ring.v)

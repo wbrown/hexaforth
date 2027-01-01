@@ -516,7 +516,9 @@ struct SdlMachine {
         bool we_now      = top.rootp->SOC_SYM(we) != 0;
         size_t waddr_now = (size_t)top.rootp->SOC_SYM(waddr) & (CELLS - 1);
         int  vs_prev     = top.vsync;
-#ifndef TOP_ULA
+#ifdef TOP_ULA
+        bool polled      = top.rootp->soc_ula__DOT__key_polled != 0;
+#else
         bool vreq_now    = top.rootp->soc__DOT__vreq != 0;
         int  vy_now      = top.rootp->soc__DOT__video__DOT__vy;
         int  col_now     = top.rootp->soc__DOT__video__DOT__hx >> LOGW;
@@ -525,7 +527,6 @@ struct SdlMachine {
             size_t cidx = ((size_t)DISP_BASE + (size_t)vy_now * (DISP_W / W) + (size_t)col_now) & (CELLS - 1);
             expected_vword = (uint64_t)top.rootp->soc__DOT__mem__DOT__m[cidx];
         }
-#endif
         bool cpu_ready   = top.rootp->SOC_SYM(cpu__DOT__ready) != 0;
         bool cpu_a_ok    = top.rootp->SOC_SYM(cpu__DOT__a_ok) != 0;
         uint16_t cpu_ins = top.rootp->SOC_SYM(cpu__DOT__ins);
@@ -533,6 +534,7 @@ struct SdlMachine {
         bool polled      = cpu_ready && cpu_a_ok &&
                            ((cpu_ins & 0xe0f0u) == 0x60f0u) &&
                            (cpu_in == 0xe0u || cpu_in == 0xe1u);
+#endif
 
         top.clk = 1;
         top.eval();

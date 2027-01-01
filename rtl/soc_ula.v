@@ -1,12 +1,14 @@
-// soc_ula.v - Phase 1 1979 16-bit board simulation: CPU, 74S373 transparent
-// address latch, single-port 128KB main RAM, the 40-pin Video and 2-bit
-// Parcel Ring Companion ULA (ula_vid_ring.v), and four 10-pin 2-bit parcel
-// ring stations.
+// soc_ula.v - 1979 16-bit workstation board simulation: four 40-pin 4-bit
+// Datapath Slice ULAs (ula_slice4.v), one 40-pin Control ULA (ula_ctrl.v),
+// eight 2148 1Kx4 stack SRAMs, four 74LS193 stack counters, 74S373
+// transparent bus latches, single-port 128KB main memory (4KB 2716 boot ROM
+// + RAM), one 40-pin Video and 2-bit Parcel Ring Companion ULA
+// (ula_vid_ring.v), and four 10-pin 2-bit parcel ring stations.
 //
 // Top-level clk is the 15.6672 MHz dot crystal feeding ula_vid_ring.v.
 // ula_vid_ring.v divides dot_clk by DIV (2, 4 or 13) onto clk_out and
-// communicates with the CPU and single-port RAM strictly across the shared
-// 16-bit multiplexed AD[15:0] bus and its 40-pin DIP interface.
+// communicates with the 5-ULA bit-sliced CPU and single-port RAM strictly
+// across the shared 16-bit multiplexed AD[15:0] bus and 40-pin DIP boundaries.
 
 module ula_sram16 #(
     parameter AB        = 16,
@@ -31,7 +33,7 @@ module ula_sram16 #(
 endmodule
 
 // Adapter pairing a 10-pin 2-bit ring tap (ula_ring_tap2) with a 16-bit
-// parallel station module while Phase 3 nibble-serial station ULAs are unbuilt.
+// parallel station module.
 module ula_tap2_bridge (
     input  wire        clk,
     input  wire        rst,
@@ -345,70 +347,56 @@ module soc_ula #(
         end
     end
 
-    // CPU internal signals bridged solely onto the shared AD[15:0] bus.
-    wire [15:0] cpu_raddr, cpu_dwdata, cpu_dev_addr, cpu_dev_wdata;
-    wire [15:0] cpu_waddr /* verilator public_flat_rd */;
-    wire [1:0]  cpu_rslot;
-    wire        cpu_rok;
-    wire        cpu_we /* verilator public_flat_rd */;
-    wire        cpu_dev_re, cpu_dev_we;
-    wire        cpu_tx_valid, cpu_rx_ready;
-    wire [7:0]  cpu_tx_data;
-    wire        raw_cpu_exec;
-
-    // Peek at CPU I/O decode without modifying rtl/hexaforth.v: an I/O
-    // request starts a DEV_N=0 cycle on AD[15:0] when no RAM store is landing.
-    wire cpu_ready_w = cpu.ready && cpu.a_ok && cpu.b_ok && !cpu.want_slow;
-    wire want_tx     = cpu_ready_w && cpu.tx_wr;
-    wire want_rx     = cpu_ready_w && cpu.rx_rd;
-    wire want_dev_r  = cpu_ready_w && cpu.dev_rd;
-    wire want_dev_w  = cpu_ready_w && cpu.dev_wr;
-    wire want_io     = want_tx || want_rx || want_dev_r || want_dev_w;
-    wire want_io_we  = want_tx || want_dev_w;
-    wire io_want     = want_io && !cpu_we;
-
-    wire vid_ale     = ale && !wait_n;
-    wire cpu_ale     = ale &&  wait_n;
-
-    wire [15:0] io_addr_mux = want_tx ? 16'hfff1 :
-                              want_rx ? 16'hffe0 : cpu_dev_addr;
-    wire [15:0] io_data_mux = want_tx ? {8'd0, cpu_tx_data} : cpu_dev_wdata;
-
-    assign dev_n = vid_ale ? 1'b1 : (io_want ? 1'b0 : 1'b1);
-    assign we_n  = vid_ale ? 1'b1 : (cpu_we ? 1'b0 : (io_want ? !want_io_we : 1'b1));
-
-    // External 74S373 transparent address/control latch (G = ALE) and CPU
-    // write-data hold register.
-    reg [15:0] ma_q;
-    reg        dev_lat_n;
-    reg        we_lat_n;
-    reg [15:0] wdata_q;
-    always @(posedge dot_clk) begin
-        if (rst) begin
-            ma_q      <= 16'd0;
-            dev_lat_n <= 1'b1;
-            we_lat_n  <= 1'b1;
-            wdata_q   <= 16'd0;
-        end else if (ale) begin
-            ma_q      <= ad;
-            dev_lat_n <= dev_n;
-            we_lat_n  <= we_n;
-            wdata_q   <= io_want ? io_data_mux : cpu_dwdata;
-        end
+    // 40-pin bit-sliced CPU subsystem (4 x ula_slice4 + 1 x ula_ctrl +
+    // 8 x 2148 stack SRAMs + 4 x 74LS193 stack counters).
+    wire [10:0] ctl;
+    reg         boot0_active;
+    always @(posedge sys_clk) begin
+        if (rst) boot0_active <= 1'b1;
+        else     boot0_active <= 1'b0;
     end
-    wire        dev_bus_n = ale ? dev_n : dev_lat_n;
-    wire        we_bus_n  = ale ? we_n  : we_lat_n;
+    assign ad = (rst || (boot0_active && !ale)) ? 16'h0000 : 16'bz;
 
-    // CPU tri-state driver onto AD[15:0].
-    wire        cpu_ad_oe  = cpu_ale || (!ale && !we_lat_n);
-    wire [15:0] cpu_ad_val = ale ? (cpu_we ? cpu_waddr : (io_want ? io_addr_mux : cpu_raddr))
-                                 : wdata_q;
-    assign ad = cpu_ad_oe ? cpu_ad_val : 16'bz;
+    ula_cpu_bus #(.W(16)) cpu_bus (
+        .dot_clk(dot_clk),
+        .sys_clk(sys_clk),
+        .rst_n(rst_n),
+        .ad(ad),
+        .ale(ale),
+        .wait_n(wait_n),
+        .rx_avail(rx_avail),
+        .dev_n(dev_n),
+        .we_n(we_n),
+        .ctl_out(ctl)
+    );
+
+    // External 74S373 transparent address/control latches (G = ALE).
+    wire [15:0] ma_q;
+    wire [7:0]  ctrl_lat_q;
+    wire        int_cyc = (ctl == 11'h00d);
+
+    ttl_74s373 ma_lo (
+        .dot_clk(dot_clk), .rst(rst), .le(ale), .d(ad[7:0]),  .q(ma_q[7:0])
+    );
+    ttl_74s373 ma_hi (
+        .dot_clk(dot_clk), .rst(rst), .le(ale), .d(ad[15:8]), .q(ma_q[15:8])
+    );
+    ttl_74s373 bus_lat (
+        .dot_clk(dot_clk), .rst(rst), .le(ale),
+        .d({5'd0, int_cyc, dev_n, we_n}),
+        .q(ctrl_lat_q)
+    );
+    wire we_lat_n  = rst ? 1'b1 : ctrl_lat_q[0];
+    wire dev_lat_n = rst ? 1'b1 : ctrl_lat_q[1];
+    wire int_lat   = rst ? 1'b0 : ctrl_lat_q[2];
 
     // Single-port 128KB main memory (2716 boot ROM + 4164/HM6264 RAM):
     // 16-bit AD bus, zero extra ports.
-    wire ram_oe = !ale && dev_lat_n &&  we_lat_n;
-    wire ram_we = !ale && dev_lat_n && !we_lat_n;
+    wire ram_oe   = !rst && !boot0_active && !ale && dev_lat_n &&  we_lat_n && !int_lat;
+    wire ram_we   = !rst && !boot0_active && !ale && dev_lat_n && !we_lat_n;
+    wire msecs_oe = !rst && !boot0_active && !ale && dev_lat_n &&  we_lat_n &&  int_lat && (ma_q == 16'hffe2);
+    assign ad = msecs_oe ? msecs : 16'bz;
+
     ula_sram16 #(.AB(AB), .ROM_CELLS(ROM_CELLS), .INIT(INIT)) mem (
         .clk(sys_clk),
         .addr(ma_q),
@@ -417,51 +405,20 @@ module soc_ula #(
         .we(ram_we)
     );
 
-    // CPU memory-read input latch on AD[15:0] (74S374 clocked on sys_clk).
-    reg [15:0] q_raw;
-    reg        rok_q;
-    always @(posedge sys_clk) begin
-        if (rst) begin
-            q_raw <= 16'd0;
-            rok_q <= 1'b0;
-        end else begin
-            q_raw <= ad;
-            rok_q <= cpu_rok;
-        end
-    end
-    wire [15:0] rpre_w = rok_q ? q_raw : 16'd0;
-    reg  [15:0] rd2_q;
-    always @(posedge sys_clk) rd2_q <= rpre_w;
-    wire [15:0] cpu_rdata = (LAT == 2) ? rd2_q : rpre_w;
+    wire is_exec_ctl =
+        (ctl[10:9] != 2'b00) ||
+        (ctl[10:7] == 4'h2) ||
+        ((ctl >= 11'h040) && (ctl <= 11'h05b));
 
-    wire io_done       = io_want && !dev_bus_n && wait_n;
-    wire cpu_rbusy_in  = !dev_bus_n || !we_bus_n || !wait_n;
-    wire mem_stolen    = dev_lat_n && (!we_lat_n || !wait_n);
+    wire mem_stolen = dev_lat_n && (!we_lat_n || !wait_n);
+    wire io_chk_cyc = !rst && !ale && (ctl >= 11'h030) && (ctl <= 11'h033);
 
-    wire cpu_tx_rdy_in = want_tx    ? io_done : 1'b0;
-    wire cpu_rx_val_in = want_rx    ? io_done : rx_avail;
-    wire cpu_dev_rr_in = want_dev_r ? io_done : 1'b0;
-    wire cpu_dev_wr_in = want_dev_w ? io_done : 1'b0;
-
-    wire cpu_exec /* verilator public_flat_rd */ = raw_cpu_exec && sys_tick;
-    wire rbusy    /* verilator public_flat_rd */ = mem_stolen && sys_tick;
-    wire we       /* verilator public_flat_rd */ = cpu_we && sys_tick;
-    wire [15:0] waddr /* verilator public_flat_rd */ = cpu_waddr;
-
-    hexaforth #(.W(16), .DEPTH(DEPTH), .LAT(LAT)) cpu (
-        .clk(sys_clk), .rst(rst), .start_pc(16'd0),
-        .raddr(cpu_raddr), .rslot(cpu_rslot), .rok(cpu_rok),
-        .rdata(cpu_rdata), .rpre(rpre_w),
-        .rbusy(cpu_rbusy_in),
-        .waddr(cpu_waddr), .we(cpu_we), .dwdata(cpu_dwdata),
-        .dev_addr(cpu_dev_addr), .dev_re(cpu_dev_re), .dev_we(cpu_dev_we),
-        .dev_wdata(cpu_dev_wdata), .dev_rdata(ad),
-        .dev_rready(cpu_dev_rr_in), .dev_wready(cpu_dev_wr_in),
-        .tx_valid(cpu_tx_valid), .tx_data(cpu_tx_data), .tx_ready(cpu_tx_rdy_in),
-        .rx_valid(cpu_rx_val_in), .rx_data(ad[7:0]), .rx_ready(cpu_rx_ready),
-        .msecs(msecs), .halted(halted),
-        .dbg_t(), .dbg_n(), .dbg_r(), .dbg_dsp(), .dbg_rsp(), .dbg_exec(raw_cpu_exec)
-    );
+    wire cpu_exec   /* verilator public_flat_rd */ = !rst && !ale && is_exec_ctl && sys_tick;
+    wire rbusy      /* verilator public_flat_rd */ = mem_stolen && sys_tick;
+    wire we         /* verilator public_flat_rd */ = ram_we && sys_tick;
+    wire [15:0] waddr /* verilator public_flat_rd */ = ma_q;
+    wire key_polled /* verilator public_flat_rd */ = io_chk_cyc && ((ad == 16'h00e0) || (ad == 16'h00e1));
+    assign halted = !rst && !ale && (ctl == 11'h01f);
 
     // 10-pin 2-bit parcel ring links: host -> term -> disk -> kbd -> mouse -> host.
     wire [1:0] r0_d, r1_d, r2_d, r3_d, r4_d;
@@ -503,7 +460,7 @@ module soc_ula #(
         .uart_rx_valid(rx_valid),  .uart_rx_data(rx_data), .uart_rx_ready(term_rx_r)
     );
 
-    // Bridge remaining Phase 1 stations onto the 2-bit ring.
+    // Bridge block-disk and input stations onto the 2-bit ring.
     wire        p1_v, p1_r, p1_l, p2_v, p2_r, p2_l;
     wire [15:0] p1_d, p2_d;
     wire        p3_v, p3_r, p3_l, p4_v, p4_r, p4_l;

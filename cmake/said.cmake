@@ -20,7 +20,8 @@ set(SAID_MADE     test_cases.fs cmake_install.cmake typed.fs asks-gray.fs asks-P
                   asks-view-colour-own.fs half.fs
                   only-text.fs only-fills.fs draw-text.fs draw-fills.fs
                   phrasetest.fs Vhexaforth.h Vhexaforth___024root.h Vhf_mem.h
-                  Vsoc.h Vsoc___024root.h Vsoc_ula.h Vsoc_ula___024root.h)
+                  Vsoc.h Vsoc___024root.h Vsoc_ula.h Vsoc_ula___024root.h
+                  Vula_test_board.h Vula_test_board___024root.h)
 set(SAID_ANY      name.fs program.fs yourprogram.fs mine.fs try.fs)
 set(SAID_GONE     vmdisk.fs virtio-blk.fs)
 set(SAID_WORDS    cw.h)

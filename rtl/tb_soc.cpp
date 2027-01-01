@@ -180,7 +180,7 @@ struct Harness {
 
         if (top.tx_valid) {
             if (bench_marks && top.tx_data == MARK_BENCH) {
-                marks.push_back({cycles, executed, stolen});
+                marks.push_back({cycles / CLK_DIV, executed, stolen});
             } else {
                 console.push_back((char)top.tx_data);
                 if (echo_stdout) putchar(top.tx_data);
@@ -543,7 +543,7 @@ static int run_desktop(const char *disks_spec) {
                h->console.c_str());
         return 1;
     }
-    h->ticks(50000ull * CLK_DIV);
+    h->ticks(200000ull * CLK_DIV);
 
     // Capture Frame 1 off hsync/vsync/vde/vid_px and verify exact match with
     // display memory and non-empty menu bar.
@@ -654,7 +654,7 @@ static int run_bench(const char *disks_spec, const char *mem_out) {
     h->echo_stdout = true;
     h->bench_marks = true;
     h->reset();
-    while (!h->top.halted && h->cycles < 2000000000ull) h->step();
+    while (!h->top.halted && h->cycles < 2000000000ull * CLK_DIV) h->step();
     fprintf(stderr, "\n");
     for (size_t i = 1; i < h->marks.size(); i++) {
         const BenchMark &a = h->marks[i - 1], &b = h->marks[i];
@@ -666,7 +666,7 @@ static int run_bench(const char *disks_spec, const char *mem_out) {
     }
     fprintf(stderr, "%s after %llu cycles, %llu instructions (%llu stolen)\n",
             h->top.halted ? "halted" : "stopped",
-            (unsigned long long)h->cycles,
+            (unsigned long long)(h->cycles / CLK_DIV),
             (unsigned long long)h->executed,
             (unsigned long long)h->stolen);
     if (mem_out) h->dump_memory(mem_out);

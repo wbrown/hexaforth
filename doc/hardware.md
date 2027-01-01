@@ -1,6 +1,6 @@
 # The machine as hardware
 
-This document examines the machine as 1980-era chips: stack depth across Forth systems, stack placement in registers or external SRAM, video scanout and memory contention, package pin counts, 4-bit slice gate arrays, component and mask costs in nominal 1979 to 1982 currency, the 16-bit parcel ring, and peripheral controllers built from the same CPU. `rtl/soc.v` implements raster video scanout, memory contention and the 16-bit parcel ring in Verilog. `rtl/soc_ula.v` simulates the 16-bit multiplexed-bus board with a `74S373` address latch, single-port 128KB memory, the zero-RAM 40-pin video and ring companion ULA (`rtl/ula_vid_ring.v`), and the 10-pin 2-bit parcel ring (`rtl/ula_ring_tap2.v`). The bit-sliced CPU partitioning and CPU-based peripheral controllers below are hardware design notes. `doc/counterfactual_history.md` examines the 1978 to 1985 historical context behind those hardware and software choices. `MODEL.md` defines the machine.
+This document examines the machine as 1980-era chips: stack depth across Forth systems, stack placement in registers or external SRAM, video scanout and memory contention, package pin counts, 4-bit slice gate arrays, component and mask costs in nominal 1979 to 1982 currency, the 16-bit parcel ring, and peripheral controllers built from the same CPU. `rtl/soc.v` implements raster video scanout, memory contention and the 16-bit parcel ring in Verilog. `rtl/soc_ula.v` simulates the 1979 16-bit multiplexed-bus workstation board built from four 40-pin 4-bit Datapath Slice ULAs (`rtl/ula_slice4.v`), one 40-pin Control ULA (`rtl/ula_ctrl.v`), discrete `2148` stack SRAMs, `74LS193` stack counters and `74S373` address latches (`rtl/ttl_parts.v`), single-port 128KB memory, the zero-RAM 40-pin video and ring companion ULA (`rtl/ula_vid_ring.v`), and the 10-pin 2-bit parcel ring (`rtl/ula_ring_tap2.v`). `rtl/tb_ula.cpp` tests the same 40-pin slice and control ULAs at 16-bit (4 slices), 32-bit (8 slices) and 64-bit (16 slices) against `vm.c`. The CPU-based peripheral controllers below are hardware design notes. `doc/counterfactual_history.md` examines the 1978 to 1985 historical context behind those hardware and software choices. `MODEL.md` defines the machine.
 
 Named targets in the build print every figure measured from this repository. Every other figure describes an external machine or component from the sources listed at the end, or follows directly from the machine definition.
 
@@ -158,10 +158,12 @@ An unmultiplexed 4-bit slice of `rtl/hexaforth.v` totals roughly 56 raw signals.
 
 | ULA mask | Copies (16-bit) | Role inside 40 pins |
 |---|---|---|
-| 4-bit slice | 4 (8 at 32b, 16 at 64b) | 4-bit slice of `T`, `N`, `s3`, `R`, `r2`, `pc`, input mux, adder and logic, 16 broadcast instruction pins, carry and zero chains, and three 4-bit RAM ports |
-| Control | 1 | sequencing states, memory and multi-cycle waits, 8-bit data and return stack depth addresses, and I/O port strobes |
+| 4-bit slice | 4 (8 at 32b, 16 at 64b) | 4-bit slice of `T`, `N`, `s3`, `R`, `r2`, `pc`, `fpc`, input mux, adder, logic, carry and zero chains, 1-bit shift and multiply chains, and multiplexed main-bus and stack-RAM ports (`rtl/ula_slice4.v`, `0` RAM blocks, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
+| Control | 1 | instruction register, 11-bit broadcast control bus, two-cycle `POP2` stack refills, multi-cycle shift and multiply sequencing, variable addresses, and bus and I/O strobes (`rtl/ula_ctrl.v`, `0` RAM blocks, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
 | Video and ring host | 1 | 15.6672 MHz dot crystal divider (`CLK` out at `÷4` or `÷13`, or `÷4` from 31.3344 MHz with `PIX_DIV=2`), 512 by 342 scanout, flip-flop queues (`0` RAM blocks), and a 10-pin 2-bit parcel ring (`rtl/ula_vid_ring.v`, `rtl/ula_ring_tap2.v`, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
 | Peripheral CPU | 1 per station | nibble-serial (4-bit per clock, ~8 clocks per instruction) 16-bit Hexaforth CPU wired to two external `2114A` `1,024` by 4 static RAMs, the 10-pin 2-bit ring tap, and 19 device I/O pins |
+
+- **Bit-sliced CPU timing (`bench-ula`):** `rtl/ula_slice4.v` buffers each single-cycle stack push locally until the external `2148` SRAM is free and takes one extra cycle only on two-cell drops (`POP2`). Shifts and shift-and-add multiplies step across 1-bit neighbour pins without hardware `$mul` blocks and terminate early when the remaining bits reach zero. `bench-ula` measures `bench/draw.fs` and `bench/view.fs` across the 16-bit and 32-bit bit-sliced CPUs and the full `rtl/soc_ula.v` board (`README.md`).
 
 - **Ring throughput at 10 pins:** The 2-bit parcel link transfers one 16-bit parcel every 8 clocks (`301 KB/s` at `1.205 MHz`, `980 KB/s` at `3.92 MHz` and `1.96 MB/s` at `7.83 MHz`) and preserves `$5f0` through `$5f7` and the Forth ring drivers unchanged.
 - **Companion ULA gate-array class:** `gates` synthesizes `rtl/ula_vid_ring.v` with all console, input-event and parcel staging queues mapped to flip-flops (`0` RAM blocks, `0` transparent latches) and verifies the 38-signal-pin limit (`40` DIP pins with `VCC` and `GND`). That flip-flop-only companion fits one 1982 to 1983 4,000-gate array (`Mostek MKGD02TG` or `Ferranti` `R`-series) or splits into two smaller 1980 gate arrays (video and clock generator on one chip, 2-bit ring host on the second).
@@ -322,7 +324,6 @@ Each station has one parcel link in and one parcel link out (`rtl/hf_ring_tap.v`
 
 - Task stack slice sizes remain open if `STACK_CELLS` grows beyond 256 cells.
 - `rtl/hexaforth.v` still fixes its depth registers at eight bits rather than sizing them from `DEPTH`.
-- Synchronous single-read-port stack RAM timing in `rtl/hexaforth.v` still needs benchmark measurement of two-cell drops.
 - The 40-pin peripheral controller ULA still needs a fixed pinout for its 19 GPIO and MFM shift-register lines.
 - The Shugart track-and-sector bootstrap still needs an assigned home among the three boot ROM placements above.
 - Firmware cycle measurements will determine whether peripheral controller CPUs omit the hardware multiplier.

@@ -89,9 +89,9 @@ Named targets in the build print and check every figure below.
 | hexaforth, 32-bit cells | 16,762 |
 | hexaforth, 64-bit cells | 42,978 |
 
-`gates` also synthesizes the 16-bit raster video scanout, the 16-bit cut-through parcel ring stations in `rtl/soc.v`, and the zero-RAM 40-pin video and 2-bit parcel-ring companion ULA in `rtl/soc_ula.v` through the same pass:
+`gates` also synthesizes the 16-bit raster video scanout, the 16-bit cut-through parcel ring stations in `rtl/soc.v`, and the zero-RAM 40-pin bit-slice CPU and companion ULAs in `rtl/soc_ula.v` through the same pass:
 
-| Peripheral module | Gates |
+| Module | Gates |
 |---|---|
 | `hf_video` (512 by 342 @ 60.15 Hz scanout) | 638 |
 | `hf_ring_host` (16-bit host adapter; 3 queue RAMs excluded) | 2,214 |
@@ -99,6 +99,8 @@ Named targets in the build print and check every figure below.
 | `hf_ring_disk` (1KB block disk station) | 1,271 |
 | `hf_ring_kbd` (PS/2 Set-2 keyboard station; 1 table ROM excluded) | 1,637 |
 | `hf_ring_mouse` (5-wire quadrature mouse station) | 2,068 |
+| `ula_slice4` (40-pin 4-bit datapath slice ULA; 0 RAMs, 38+2 pins) | 2,128 |
+| `ula_ctrl` (40-pin workstation control ULA; 0 RAMs, 38+2 pins) | 1,980 |
 | `ula_vid_ring` (40-pin video + 2-bit ring host ULA; 0 RAMs, 38+2 pins) | 4,178 |
 | `ula_ring_tap2` (10-pin 2-bit cut-through parcel ring tap; 0 RAMs) | 945 |
 
@@ -196,6 +198,21 @@ The second table reports wall-clock time in seconds with every CPU clocked at 8 
 | draw scrolls | 3.09 | 0.39 | 0.39 | 3.49 | 0.80 | 0.94 | 2.91 | 2.42 |
 | draw total | 18.37 | 2.68 | 2.30 | 20.37 | 4.73 | 5.51 | 17.08 | 14.23 |
 | view colour own | 38.83 | 5.41 | 4.85 | 43.12 | 10.03 | 11.65 | 36.39 | 30.32 |
+
+### 1979 40-pin bit-sliced ULA board (`bench-ula`)
+
+`bench-ula` runs the same pixel-checked `bench/draw.fs` and `bench/view.fs` workloads on the 40-pin bit-sliced ULA chipset (`rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ttl_parts.v` and `rtl/soc_ula.v`). Four `ula_slice4` DIPs, one `ula_ctrl` DIP, eight `2148` stack SRAMs, four `74LS193` stack counters, `74S373` address latches and `rtl/ula_vid_ring.v` share one 16-bit multiplexed `AD[15:0]` bus with 1-bit neighbour-pin shifts, shift-and-add multiplies (`0` hardware `$mul` blocks) and 10-pin 2-bit parcel-ring block transfers:
+
+- **Uncontended bit-sliced CPUs (`rtl/tb_ula.cpp`):** Four 4-bit slices complete `bench/draw.fs` in **20.28M clocks** (`11.35M` text, `5.55M` fills and `3.38M` scrolls). Eight copies of the identical `ula_slice4` DIP (32-bit cells) complete `bench/draw.fs` in **19.31M clocks** (`12.36M` text, `4.27M` fills and `2.67M` scrolls).
+- **Whole-board 16-bit ULA timings (`rtl/soc_ula.v`):** `DIV=4` with `PIX_DIV=2` runs the board at `7.8336 MHz` (`100 ns` `HM6264-10` SRAM from a `31.3344 MHz` crystal). `DIV=4` with `PIX_DIV=1` runs at `3.9168 MHz` (`150 ns` `4164-15` DRAM from a `15.6672 MHz` crystal). `DIV=13` runs two memory phases per `1.2052 MHz` clock with zero video-scanout stalls.
+
+| Work | 7.83MHz (M clk) | 7.83MHz (s) | 3.92MHz (M clk) | 3.92MHz (s) | 1.21MHz (M clk) | 1.21MHz (s) |
+|---|---|---|---|---|---|---|
+| draw text | 12.19 | 1.56 | 13.23 | 3.38 | 11.35 | 9.42 |
+| draw fills | 6.01 | 0.77 | 6.54 | 1.67 | 5.55 | 4.61 |
+| draw scrolls | 3.63 | 0.46 | 3.99 | 1.02 | 3.38 | 2.80 |
+| draw total | 21.83 | 2.79 | 23.76 | 6.07 | 20.28 | 16.83 |
+| view colour own | 57.69 | 7.36 | 60.81 | 15.53 | 54.48 | 45.20 |
 
 ### TIFF loading and disk block writes (`bench-io`)
 
@@ -351,7 +368,7 @@ The repository has three implementations of the machine. The test suite checks t
 |---|---|
 | `vm.c` | reference virtual machine in C |
 | `baremetal/` | assembly machines for QEMU, where the desktop runs: two 64-bit AArch64 kernels (the 864-byte one and `hexaforth-fast`, which decodes by table) and one 16-bit Thumb-2 kernel |
-| `rtl/` | synthesizable Verilog systems (`rtl/soc.v` for FPGAs and `rtl/soc_ula.v` for the 1979 multiplexed-bus board with the 40-pin `rtl/ula_vid_ring.v` video and 2-bit ring companion ULA), tested in Verilator and placed and routed for an ECP5 FPGA by `synth` |
+| `rtl/` | synthesizable Verilog systems (`rtl/soc.v` for FPGAs and `rtl/soc_ula.v` for the 1979 40-pin ULA board with `rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ttl_parts.v` and `rtl/ula_vid_ring.v`), tested in Verilator and placed and routed for an ECP5 FPGA by `synth` |
 
 Build options such as `KERNEL`, `kernel_size` and `build/kernel/` call those three assembly programs kernels because QEMU boots them. "The kernel" means the first 4KB of the Forth image everywhere else in the tree.
 
@@ -414,7 +431,7 @@ The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flo
 Verilator compiles `rtl/soc.v` and `rtl/soc_ula.v` into cycle-accurate whole-machine executables for automated tests (`rtl/tb_soc.cpp`), contended benchmarks (`bench-scanout`) and interactive SDL2 desktop sessions (`rtl/tb_sdl.cpp`):
 
 - **Pin-level I/O:** `rtl/tb_sdl.cpp` and `rtl/tb_soc.cpp` drive `rtl/soc.v` and `rtl/soc_ula.v` through their top-level pins. The harnesses clock 11-bit PS/2 Set-2 frames with odd parity onto `ps2_clk` and `ps2_data`, step two-axis Gray-code quadrature pulses on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn`, throttle 16-bit floppy words on `disk_*`, and bridge terminal bytes on `tx_*` and `rx_*`. `rtl/tb_sdl.cpp` writes dirty drive-0 blocks back to the disk image on exit.
-- **1979 40-pin companion ULA board (`rtl/soc_ula.v`, `rtl/ula_vid_ring.v`):** `rtl/soc_ula.v` connects the 16-bit CPU, a `74S373` transparent address latch, single-port 128KB memory and `rtl/ula_vid_ring.v` across one shared 16-bit multiplexed `AD[15:0]` bus. `rtl/ula_vid_ring.v` divides the 15.6672 MHz dot crystal onto `clk_out` (`DIV=4` for 3.92 MHz cycle-stealing DRAM or `DIV=13` for 1.205 MHz two-phase zero-stall DRAM), scans out 512 by 342 video at 60.15 Hz, and hosts the 10-pin 2-bit parcel ring in flip-flops (`0` internal RAM blocks and 38 signal pins plus `VCC` and `GND`, checked by `gates`).
+- **1979 40-pin ULA workstation board (`rtl/soc_ula.v`, `rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ula_vid_ring.v`, `rtl/ttl_parts.v`):** `rtl/soc_ula.v` wires four 40-pin 4-bit Datapath Slice ULAs, one 40-pin Control ULA, eight `2148` `1K×4` stack SRAMs, four `74LS193` stack counters, `74S373` transparent address latches, single-port 128KB memory and `rtl/ula_vid_ring.v` across one shared 16-bit multiplexed `AD[15:0]` bus. The identical unparameterized `rtl/ula_slice4.v` and `rtl/ula_ctrl.v` modules also build 8-slice 32-bit and 16-slice 64-bit CPUs (`rtl/tb_ula.cpp`). `rtl/ula_vid_ring.v` divides the crystal onto `clk_out` (`DIV=4` or `DIV=13`), scans out 512 by 342 video at 60.15 Hz, and hosts the 10-pin 2-bit parcel ring. `gates` verifies zero internal RAM blocks, zero hardware multipliers, zero transparent latches and 38 signal pins plus `VCC` and `GND` on all three 40-pin ULA designs.
 - **Interactive desktop and cold ROM boot:** `verilog-demo-16` and `verilog-demo-boot-16` run the 16-bit single-port `rtl/soc.v` machine (128KB RAM, 512 by 342 @ 60.15 Hz `rtl/hf_video.v` scanout) at 1.2 MHz and a 40 KB/s floppy rate. `verilog-demo-boot-16` starts with only the 4KB `forth/ring-disk.fs` ROM in memory and compiles the desktop and menu applications over the parcel ring from floppy blocks. `verilog-demo` and `verilog-demo-boot` run the 64-bit 768 by 576 `rtl/soc.v` machine the same way.
 - **Raster scanout and SDL2 presentation:** `rtl/hf_video.v` runs full raster scanout and memory cycle-stealing on every clock and double-buffers completed frames on `vsync`. `rtl/tb_sdl.cpp` latches coherent frames on dirty `key` and `key?` polls (`0xe0` and `0xe1`, matching QEMU's `ramfb` bridge) by default to avoid mid-refresh strobe across 40 KB/s floppy reads. `F12` and `--raw-crt` switch the window live to the raw 60.15 Hz `rtl/hf_video.v` scanout buffer.
 
@@ -427,7 +444,7 @@ Verilator compiles `rtl/soc.v` and `rtl/soc_ula.v` into cycle-accurate whole-mac
 - The 64-bit, 32-bit and 16-bit suites check the nucleus prompt, comments and disk blocks loaded as source, clipping regions, every drawing primitive, the TIFF reader and the Atkinson dither against pixel-exact C models.
 - Desktop tests drive scripted keyboard and pointer sessions against expected screen bitmaps and check Shufflepuck Cantina frame by frame against a pixel-exact C model (`test/game_test.c`).
 - Each of the three assembly kernels runs 8,000 differential test cases against `vm.c`, boots the prebuilt desktop on QEMU for screen checks, and boots again from only its 4KB ROM and a floppy to verify self-hosted compilation of the desktop and menu applications.
-- The Verilog CPU, `rtl/soc.v` and `rtl/soc_ula.v` run the differential test cases, a typed Forth session, millisecond clock checks (`verilog-ula-clock-16`), wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`, `verilog-ula-video-16`, `verilog-ula-video-16-div13`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-ula-ipl-16`), full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`, `verilog-ula-desktop-16`), and an SDL2 raster, mouse and PS/2 keyboard desktop self-test (`verilog-sdl-64`, `verilog-sdl-16`, `verilog-ula-sdl-16`).
+- The Verilog CPU, the 4-, 8- and 16-slice 40-pin ULA CPUs (`verilog-cases-ula-c16`, `verilog-cases-ula-c32`, `verilog-cases-ula-c64`), `rtl/soc.v` and `rtl/soc_ula.v` run the differential test cases, typed Forth sessions (`verilog-session-ula-c16`, `verilog-session-ula-c32`, `verilog-session-ula-c64`), millisecond clock checks (`verilog-ula-clock-16`), wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`, `verilog-ula-video-16`, `verilog-ula-video-16-div13`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-ula-ipl-16`), full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`, `verilog-ula-desktop-16`), and an SDL2 raster, mouse and PS/2 keyboard desktop self-test (`verilog-sdl-64`, `verilog-sdl-16`, `verilog-ula-sdl-16`).
 - `kernel_test` verifies that every word in the kernel ROM is reachable.
 
 `MODEL.md` specifies the machine. Every test checks the assembly kernels and the Verilog against `vm.c`. `CLAUDE.md` documents the profiling and code-size report targets (`profile`, `peephole`, `pairs`, `phrases`, `subtracts` and `examine`).
