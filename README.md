@@ -1,16 +1,16 @@
 # hexaforth
 
-Hexaforth is a stack machine with control-word instructions, a self-hosting Forth operating system and QuickDraw-style desktop, and the synthesizable Verilog for the CPU. Its instruction set follows the Novix NC4016 and James Bowman's J1.
+Hexaforth is a stack machine with control-word instructions, a self-hosting Forth operating system and QuickDraw-style desktop, and synthesizable Verilog for the CPU, raster video scanout and peripheral ring. Its instruction set follows the Novix NC4016 and James Bowman's J1.
 
 ![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png)
 
 The 16-bit machine has 65,536 cells (128KB in all) and a 512 by 342 monochrome display in main memory:
 
-- **7,326 gates with a hardware multiplier (6,365 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 core (`tv80`, 9,868) and under a third of a 68000 core (`fx68k`, 23,423) in the same pass (`gates`). Each figure counts the CPU's registers as flip-flops and excludes RAM and microcode ROM blocks.
+- **7,593 gates with a hardware multiplier (6,575 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 core (`tv80`, 9,868) and under a third of a 68000 core (`fx68k`, 23,423) in the same pass (`gates`). The 512-by-342 raster video scanout (`rtl/hf_video.v`) adds 638 gates. Each figure counts registers as flip-flops and excludes RAM and microcode ROM blocks.
 - **1.2 MHz interactive floor (833 ns cycle):** `demo` throttles QEMU to 1 MIPS (an Apple II-era ~1 MHz clock, 1.06 to 1.36 clocks per instruction) and a 40 KB/s 8-inch floppy. That floor draws a 48-character line in 24.1 ms, fills a 400-by-200 pattern rectangle in 36.3 ms, scrolls a 400-by-256 region in 75.1 ms, and runs a 3D Shufflepuck frame in 6.5 to 10.5 ms (`bench-draw`, `playing-16`).
-- **Target clocks:** The TTL design targets 10 to 14 MHz. `synth` places and routes the 64-bit system at 27.49 MHz on an ECP5 FPGA.
-- **4KB Forth kernel ROM:** The Macintosh 128K had 64KB of ROM outside its 128KB of RAM without a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space, does not have graphics or windowing code, and provides the interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader and the disk bootstrap.
-- **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, regions, proportional fonts, the window manager, the peephole optimizer and the applications compile to 43,120 bytes across 1,719 words (smaller than the Macintosh's 64KB ROM). A machine booted from its 4KB ROM searches block-0 typed file directories across floppies (binary, Forth source, menu applications and data files) to compile the desktop and on-demand menu applications (`demo-boot-16`, `forth/files.fs`, `doc/disk.md`).
+- **Target clocks:** The TTL design targets 10 to 14 MHz. `synth` places and routes the complete 64-bit `rtl/soc.v` system (CPU, 256KB block RAM, raster video scanout, and the 16-bit parcel ring with terminal, block disk, PS/2 keyboard and quadrature mouse stations) at 29.75 MHz on an ECP5 FPGA.
+- **4KB Forth kernel ROM:** The Macintosh 128K had 64KB of ROM outside its 128KB of RAM without a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space, does not have graphics or windowing code, and provides the interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader and the disk bootstrap (`3,522` bytes with `forth/port-disk.fs`, or `3,828` bytes with the parcel-ring driver `forth/ring-disk.fs`).
+- **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, regions, proportional fonts, the window manager, the peephole optimizer and the applications compile to 43,338 bytes across 1,727 words (smaller than the Macintosh's 64KB ROM). A machine booted from its 4KB ROM searches block-0 typed file directories across floppies (binary, Forth source, menu applications and data files) to compile the desktop and on-demand menu applications (`demo-boot-16`, `verilog-desktop-ring-16`, `forth/files.fs`, `doc/disk.md`).
 
 One instruction takes its input from a stack or memory, runs an ALU operation, sends the result to a stack or memory, and moves both stacks in one clock. A memory read or a shift adds one clock. A subroutine return folds into the instruction and does not add a clock. A 68000 instruction takes at least four clocks and often twelve or more.
 
@@ -31,15 +31,15 @@ Two pixel-checked benchmarks compare the synthesized Verilog CPUs against a Moto
 
 - **Macintosh QuickDraw (`bench-draw`, `bench-m68k`):** Compiled Forth on the 16-bit CPU runs 14,400 characters of text, 100 pattern fills and 30 region-clipped scrolls in **15.75M clocks** (1.97 seconds at 8 MHz, `LAT=1`). Bill Atkinson's original 68000 QuickDraw assembly takes **39.33M clocks** with `srcCopy` text (4.92 seconds at 8 MHz) and **33.73M clocks** with `srcOr` text (4.22 seconds) for the identical 175,104 pixels.
 - **512 by 512 colour Mandrill dither (`bench-dither`, `bench-io`, `bench-m68k`):** The 16-bit CPU multiplies RGB weights per pixel and dithers in **28.7M clocks** without the TIFF read (3.59 seconds at 8 MHz, `LAT=1`) or **30.5M clocks** including 771 1KB sliding-window block reads (3.81 seconds). Hand-written 68000 assembly starting from unpacked RAM and precomputed RGB tables takes **63.2M clocks** (7.90 seconds at 8 MHz).
-- **1984 DRAM parity and SRAM scaling (`doc/hardware.md`):** Sixteen 150 ns `4164-15` DRAMs as in the Macintosh 128K cycle at 3.6 to 3.8 MHz and run those 16-bit benchmarks on par with the 8 MHz 68000 (4.15 seconds on drawing and 7.5 to 7.9 seconds on the dither). Sixteen 100 ns `HM6264-10` 8K-by-8 static RAMs run the full 8 MHz in one clock per access for more than twice the 68000's speed.
+- **1984 single-port DRAM parity and SRAM scaling (`bench-scanout`, `doc/hardware.md`):** Simulating `rtl/soc.v` with single-port RAM contention, live 60.15 Hz raster video scanout (`rtl/hf_video.v`) and 16-bit parcel-ring disk transfers runs the QuickDraw benchmark in **5.51 seconds** at 3.7 MHz (150 ns `4164-15` DRAM, on par with a video-contended Macintosh 128K) and **2.30 seconds** at 8.0 MHz (100 ns `HM6264-10` static RAM).
 
 ## What it is meant to show
 
-- A 7,326-gate CPU throttled to 1.2 MHz and an 8-inch floppy runs a self-hosting graphical desktop in fewer synthesized gates than a Z80 (`tv80`) at a 1979 microcomputer clock.
-- A hardwired stack CPU under a third of the synthesized gates of a 68000 (`fx68k`) matches an 8 MHz 68000 on the Macintosh 128K's 150 ns DRAM and runs more than twice as fast on 1984 static RAM.
+- A 7,593-gate CPU throttled to 1.2 MHz and an 8-inch floppy runs a self-hosting graphical desktop in fewer synthesized gates than a Z80 (`tv80`) at a 1979 microcomputer clock.
+- A hardwired stack CPU under a third of the synthesized gates of a 68000 (`fx68k`) matches a Macintosh 128K on single-port 150 ns DRAM with live 60.15 Hz video scanout and runs more than twice as fast on 1984 static RAM.
 - Each ALU instruction acts directly as a hardware control word for the input mux, the ALU operation, the destination and both stack movements.
 - The same 16-bit instruction format and Forth source compile for 16-bit, 32-bit and 64-bit cells (`W` in `rtl/hexaforth.v`) without segment registers or new instruction encodings.
-- Control-word Forth keeps the system small through one-instruction calls and zero-byte folded returns. All 1,719 compiled words take 43,120 bytes (including 3,522 bytes for the ROM kernel and 2,292 bytes or 1,146 instructions for the eight-tool demand-paged HexaPaint), alongside an 864-byte 64-bit VM in AArch64 assembler.
+- Control-word Forth keeps the system small through one-instruction calls and zero-byte folded returns. All 1,727 compiled words take 43,338 bytes (including 3,522 bytes for the ROM kernel and 2,292 bytes or 1,146 instructions for the eight-tool demand-paged HexaPaint), alongside an 864-byte 64-bit VM in AArch64 assembler.
 
 The CPU targets TTL boards, FPGAs and TinyTapeout.
 
@@ -78,16 +78,27 @@ Named targets in the build print and check every figure below.
 - **Registers (counted):** Yosys maps every CPU's registers to flip-flops: Hexaforth's five top-of-stack cells (`T`, `N`, the cell under `N`, `R` and the cell under `R`), program counter and stack pointers, alongside the full register files of `tv80` and `fx68k`.
 - **Memories (excluded):** Yosys reports RAM and ROM blocks separately on every CPU. Hexaforth excludes the two stack RAMs below its five counted registers (256 cells deep by default for cooperative tasks, 1KB at 16 bits, parameterized by `DEPTH` in `rtl/hexaforth.v`). `fx68k` excludes its microcode and nanocode ROMs.
 - **Dedicated stack ports:** Separate SRAM ports serve those two stack RAMs on the model of the Novix NC4016 and J1a. Stack accesses do not contend with main memory (a Z80 or 68000 keeps its stack in main RAM).
-- **Datapath width and multiplier:** The 7,326-gate 16-bit CPU includes a three-cycle hardware multiplier (absent on the Z80) and matches the 68000's 16-bit ALU and 16-bit data bus (the 68000 sequences 32-bit operations in two passes through its 16-bit ALU). The 16,337-gate 32-bit CPU provides a single-pass 32-bit ALU, barrel shifter, multiplier and 32-bit bus in 70% of `fx68k`'s gates.
+- **Datapath width and multiplier:** The 7,593-gate 16-bit CPU includes a three-cycle hardware multiplier (absent on the Z80) and matches the 68000's 16-bit ALU and 16-bit data bus (the 68000 sequences 32-bit operations in two passes through its 16-bit ALU). The 16,762-gate 32-bit CPU provides a single-pass 32-bit ALU, barrel shifter, multiplier and 32-bit bus in 72% of `fx68k`'s gates.
 
 | CPU | Gates |
 |---|---|
-| hexaforth, 16-bit cells | 7,326 |
-| hexaforth, 16-bit cells without multiplier | 6,365 |
+| hexaforth, 16-bit cells | 7,593 |
+| hexaforth, 16-bit cells without multiplier | 6,575 |
 | Z80 (`tv80`) | 9,868 |
 | 68000 (`fx68k`) | 23,423 |
-| hexaforth, 32-bit cells | 16,337 |
-| hexaforth, 64-bit cells | 42,017 |
+| hexaforth, 32-bit cells | 16,762 |
+| hexaforth, 64-bit cells | 42,978 |
+
+`gates` also synthesizes the 16-bit raster video scanout and the 16-bit cut-through parcel ring stations in `rtl/soc.v` through the same pass (each station total includes its `rtl/hf_ring_tap.v` hop):
+
+| Peripheral module | Gates |
+|---|---|
+| `hf_video` (512 by 342 @ 60.15 Hz scanout) | 638 |
+| `hf_ring_host` (16-bit host adapter; 3 queue RAMs excluded) | 2,214 |
+| `hf_ring_term` (UART console station) | 981 |
+| `hf_ring_disk` (1KB block disk station) | 1,271 |
+| `hf_ring_kbd` (PS/2 Set-2 keyboard station; 1 table ROM excluded) | 1,637 |
+| `hf_ring_mouse` (5-wire quadrature mouse station) | 2,068 |
 
 ### Drawing speed against QuickDraw (`bench-draw`, `bench-m68k`)
 
@@ -168,6 +179,22 @@ The second table reports wall-clock time in seconds with every CPU clocked at 8 
 | colour, full size | 22.0 | 24.4 | 32.0 | 35.8 | 30.9 | 36.4 |
 | colour, half size | 11.9 | 13.3 | 17.6 | 19.3 | 17.7 | 20.3 |
 
+### Single-port RAM and live 60.15 Hz video scanout (`bench-scanout`)
+
+`bench-scanout` runs `bench/draw.fs` and `bench/view.fs` on the full 16-bit `rtl/soc.v` system (`SINGLE_PORT=1`) with `rtl/hf_video.v` scanning out the 512 by 342 framebuffer at 60.15 Hz (15.6672 MHz dot clock, 704 by 370 frame, 658,282 display word reads per second) and `forth/ring-disk.fs` transferring every disk block over the 16-bit parcel ring. `bench_check` verifies every display and disk-bitmap pixel:
+
+- **`8.0 MHz sp+vid` (100 ns `HM6264-10` static RAM):** Every active scanout read (`vreq`) and every CPU store (`we`) steals that clock's single memory access (`rbusy = vreq || we`).
+- **`3.7 MHz sp+vid` (150 ns `4164-15` DRAM, ~270 ns cycle):** The same single-port contention runs at the Macintosh 128K's DRAM cycle rate, where 658,282 scanout reads per second take 17.8% of memory cycles. A real Macintosh 128K loses alternate bus slots during 67.2% live scan (~5.5 to 6.0 MHz effective on the 7.83 MHz 68000, or ~5.6 to 6.6 seconds on QuickDraw and ~10.5 seconds on the dither).
+- **`1.2 MHz mux` (two-phase 833 ns cycle):** Two 416 ns DRAM phases inside one 833 ns clock serve video scanout in phase 0 without stalling the CPU and serve the CPU's single-port read or store in phase 1 (`rbusy = we`).
+
+| Work | 8MHz (M clk) | 8MHz stolen (M) | 8MHz (s) | 3.7MHz (M clk) | 3.7MHz stolen (M) | 3.7MHz (s) | 1.2MHz (M clk) | 1.2MHz (s) |
+|---|---|---|---|---|---|---|---|---|
+| draw text | 10.04 | 1.40 | 1.26 | 11.10 | 2.48 | 3.00 | 9.30 | 7.75 |
+| draw fills | 5.24 | 0.89 | 0.66 | 5.79 | 1.45 | 1.56 | 4.87 | 4.06 |
+| draw scrolls | 3.09 | 0.39 | 0.39 | 3.49 | 0.80 | 0.94 | 2.91 | 2.42 |
+| draw total | 18.37 | 2.68 | 2.30 | 20.37 | 4.73 | 5.51 | 17.08 | 14.23 |
+| view colour own | 38.83 | 5.41 | 4.85 | 43.12 | 10.03 | 11.65 | 36.39 | 30.32 |
+
 ### TIFF loading and disk block writes (`bench-io`)
 
 `bench/io.fs` isolates the disk and sliding-window work from dithering on the full desktop image at one-cycle (`LAT=1`) and two-cycle (`LAT=2`) memory latency. `bench_check` verifies the last row read of each TIFF in memory and all 32 blocks written back to the system disk:
@@ -195,9 +222,9 @@ The second table reports wall-clock time in seconds with every CPU clocked at 8 
 
 ### On an FPGA (`synth`)
 
-`synth` places and routes the 64-bit system for an 85k ECP5 at 15,836 LUTs, 1,039 flip-flops and 27.49 MHz. The 64-bit CPU dithers the full-size colour Mandrill in 0.76 seconds dither-only and 0.78 seconds with the TIFF read at 27.49 MHz (`LAT=1`).
+`synth` places and routes the 64-bit `rtl/soc.v` system (CPU, 256KB pseudo-dual-port block RAM, raster video scanout, and the 16-bit parcel ring with terminal, disk, PS/2 keyboard and quadrature mouse stations) for an 85k ECP5 at 17,539 LUTs, 1,989 flip-flops and 29.75 MHz. The 64-bit CPU dithers the full-size colour Mandrill in 0.70 seconds dither-only and 0.72 seconds with the TIFF read at 29.75 MHz (`LAT=1`).
 
-### Code size (`examine-16`)
+### Code size (`examine-16`, `examine-ring-16`)
 
 `examine-16` measures the compiled 16-bit desktop image (65,536 cells, 128KB, 512 by 342 display):
 
@@ -216,12 +243,12 @@ The second table reports wall-clock time in seconds with every CPU clocked at 8 
 | The paint program | 54 | 2,292 |
 | The decompiler and the Words window | 149 | 5,030 |
 | The menu's applications, compiled when they are picked | 29 | 662 |
-| The drivers of a virtio keyboard and pointer | 23 | 600 |
+| The virtio and parcel-ring input drivers | 31 | 818 |
 | Files on the disks, found by label, and the boot's console | 62 | 1,800 |
 | The compiler's peephole, on the machine | 113 | 3,690 |
-| Everything | 1,719 | 43,120 |
+| Everything | 1,727 | 43,338 |
 
-The dictionary has 696 names in 6,556 bytes at five bits per character. The prebuilt image does not include the games on the third floppy. `playing-16`, `playing-32` and `playing-64` measure `forth/shufflepuck.fs` from that floppy. A machine booted from disk (`demo-boot-16`, `demo-boot`) compiles a game from the menu and frees the game's working memory on close.
+The dictionary has 702 names in 6,622 bytes at five bits per character. Replacing `forth/port-disk.fs` in the 4KB ROM with the 16-bit parcel-ring block driver (`forth/ring-disk.fs`) brings the ROM kernel to 3,828 of 4,096 bytes (`examine-ring-16`). The prebuilt image does not include the games on the third floppy. `playing-16`, `playing-32` and `playing-64` measure `forth/shufflepuck.fs` from that floppy. A machine booted from disk (`demo-boot-16`, `demo-boot`) compiles a game from the menu and frees the game's working memory on close.
 
 ### The machine in AArch64 assembler (`size`)
 
@@ -317,7 +344,7 @@ The repository has three implementations of the machine. The test suite checks t
 |---|---|
 | `vm.c` | reference virtual machine in C |
 | `baremetal/` | assembly machines for QEMU, where the desktop runs: two 64-bit AArch64 kernels (the 864-byte one and `hexaforth-fast`, which decodes by table) and one 16-bit Thumb-2 kernel |
-| `rtl/` | synthesizable Verilog CPU, run in Verilator simulation and placed and routed for an ECP5 FPGA by `synth` |
+| `rtl/` | synthesizable Verilog system (`rtl/soc.v`: CPU, memory, monochrome raster video scanout, and the 16-bit parcel ring with UART terminal, block disk, PS/2 keyboard and quadrature mouse stations), tested in Verilator and placed and routed for an ECP5 FPGA by `synth` |
 
 Build options such as `KERNEL`, `kernel_size` and `build/kernel/` call those three assembly programs kernels because QEMU boots them. "The kernel" means the first 4KB of the Forth image everywhere else in the tree.
 
@@ -356,14 +383,15 @@ The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in 
   - Exposing `clip-rows` on that background window reads only the intersecting disk blocks into a 1KB scratch buffer and blits those rows through `copy-bits` without reloading the canvas.
 - **Shufflepuck Cantina** runs a full-screen 3D air-hockey game compiled from `forth/shufflepuck.fs` on the games floppy when picked from the menu.
 
-### The CPU (`rtl/`)
+### The CPU and system (`rtl/`)
 
 The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flops, deeper stack cells in two dedicated small RAMs, and multi-cycle shifts, memory reads and multiplies:
 
-- `rtl/hf_mem.v` provides one read port and one write port. A single-port memory borrows the bus for one extra cycle on stores (under 8% of dither clocks) just like data reads.
+- `rtl/hf_mem.v` maps main memory to one write port and one shared read port (`1W + 1R` block RAM on an FPGA). `rtl/hf_video.v` scans out the monochrome framebuffer onto `hsync`, `vsync`, `vde` and `vid_px` by borrowing one read cycle every `W` active pixels (`rbusy`). `SINGLE_PORT=1` models single-port SRAM or DRAM contention across scanout reads, CPU stores and instruction fetches.
 - `rtl/hexaforth.v` registers the memory read and write addresses and fetches the next instruction in parallel with the current instruction's ALU pass. Memory access time and ALU delay therefore do not add in series.
 - The two-cycle memory mode registers the fetched instruction and 28 predecoded mux-select bits in `ir` before the datapath and gives RAM the full clock period (`LAT=2`).
 - `HF_KROM` maps the kernel to a zero-wait ROM that saves jumps the extra cycle of two-cycle memory.
+- `rtl/soc.v` connects the CPU console ports and device cells `$5f0` through `$5f7` to a unidirectional 16-bit cut-through parcel ring (`rtl/hf_ring_host.v`, `rtl/hf_ring_tap.v`) with auto-numbered UART terminal (`rtl/hf_ring_term.v`), 1KB block disk (`rtl/hf_ring_disk.v`), PS/2 Set-2 keyboard (`rtl/hf_ring_kbd.v`) and 5-wire quadrature mouse (`rtl/hf_ring_mouse.v`) stations (`doc/hardware.md`).
 
 ## How it is tested
 
@@ -374,20 +402,16 @@ The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flo
 - The 64-bit, 32-bit and 16-bit suites check the nucleus prompt, comments and disk blocks loaded as source, clipping regions, every drawing primitive, the TIFF reader and the Atkinson dither against pixel-exact C models.
 - Desktop tests drive scripted keyboard and pointer sessions against expected screen bitmaps and check Shufflepuck Cantina frame by frame against a pixel-exact C model (`test/game_test.c`).
 - Each of the three assembly kernels runs 8,000 differential test cases against `vm.c`, boots the prebuilt desktop on QEMU for screen checks, and boots again from only its 4KB ROM and a floppy to verify self-hosted compilation of the desktop and menu applications.
-- The Verilog CPU runs the differential test cases and a typed Forth session against `vm.c` at all three cell widths, with one-cycle and two-cycle memory, and with the kernel in ROM.
+- The Verilog CPU and `rtl/soc.v` run the differential test cases, a typed Forth session, millisecond clock checks, wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`), and full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`).
 - `kernel_test` verifies that every word in the kernel ROM is reachable.
 
 `MODEL.md` specifies the machine. Every test checks the assembly kernels and the Verilog against `vm.c`. `CLAUDE.md` documents the profiling and code-size report targets (`profile`, `peephole`, `pairs`, `phrases`, `subtracts` and `examine`).
 
 ## Status
 
-`rtl/soc.v` is the starting point for a hardware build. The module wraps the CPU and memory with a clock, reset, handshake UART console and halt line. Parameters set the cell width, memory size, memory latency and `HF_KROM`. `synth` places and routes `rtl/soc.v` for an ECP5 FPGA and reports the achieved clock frequency.
+`rtl/soc.v` wraps the CPU, memory, millisecond clock, monochrome raster video scanout (`hsync`, `vsync`, `vde` and `vid_px`), and the 16-bit parcel ring with UART terminal, block disk, PS/2 Set-2 keyboard and 5-wire quadrature mouse stations (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`). Parameters set the cell width, memory size, memory latency, `SINGLE_PORT` contention and `HF_KROM`. `synth` places and routes `rtl/soc.v` for an ECP5 FPGA and reports the achieved clock frequency.
 
-A physical machine requires three additional parts:
-
-- Video scanout hardware must drive a display from the bitmap in main memory.
-- Keyboard, pointer and disk interfaces need Forth drivers for physical hardware. The repository's drivers target QEMU devices. `DESKTOP.md` specifies each driver interface.
-- A board must connect the CPU, memory and devices.
+A physical build still requires pin constraints and a board (or FPGA carrier, level shifters and drive interface) to wire `rtl/soc.v` to physical memory, a monitor, storage media, a PS/2 keyboard and a quadrature mouse.
 
 ## History
 

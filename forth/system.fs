@@ -53,6 +53,7 @@ include wm.fs           \ windows, pointer, event loop
 meta 1 sys-page target
 
 require virtio.fs      \ what the drivers of virtio devices share
+require ring.fs        \ and of stations on the ring
 
 \ ---- page 1 again
 

@@ -147,6 +147,10 @@ struct Machine {
     void tick() {
         top.rdata = rdata;
         top.rpre = LAT == 2 ? rnext : rdata;
+        top.rbusy = 0;
+        top.dev_rdata = 0;
+        top.dev_rready = 1;
+        top.dev_wready = 1;
         top.msecs = (cycles - started) / MSEC;      // as soc.v counts them
         top.tx_ready = 1;
         top.rx_valid = in_at < in.size();

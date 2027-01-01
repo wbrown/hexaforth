@@ -40,8 +40,8 @@
 //     0xe1 read    true if a byte is waiting
 //     0xe2 read    the milliseconds since the machine started (msecs)
 //     0xc0 write   latch the number of a device cell
-//     0xc1 read    the latched device cell, which is 0: there are no devices
-//     0xc1 0xc2 0xc3 write   dropped, for the same reason
+//     0xc1         read or write the latched device cell (waits on dev_ready)
+//     0xc2 0xc3 write   ignored when no DMA device uses them
 //     0xd0 0xd1    read or set the data / return stack depth
 
 module hexaforth #(
@@ -55,9 +55,8 @@ module hexaforth #(
 
     // Read port: the address of a cell out, the cell back the next cycle.
     // For an instruction rslot says which of the cell's instructions is
-    // wanted, and it comes back in the low 16 bits.  rok is low for a read
-    // of a device cell (port 0xc1), which the memory answers with zero:
-    // this machine has no devices.
+    // wanted, and it comes back in the low 16 bits.  rbusy holds off new
+    // reads when another requester or a single-port store owns the memory.
     output reg  [W-1:0] raddr,
     output reg  [1:0]  rslot,
     output reg         rok,
@@ -65,11 +64,21 @@ module hexaforth #(
     // With LAT = 2, the memory's output before its register: what rdata
     // will be in the next cycle.  The instruction register loads from it.
     input  wire [W-1:0] rpre,
+    input  wire        rbusy,
 
     // Write port: a whole cell.
     output reg  [W-1:0] waddr,
     output reg         we,
     output reg  [W-1:0] dwdata,
+
+    // Device cells, reached through ports 0xc0 and 0xc1 (MODEL.md).
+    output wire [W-1:0] dev_addr,
+    output reg         dev_re,
+    output reg         dev_we,
+    output wire [W-1:0] dev_wdata,
+    input  wire [W-1:0] dev_rdata,
+    input  wire        dev_rready,
+    input  wire        dev_wready,
 
     output reg         tx_valid,
     output wire [7:0]  tx_data,
@@ -254,8 +263,7 @@ module hexaforth #(
 
     // Port numbers are small: compare the low byte once the rest is zero.
     wire        in_small = in_ctl[W-1:8] == 0;
-    wire        dev_port = in_small && in_ctl[7:0] == 8'hc1;
-    wire        need_b   = is_alu && (alu_op == 4'd14 || (alu_op == 4'd15 && dev_port));
+    wire        need_b   = is_alu && alu_op == 4'd14;
     wire        is_shift = is_alu && (alu_op == 4'd12 || alu_op == 4'd13);
     wire        is_mul   = is_alu && alu_op == 4'd7;
     wire [1:0]  slow_need = is_mul ? 2'd2 : is_shift ? 2'd1 : 2'd0;
@@ -274,7 +282,7 @@ module hexaforth #(
             8'he0: io_in = {{(W-8){1'b0}}, rx_data};
             8'he1: io_in = {W{rx_valid}};
             8'he2: io_in = msecs;
-            8'hc1: io_in = b_now;
+            8'hc1: io_in = dev_rdata;
             8'hd0: io_in = {{(W-8){1'b0}}, dsp};
             8'hd1: io_in = {{(W-8){1'b0}}, rsp};
             default: ;
@@ -313,6 +321,8 @@ module hexaforth #(
     wire        port_small = port[W-1:8] == 0;
     wire        tx_wr   = io_wr && port_small && port[7:0] == 8'hf1;
     wire        rx_rd   = is_alu && alu_op == 4'd15 && in_small && in_ctl[7:0] == 8'he0;
+    wire        dev_wr  = io_wr && port_small && port[7:0] == 8'hc1;
+    wire        dev_rd  = is_alu && alu_op == 4'd15 && in_small && in_ctl[7:0] == 8'hc1;
 
     // ------------------------------------------------- next state values
     wire [W-1:0] lit = {{(W-12){1'b0}}, ins[11:0]} << (ins[13:12] * 12);
@@ -369,15 +379,17 @@ module hexaforth #(
     // can always be used as they arrive.
     wire ready     = running && have_cur && !is_halt;
     wire wr_busy   = we;                        // a store is landing this cycle
+    wire port_busy = wr_busy || rbusy;
     wire rd_flying = LAT == 2 && (k1 == K_A || k1 == K_B);
     wire a_here    = have_a || (arr == K_A && !ab_op);
     wire a_ok      = !need_a || a_here;
     wire b_here    = have_b || arr == K_B;
     wire b_ok      = !need_b || b_here;
-    wire want_a    = ready && need_a && !a_here && arr != K_A && !rd_flying && !wr_busy;
-    wire want_b    = ready && a_ok && !b_ok && !rd_flying && !wr_busy;
+    wire want_a    = ready && need_a && !a_here && arr != K_A && !rd_flying && !port_busy;
+    wire want_b    = ready && a_ok && !b_ok && !rd_flying && !port_busy;
     wire want_slow = ready && a_ok && b_ok && slow_cnt != slow_need;
-    wire waiting   = (tx_wr && !tx_ready) || (rx_rd && !rx_valid);
+    wire waiting   = (tx_wr && !tx_ready) || (rx_rd && !rx_valid) ||
+                     (dev_rd && !dev_rready) || (dev_wr && !dev_wready);
     wire execute   = ready && a_ok && b_ok && !want_slow && !waiting;
 
     // An instruction that does not fall through to the next one: what was
@@ -429,7 +441,7 @@ module hexaforth #(
 
     wire       in_rom    = jump ? rom_b : rom_s;
     wire       issue_rom = room && in_rom;
-    wire       issue  = room && !in_rom && !want_a && !want_b;
+    wire       issue  = room && !in_rom && !want_a && !want_b && !rbusy;
     wire [1:0] kreq   = want_a ? K_A : want_b ? K_B : issue ? K_INS : K_NONE;
 
     // Instructions arriving at this clock edge when there is no jump,
@@ -451,13 +463,12 @@ module hexaforth #(
     always @* begin
         raddr = fetch >> ISB;  rslot = fetch[1:0] & SLOTS;  rok = 1;
         if (want_a) begin raddr = is_vf ? vaddr : T;  rslot = 0; end
-        else if (want_b) begin
-            raddr = in_ctl;  rslot = 0;
-            rok = alu_op == 4'd14;
-        end
+        else if (want_b) begin raddr = in_ctl;  rslot = 0; end
     end
 
     assign tx_data = out[7:0];
+    assign dev_addr = ioa;
+    assign dev_wdata = out;
     assign dbg_t = T;  assign dbg_n = N;  assign dbg_r = R;
     assign dbg_dsp = dsp;  assign dbg_rsp = rsp;  assign dbg_exec = execute;
 
@@ -466,6 +477,8 @@ module hexaforth #(
     always @* begin
         tx_valid = execute && tx_wr;
         rx_ready = execute && rx_rd;
+        dev_re   = execute && dev_rd;
+        dev_we   = execute && dev_wr;
     end
 
     always @(posedge clk) begin
@@ -548,6 +561,7 @@ module hexaforth #(
             k1 <= kreq;
             k2 <= (k1 == K_A || k1 == K_B) ? k1 : K_NONE;
             if (issue || issue_rom) fpc <= fetch + 1;
+            else if (jump) fpc <= pc_next;
             if (arr == K_A) begin a_val <= rdata;  have_a <= 1; end
             if (arr == K_B) begin b_val <= rdata;  have_b <= 1; end
 

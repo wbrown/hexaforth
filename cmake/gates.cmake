@@ -66,6 +66,25 @@ tee -o ${GB}/${LABEL}.stat stat
         gates(hexaforth-${CELL}-no-multiplier IN ${RTL} TOP hexaforth READ ${READ} AFTER rtl/hexaforth.v NO_MULTIPLIER)
     endforeach()
 
+    gates(hf-video-16 IN ${RTL} TOP hf_video
+          READ "read_verilog hf_video.v" "chparam -set W 16 hf_video"
+          AFTER rtl/hf_video.v)
+    gates(hf-ring-host-16 IN ${RTL} TOP hf_ring_host
+          READ "read_verilog hf_ring_host.v" "chparam -set W 16 hf_ring_host"
+          AFTER rtl/hf_ring_host.v)
+    gates(hf-ring-term IN ${RTL} TOP hf_ring_term
+          READ "read_verilog hf_ring_tap.v hf_ring_term.v"
+          AFTER rtl/hf_ring_tap.v rtl/hf_ring_term.v)
+    gates(hf-ring-disk IN ${RTL} TOP hf_ring_disk
+          READ "read_verilog hf_ring_tap.v hf_ring_disk.v"
+          AFTER rtl/hf_ring_tap.v rtl/hf_ring_disk.v)
+    gates(hf-ring-kbd IN ${RTL} TOP hf_ring_kbd
+          READ "read_verilog hf_ring_tap.v hf_ring_kbd.v"
+          AFTER rtl/hf_ring_tap.v rtl/hf_ring_kbd.v)
+    gates(hf-ring-mouse IN ${RTL} TOP hf_ring_mouse
+          READ "read_verilog hf_ring_tap.v hf_ring_mouse.v"
+          AFTER rtl/hf_ring_tap.v rtl/hf_ring_mouse.v)
+
     source_fetched(tv80 https://github.com/hutch31/tv80 66a131c38d05ef58b3d8c4f1507a72e6e4aa5d65 ${GB}/tv80)
     gates(z80-tv80 IN ${GB}/tv80/rtl/core TOP tv80s
           READ "read_verilog tv80s.v tv80_core.v tv80_alu.v tv80_mcode.v tv80_reg.v"

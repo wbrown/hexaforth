@@ -252,7 +252,7 @@ All of that is built only when a target needs it:
 | `screenshot` | regenerates the README's picture of the desktop (`doc/desktop.png`) |
 | `hello` | types `doc/hello.fs` at the reference VM |
 | `seen` | builds the tools that show a machine's display from the memory the reference VM writes (`screen`, `png`) |
-| `bench`, `gates` | the benchmarks, and the CPU's size |
+| `bench`, `bench-scanout`, `gates` | the benchmarks, single-port scanout contention, and the synthesized gate counts |
 | `run`, `demo`, `demo-boot`, `demo-test`, `demo-time`, `size` | use the kernel that `KERNEL`, `STRICT`, `SCALE`, `MIPS` and `DISK` select (`cmake -DMIPS=5 build/cmake`). `demo-boot` starts the machine with only its ROM in memory, and the machine reads its image from the disk, compiles its desktop from the source there, and compiles each application when it is picked |
 | `run-16`, `demo-16`, `demo-boot-16` | the same as `run`, `demo` and `demo-boot`, for the machine with 16-bit cells on its own kernel. `run-16` starts from its ROM and a disk. The two demos take `STRICT`, `SCALE`, `MIPS` and `DISK` |
 | `synth` | synthesizes the Verilog and reports the result |
@@ -400,6 +400,8 @@ The target `check` runs every test CMake has (`ctest`). It prints one line for e
 | `qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display`, `qemu-hexaforth-thumb-rom-display-strict` | the same checks on QEMU, with each kernel started with only its ROM in memory. The machine reads its image from the disk through the driver in that ROM, and compiles the desktop from its source there, and then each application as the checks pick it from the menu. This is the only test of the desktop on the fast kernel and on the 16-bit one |
 | `verilog-cases-c64` and `verilog-session-c64` (and `c32`, `c16`; each with `-lat2`, for two-cycle memory; and `c64-lat2-krom`, with the kernel in a ROM), and `verilog-memory` | the Verilog against `vm.c`, on the cases and on a session typed at the nucleus |
 | `verilog-clock-c64`, and the same test for each other way the CPU is built | the clock of `soc.v`: `rtl/clock.fs` reads it many times, and each reading is compared with the cycles run |
+| `verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp` | raster video scanout on `soc.v`: `rtl/video.fs` draws on `vm.c` and on `soc.v`, and `tb_soc` reconstructs the frame from `hsync`, `vsync`, `vde` and `vid_px` and compares every pixel |
+| `verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-desktop-ring`, `verilog-desktop-ring-16` | `soc.v` started from its ROM alone (`forth/ring-disk.fs`): diskless IPL over the ring terminal, and cold boot from disk over the parcel ring with PS/2 keyboard, quadrature mouse, disk writeback and CRT scanout checks |
 | `builds` | compares the image with the image built with the peephole off. Every straight-line run must leave what the plain run leaves, and every call, jump and branch must go where the plain one goes. It fails if the two images have the same number of instructions, because then the plain build is incomplete. `check` runs it, and it is to be run after any change to a compiler or a peephole |
 
 Each machine in `util/machines`, with 64-bit, 32-bit and 16-bit cells and each with a display and `STRICT`, has tests of the prompt, comments and a block read as source, the machine started from its ROM and a disk, the desktop, the drawing words, regions, the dither and the TIFF reader (`prompt-32`, `boot-16`, `desktop-16`, `display-64-3`). The desktop's checks run a second time on the machine started from its ROM alone, which reads its image from the disk, starts with an empty desktop, and compiles each application from its source there as the checks pick it from the menu (`desktop-booted-16`). A test that uses random input runs once for each seed, the seed is the last part of its name, and the CMake option `SEEDS` selects the seeds. Code is cell-size safe only if these tests have run it.
@@ -566,7 +568,7 @@ The profile and the other reports:
 | `cross.fs` | the cross-compiler. It reads the machine from `basewords.fs` and derives the rest. It has the addresses of data, bulk, headers and code pages (`data-base`, `hdr-base`, `code-base`, `code-size`), which differ with the machine's size; headers and labels, and the search order of the image's headers (`headers-ordered`); the record of redefined names (`.shadows`); the peephole and the inlining of small words; and the tables of names |
 | `loops.fs`, `refused-if.fs`, `refused-then.fs`, `refused-into.fs`, `refused-empty.fs`, `shadowed.fs` | test programs for `cross.fs`, separate from the system. `loops.fs` has control structures that must compile as the standard defines them (the test `loops`), `cross.fs` must refuse the four `refused` programs (the tests named for them), and `shadowed.fs` is the program of the test `shadows` |
 | `nuc.fs` | the nucleus: the kernel on page 0, the interpreter and compiler, the dictionary, and tasks (`spawn`, `pause`). After the kernel it includes `join.fs`, the first thing on page 1, then `chars.fs`, and then `system.fs` if the machine has a display. It includes the file `ROM` names into its ROM. At its end are its words that are in the upper half of the kernel's page and outside the ROM, with the test a word must pass before it is put there |
-| `port-disk.fs`, `virt-disk.fs` | a machine's own part of its ROM, which is the driver for the disk the machine starts from. Each defines `disk?`, which the nucleus calls. `port-disk.fs` drives the controller at ports `$b0`-`$b2`. `virt-disk.fs` is for QEMU's virt, and includes `virtio-disk.fs`, the driver for a virtio block device, one source for every cell size. `virt-disk.fs` also has, in the upper half of the kernel's page, the words that reach that machine's other disks with the same driver, each disk being a device of its own |
+| `port-disk.fs`, `virt-disk.fs`, `ring-disk.fs` | a machine's own part of its ROM, which is the driver for the disk the machine starts from. Each defines `disk?`, which the nucleus calls. `port-disk.fs` drives the controller at ports `$b0`-`$b2`. `virt-disk.fs` is for QEMU's virt, and includes `virtio-disk.fs`, the driver for a virtio block device, one source for every cell size. `virt-disk.fs` also has, in the upper half of the kernel's page, the words that reach that machine's other disks with the same driver, each disk being a device of its own. `ring-disk.fs` drives the parcel ring's block disk station (`rtl/hf_ring_disk.v`) |
 | `reg.fs` | the four words a driver reaches a device's cells with (`MODEL.md`, The ports): two read and write a device cell, and two give the device the address of a cell of memory. The ROM's driver requires it if it needs them, and `machine.fs` requires it on every machine |
 | `virtio.fs` | what the driver of any virtio device needs, one source for every cell size: whether a device of a kind is there (`vkind?`), the words that start one and tell it of a request (`vstarted`, `vtold`), and the places a device can be (`vdevs`, `vdev-next`). It is in every machine's image. QEMU's ROM has it, because the disk's driver requires it, and `system.fs` requires it for the others. A machine without devices reads zero in those places, so the drivers find none there |
 | `join.fs` | the nucleus's own peephole, for text typed at the prompt and for source read from blocks (described below) |
@@ -613,7 +615,8 @@ Each compiler implements these in its own way:
 | `machine.fs` | a device's cells through the ports (`reg.fs`), the clock (`msecs`), and memory above the image (`halloc`, `hwork`, `hgive`; `DESKTOP.md`, Memory) |
 | `blocks.fs` | the block interface, built on the kernel's vectors `'blk-read` and `'blk-write`: `block`, `cblock`, `blk-read`, `load` (which reports where an error in a block happened), `thru` and `.(`. When a definition in a block runs off its page of code, `reading` compiles it a second time on another page, and zeroes what it compiled on the page it ran off, so a block's code fills a page almost to its end, where typed source keeps a kilobyte in reserve (`cpr`, `nuc.fs`) |
 | `files.fs` | finds what is on the disks by label, and has `header` (described below) |
-| `virtio-input.fs` | the driver for virtio keyboards and pointers, which QEMU has, one source for every cell size. Every machine compiles it. `input-init` throws -37 where there is none |
+| `ring.fs` | the parcel ring's host-adapter registers, station enumeration and frame helpers. `ring-disk.fs` requires it in a ring ROM, and `system.fs` requires it on every machine |
+| `virtio-input.fs` | the driver for virtio keyboards and pointers on QEMU and for parcel-ring keyboard and mouse events on `soc.v`, one source for every cell size. Every machine compiles it. `input-init` throws -37 where neither is present |
 | `display.fs` | the display and all drawing on it: the port, fills, `copy-bits`, fonts and text |
 | `mono.fs`, `sans.fs` | one font each |
 | `spin.fs` | the disk light's glyphs |
@@ -657,10 +660,12 @@ Each compiler implements these in its own way:
 
 | File | What it is |
 |---|---|
-| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the two together with the clock's counter. The test benches are here too |
-| `tb.cpp` | the test bench, which also times a piece of work. Its top explains how marks are made and how it serves as a disk |
-| `session.fs` | the text typed at the nucleus on the Verilog and on `vm.c`. `test/session_test.c` compares the two outputs |
-| `clock.fs` | the text that reads the clock of the whole system (`tb_soc.cpp`) |
+| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the complete system with the clock counter, raster video scanout and parcel ring |
+| `hf_video.v` | monochrome raster video scanout from main memory onto `hsync`, `vsync`, `vde` and `vid_px` |
+| `hf_ring_tap.v`, `hf_ring_host.v` | the shared cut-through station tap and the host adapter on the parcel ring |
+| `hf_ring_term.v`, `hf_ring_disk.v`, `hf_ring_kbd.v`, `hf_ring_mouse.v` | the UART terminal, block disk, PS/2 keyboard and quadrature mouse stations on the parcel ring |
+| `tb.cpp`, `tb_soc.cpp`, `tb_mem.cpp` | the test benches for the CPU, the complete system and the memory |
+| `session.fs`, `clock.fs`, `video.fs` | the texts typed at the Verilog for `session_test.c`, the clock check and the raster video scanout check |
 | `synth.c` | reports the result of a synthesis |
 
 ### The documents, in `doc/`
@@ -677,7 +682,7 @@ Each compiler implements these in its own way:
 | `dictionary.md` | how a name is found, the dictionary's chains, what a search costs and which target reports that, what reads a header, and the changes to the dictionary that are held back: what each is, what it would change, and the room it needs in the ROM |
 | `fields.md` | the fields of a cell: how an instruction or a character is fetched from a cell and stored in one, what a boot spends on that and which targets report it, and the ways to spend less, in the order they are worked |
 | `local-llm-models.md` | running a model served on the same machine as an agent in this tree: the inference server and `omp`, how each is set up, which model finishes a task and how the others did on it, the sampling and reasoning settings for each model, what each server does with a request's fields, and how well a model reads a cell printed with its leading zeros and without them |
-| `hardware.md` | the machine as chips: how deep other Forths' stacks are, where a stack can be kept and what each place costs, the pin count, how the CPU divides among several chips, what the parts cost, how a disk drive or a keyboard would reach the machine, and a controller for each device built from the same CPU. It is notes of what was looked up and worked out, with all of it still to be built |
+| `hardware.md` | the machine as chips: how deep other Forths' stacks are, where a stack can be kept and what each place costs, video scanout and memory contention, the pin count, how the CPU divides among several chips, what the parts cost, the parcel ring, and a controller for each device built from the same CPU |
 | `superoptimizations.md` | each way the machine's work has been made shorter or faster, by hand or by the tools: where it is used, what it replaced, why in the machine's terms, and the commit that measured it. It also has what the search for shorter sequences (`bench/shorter.c`) has found: each loop turn before and after, with the stacks |
 
 ## Writing a program for the cross-compiler

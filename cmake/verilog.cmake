@@ -96,6 +96,13 @@ function(verilog_cell CELL)
     add_custom_target(verilog-${CELL} DEPENDS ${RB}/cases-${CELL}.bin ${RB}/session-${CELL}.out)
 endfunction()
 
+set(SOC_VERILOG soc.v hexaforth.v hf_mem.v hf_video.v
+                hf_ring_tap.v hf_ring_host.v hf_ring_term.v
+                hf_ring_disk.v hf_ring_kbd.v hf_ring_mouse.v)
+set(SOC_RTL_DEPENDS rtl/soc.v rtl/hexaforth.v rtl/hf_mem.v rtl/hf_video.v
+                    rtl/hf_ring_tap.v rtl/hf_ring_host.v rtl/hf_ring_term.v
+                    rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
+
 # A way the CPU is built, and its tests.
 function(verilog CELL LAT)                              # and KROM, if the kernel is in a ROM
     set(NAME c${CELL})
@@ -118,12 +125,12 @@ function(verilog CELL LAT)                              # and KROM, if the kerne
             OUTPUT            ${B}/tb_soc ${B}/mem.hex
             COMMAND           ${MKDIR} ${B}
             COMMAND           memimage ${NUC} ${B} ${ADDR}
-            COMMAND           ${VERILATED} ${TOLD} --cc soc.v hexaforth.v hf_mem.v --top-module soc
-                                -GW=${CELL} -GAB=${ADDR} -GLAT=${LAT} -GMSEC=${RTL_MSEC} "-GINIT=\"${B}/mem.hex\"" ${KROM}
+            COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_VERILOG} --top-module soc
+                                -GW=${CELL} -GAB=${ADDR} -GLAT=${LAT} -GMSEC=${RTL_MSEC} -GINPUT=0 "-GINIT=\"${B}/mem.hex\"" ${KROM}
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
             COMMENT           "The Verilog system ${NAME} (what Verilator says is in ${B}/tb_soc.log)"
-            DEPENDS           rtl/soc.v rtl/hexaforth.v rtl/hf_mem.v rtl/tb_soc.cpp
+            DEPENDS           ${SOC_RTL_DEPENDS} rtl/tb_soc.cpp
                               memimage verilog-${CELL} ${NUC}
             VERBATIM)
     add_custom_command(
@@ -157,6 +164,121 @@ foreach(CELL 64 32 16)
     verilog(${CELL} 2)
 endforeach()
 verilog(64 2 KROM)
+
+# Wire-level raster video scanout tests on each machine of util/machines
+# that has a display: rtl/video.fs runs on vm.c and on soc.v, and tb_soc
+# reconstructs the frame exclusively from hsync, vsync, vde and vid_px and
+# compares every pixel with vm.c's framebuffer.
+function(verilog_video NAME SINGLE)
+    string(REGEX MATCH "CELL_BITS=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
+    set(CELL ${CMAKE_MATCH_1})
+    string(REGEX MATCH "DISP_W=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
+    set(DW ${CMAKE_MATCH_1})
+    if(NOT DW)
+        return()
+    endif()
+    string(REGEX MATCH "DISP_H=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
+    set(DH ${CMAKE_MATCH_1})
+    set(DBASE 0x8000)
+    if("${SIZES_OF_${NAME}}" MATCHES "DISP_BASE=([^;]*)")
+        set(DBASE ${CMAKE_MATCH_1})
+    elseif(CELL EQUAL 64)
+        set(DBASE 0x4000)
+    endif()
+    cells_of(ADDR ${RTL_MEMORY} ${CELL})
+    set(TAG video-${NAME})
+    if(SINGLE)
+        string(APPEND TAG -sp)
+    endif()
+    set(B ${RB}/${TAG})
+    set(NUC ${BUILD}/${NAME}/nuc.hex)
+    set(TOLD -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DLAT=1 -DMSEC=${RTL_MSEC} -DDISP_W=${DW} -DDISP_H=${DH} -DDISP_BASE=${DBASE}")
+
+    add_custom_command(
+            OUTPUT            ${B}/tb_soc ${B}/mem.hex ${B}/vm.mem
+            COMMAND           ${MKDIR} ${B}
+            COMMAND           memimage ${NUC} ${B} ${ADDR}
+            COMMAND           hexaforth ${NUC} ${BUILD}/${NAME}/disk.img ${B}/vm.mem < ${RTL}/video.fs > ${B}/vm.out 2>&1
+            COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_VERILOG} --top-module soc
+                                -GW=${CELL} -GAB=${ADDR} -GLAT=1 -GMSEC=${RTL_MSEC}
+                                -GDISP_W=${DW} -GDISP_H=${DH} -GSINGLE_PORT=${SINGLE} -GINPUT=0
+                                "-GINIT=\"${B}/mem.hex\""
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The Verilog video system ${TAG} (what Verilator says is in ${B}/tb_soc.log)"
+            DEPENDS           ${SOC_RTL_DEPENDS} rtl/tb_soc.cpp rtl/video.fs
+                              memimage hexaforth machine-${NAME} ${NUC}
+            VERBATIM)
+    add_custom_target(verilog-${TAG} DEPENDS ${B}/tb_soc ${B}/mem.hex ${B}/vm.mem)
+    add_test(NAME verilog-${TAG} COMMAND ${B}/tb_soc video ${RTL}/video.fs - ${B}/vm.mem)
+    needs(verilog-${TAG} verilog-${TAG})
+endfunction()
+
+foreach(NAME ${MACHINES})
+    verilog_video(${NAME} 0)
+endforeach()
+if(16 IN_LIST MACHINES)
+    verilog_video(16 1)
+endif()
+
+# Systems whose 4KB ROM drives the 16-bit parcel ring's disk station
+# (forth/ring-disk.fs): bare-ROM cold boot over the ring, diskless UART IPL
+# over the ring terminal, PS/2 keyboard, 5-wire quadrature mouse and CRT
+# scanout.
+function(verilog_ring_boot SYS CELL SINGLE)
+    if(NOT CELL IN_LIST MACHINES)
+        return()
+    endif()
+    system(${SYS} ${CELL}
+           SET ROM=ring-disk.fs
+           AFTER machine-${CELL} ${BUILD}/${CELL}/nuc.hex)
+    machine_made(${SYS})
+    examined(examine-${SYS} ${BUILD}/${SYS})
+
+    string(REGEX MATCH "DISP_W=([0-9]+)" HAS "${SIZES_OF_${CELL}}")
+    set(DW ${CMAKE_MATCH_1})
+    string(REGEX MATCH "DISP_H=([0-9]+)" HAS "${SIZES_OF_${CELL}}")
+    set(DH ${CMAKE_MATCH_1})
+    set(DBASE 0x8000)
+    if(CELL EQUAL 64)
+        set(DBASE 0x4000)
+    endif()
+    cells_of(ADDR ${RTL_MEMORY} ${CELL})
+    set(B ${RB}/boot-${SYS})
+    set(BOOT_NUC ${BUILD}/${SYS}/boot/nuc.hex)
+    set(TOLD -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DLAT=2 -DMSEC=${RTL_MSEC} -DDISP_W=${DW} -DDISP_H=${DH} -DDISP_BASE=${DBASE}")
+
+    add_custom_command(
+            OUTPUT            ${B}/tb_soc ${B}/mem.hex
+            COMMAND           ${MKDIR} ${B}
+            COMMAND           memimage --rom ${BOOT_NUC} ${B} ${ADDR}
+            COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_VERILOG} --top-module soc
+                                -GW=${CELL} -GAB=${ADDR} -GLAT=2 -GMSEC=${RTL_MSEC}
+                                -GDISP_W=${DW} -GDISP_H=${DH} -GSINGLE_PORT=${SINGLE}
+                                "-GINIT=\"${B}/mem.hex\"" +define+HF_KROM -I${B}
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The bare-ROM Verilog system ${SYS} (what Verilator says is in ${B}/tb_soc.log)"
+            DEPENDS           ${SOC_RTL_DEPENDS} rtl/tb_soc.cpp
+                              memimage boot-system-${SYS} ${BOOT_NUC}
+            VERBATIM)
+    add_custom_command(
+            OUTPUT            ${B}/desk-test.img
+            COMMAND           ${MKDIR} ${B}
+            COMMAND           ${COPY} ${BUILD}/${SYS}/boot/desk.img ${B}/desk-test.img
+            DEPENDS           boot-system-${SYS} ${BUILD}/${SYS}/boot/desk.img)
+    add_custom_target(verilog-boot-${SYS}
+                      DEPENDS ${B}/tb_soc ${B}/mem.hex ${B}/desk-test.img
+                              ${BUILD}/${SYS}/boot/apps.ipl pictures ${PICTURES})
+
+    add_test(NAME verilog-ipl-${SYS} COMMAND ${B}/tb_soc ipl ${BUILD}/${SYS}/boot/apps.ipl)
+    needs(verilog-ipl-${SYS} verilog-boot-${SYS})
+    add_test(NAME verilog-desktop-${SYS} COMMAND ${B}/tb_soc desktop ${B}/desk-test.img,${PICTURES})
+    needs(verilog-desktop-${SYS} verilog-boot-${SYS})
+endfunction()
+
+verilog_ring_boot(ring 64 0)
+verilog_ring_boot(ring-16 16 1)
 
 # The memory by itself, against a model of it (rtl/tb_mem.cpp).
 cells_of(ADDR ${RTL_MEMORY} 64)
@@ -253,12 +375,14 @@ if(NOT NEXTPNR AND TRELLIS AND BOOST_HEADER AND EIGEN_HEADER)
     endif()
 endif()
 
+set(SYNTH_FILES "${SOC_VERILOG}")
+string(REPLACE ";" " " SYNTH_FILES "${SYNTH_FILES}")
 tool(synth_said rtl/synth.c)
 add_custom_target(synth
         COMMAND           ${MKDIR} ${S}
         ${SYNTH_ROM}
         COMMAND           ${YOSYS} -q -l ${S}/yosys.log -p
-                            "${SYNTH_READ} soc.v hexaforth.v hf_mem.v; chparam -set W ${SYNTH_CELL} -set AB ${SYNTH_AB} -set LAT ${SYNTH_LAT} soc; synth_ecp5 -top soc -json ${S}/soc.json"
+                            "${SYNTH_READ} ${SYNTH_FILES}; chparam -set W ${SYNTH_CELL} -set AB ${SYNTH_AB} -set LAT ${SYNTH_LAT} soc; synth_ecp5 -top soc -json ${S}/soc.json"
         COMMAND           ${NEXTPNR} --85k --package CABGA381 --json ${S}/soc.json --lpf-allow-unconstrained
                             --timing-allow-fail -q -l ${S}/nextpnr.log || ${CMAKE_COMMAND} -E true
         COMMAND           synth_said ${S}/nextpnr.log

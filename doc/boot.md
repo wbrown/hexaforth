@@ -24,6 +24,7 @@ The ROM reads through the block interface, and the nucleus leaves the controller
 |---|---|
 | `port-disk.fs` | the ports `$b0`-`$b2` of the reference VM. It is the driver a build gets by default |
 | `virt-disk.fs` | QEMU's virt. It includes `virtio-disk.fs`, the driver, which requires `virtio.fs`, what every driver of a virtio device needs |
+| `ring-disk.fs` | the block disk station on the Verilog's 16-bit parcel ring (`rtl/hf_ring_disk.v`). It requires `ring.fs` |
 
 The ROM reads the image with the driver's read word, which it keeps on the stack during the read, because the image's data is read over the vectors. Afterwards it stores the driver's words in `'blk-read` and `'blk-write`, which belong to the kernel, and the system builds on them. The system starts with the ROM's driver already working, so `vmdisk.fs` and `virtio-blk.fs` are gone.
 
@@ -47,7 +48,7 @@ With no disk and no image in memory, the ROM prints `no disk, ready to receive` 
 
 Every file after the window manager and the console is compiled on the machine, at every cell size. `forth/apps.fs` is the end of the system's list (`system.fs`), and `cross.fs` with `BOOT=on` builds the image without it (the target `boot-system-64`, and the same target for each other machine, in `build/64/boot/`). That image is the kernel's page, the page of code that compiles and the page of code that draws. What the image tells the decompiler about itself, which is compiled after the image is made, belongs to the image (`image.fs`).
 
-- **The boot compiles what the desktop needs to start.** Block 1 of the disk is `start.fs`, which requires `desk.fs`, and that requires the driver for a keyboard and a pointer (`virtio-input.fs`). Every machine compiles the same source. When the boot is done the machine runs `cold`, which looks for those devices: QEMU's virt has them, and its desktop starts. The reference VM has none, and is at its prompt.
+- **The boot compiles what the desktop needs to start.** Block 1 of the disk is `start.fs`, which requires `desk.fs`, and that requires the driver for a keyboard and a pointer (`virtio-input.fs`). Every machine compiles the same source. When the boot is done the machine runs `cold`, which looks for those devices. QEMU's virt and `rtl/soc.v` have them, and their desktops start. The reference VM does not have input devices and stops at its prompt.
 - **An application is compiled the first time it is picked from the menu.** Its source has a type of its own in the disk's index, and its label is its title (`doc/disk.md`, Types). The source requires the files it shares with others (`text.fs`, `tiff.fs`), and a file that is loaded already is left alone. `desk.fs` compiles it in the task that compiles (`tasks.fs`) and then runs the word that opens its window (`app"`; `DESKTOP.md`, Adding a program to the system).
 
 `mkdisk --boot` puts `start.fs` and every file `apps.fs` lists on the disk, with the files those require.
@@ -90,11 +91,15 @@ The desktop's checks run on the reference VM started with only its ROM and that 
 
 A kernel can be built with only its ROM in it (`kernel(... ROM)` in `cmake/kernels.cmake`; `hex2bin --rom` writes the first 4KB of the image the machine boots with). The memory after the ROM is the machine's, and the image arrives there only when the ROM reads it. QEMU's virt has an image of its own (`build/virt/`, `machine-virt`), because its ROM has its own disk's driver. The desktop's checks run on QEMU started from that ROM and the disk, with each kernel (`qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display`, and `qemu-hexaforth-thumb-rom-display-strict` for 16-bit cells), and the targets `demo-boot` and `demo-boot-16` show it.
 
+### The Verilog started this way
+
+`memimage --rom` writes the first 4KB of the boot image and zeroes the rest of memory. `cmake/verilog.cmake` builds the 64-bit and 16-bit ring systems (`machine-ring` and `machine-ring-16`) with `HF_KROM` and `ring-disk.fs` in the ROM. `verilog-ipl-ring` and `verilog-ipl-ring-16` start the bare ROM without a disk and load the image over the ring's terminal station (`rtl/hf_ring_term.v`). `verilog-desktop-ring` and `verilog-desktop-ring-16` start the bare ROM from the boot floppy over the ring's disk station and compile the desktop and `forth/term.fs` on the Verilog CPU. `rtl/tb_soc.cpp` drives the quadrature mouse and PS/2 keyboard pins, flushes an updated block to disk 0, and compares the scanned-out video frames against memory.
+
 ### What is still to build
 
-The rest of this plan is still to build: a disk for the Verilog, and compiling the rest of the system from source (the display, regions, the window manager and the files before them, which also need the font builder, `keys[` and `px,`).
+The rest of this plan is still to build: compiling the rest of the system from source (the display, regions, the window manager and the files before them, which also need the font builder, `keys[` and `px,`).
 
-A machine reaches a device through the same four ports at every cell size, in cells of its own size (`MODEL.md`, The ports). QEMU's drivers, for the disk (`virtio-disk.fs`) and for the keyboard and the pointer (`virtio-input.fs`), are each one source for every size, and its 64-bit and 16-bit machines start from a disk and run the desktop with them. What the two share is in `virtio.fs`, which is in every machine's image, and in QEMU's ROM because the disk's driver needs it there. The reference VM compiles the input driver too.
+A machine reaches a device through the same four ports at every cell size, in cells of its own size (`MODEL.md`, The ports). QEMU's drivers, for the disk (`virtio-disk.fs`) and for the keyboard and the pointer (`virtio-input.fs`), are each one source for every size, and its 64-bit and 16-bit machines start from a disk and run the desktop with them. What the two share is in `virtio.fs`, which is in every machine's image, and in QEMU's ROM because the disk's driver needs it there. `rtl/soc.v` reaches its disk, keyboard and mouse stations on the 16-bit parcel ring through the same ports (`ring.fs`, `ring-disk.fs`, `virtio-input.fs`). The reference VM compiles the input driver too.
 
 Once the image is read, the code in the ROM is in the ROM only because the machine started from it. The image has its own `load` and `block`, and they stay in the image (Blocks, below).
 
@@ -202,7 +207,8 @@ The driver in a machine's ROM reaches a disk through its controller's ports, and
 |---|---|---|
 | the reference VM | the ports `$b0`-`$b2` | `port-disk.fs` |
 | QEMU | virtio | `virt-disk.fs`, `virtio-disk.fs` |
-| the Verilog's bench | on the console's line, for now | `bench/tb-disk.fs` |
+| `rtl/soc.v` | the 16-bit parcel ring (`rtl/hf_ring_disk.v`) | `ring-disk.fs`, `ring.fs` |
+| `rtl/tb.cpp` | the CPU bench's console line | `bench/tb-disk.fs` |
 
 A disk is 1,024 blocks and the machine has two: the pictures are on the second (Decided, 12). Each disk has its own block 0, and the ROM starts from disk 0. `doc/disk.md` (Several disks) describes how a block of another disk is numbered and how each machine reaches it.
 
@@ -253,7 +259,7 @@ Some of the desktop's checks used a system word that is longer than its window (
 | 3 | The report of an error in a block, `.(`, the warm start, and `include` by label, in the image (Blocks, above) | A disk with known source and deliberate errors, and the exact text that is printed | Built and checked by `boot_test` |
 | 4 | The screen console | The screen, in the memory `vm.c` writes when it stops (`util/screen.c`), has the glyphs of the text that was printed | Built: `boot_test` reads the screen out of the machine's memory and compares block 1's output, and an error report, with mono's glyphs |
 | 5 | The IPL | The reference VM, started diskless with the blocks on its console, reaches the prompt | Built, and checked by `boot_test` |
-| 6 | The ROM booting through the block interface, with the driver for its machine's disk | | Built for the reference VM and for QEMU, and the desktop's checks run on QEMU started this way. Still to build: the Verilog's disk, and the same checks on `c64-lat2-krom` |
+| 6 | The ROM booting through the block interface, with the driver for its machine's disk | `boot_test`, QEMU ROM display tests, `verilog-desktop-ring`, `verilog-desktop-ring-16` | Built for the reference VM, QEMU and `rtl/soc.v` (`HF_KROM`, 64-bit and 16-bit single-port) |
 | 7 | A file's own names, which end with the file, and `mkheader`'s check of the header pointer | | Built, and checked by `boot_test` |
 | 8 | Every file formatted for blocks, and the disk laid out by its index | | |
 | 9 | One source: the words, the names and the builders | | |

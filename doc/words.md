@@ -692,6 +692,17 @@ An address `a` is the number of a cell, and `c-addr` is the address of a byte. A
 | `vdev-next` | `( n -- n' )` |  |
 | `virtio.fs` |  |  |
 
+## ring.fs
+
+| Word | Stack | Description |
+|---|---|---|
+| `ring-stations` | `( -- n )` | stations on the ring, or 0 |
+| `ring-find` | `( kind -- id\|0 )` | first station of that kind |
+| `ring-input?` | `( -- f )` |  |
+| `ring-ev?` | `( -- f )` |  |
+| `ring-ev@` | `( -- type code value )` |  |
+| `ring.fs` |  |  |
+
 ## files.fs
 
 | Word | Stack | Description |

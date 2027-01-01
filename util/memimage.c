@@ -1,5 +1,5 @@
 //
-// memimage IMAGE.hex OUTDIR ADDR_BITS
+// memimage [--rom] IMAGE.hex OUTDIR ADDR_BITS
 //
 // Converts an image to the files the Verilog memory is loaded from.  The
 // cell size is that of the machine the image was built for, which is
@@ -9,6 +9,10 @@
 // more cells than the memory has.  It also writes OUTDIR/krom.vh, the
 // kernel's ROM as a Verilog function together with the ROM's size, and
 // prints a warning if the kernel's code does not fit in the ROM.
+//
+// With --rom, OUTDIR/mem.hex holds only the first KROM_BYTES of the image
+// and zeros every cell above KROM_BYTES, so the machine starts with only
+// its ROM in memory (doc/boot.md).
 //
 
 #include <stdio.h>
@@ -53,34 +57,53 @@ void write_krom(const char* path, const uint8_t* bytes, size_t len) {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc != 4) {
-        fprintf(stderr, "usage: %s IMAGE.hex OUTDIR ADDR_BITS\n", argv[0]);
+    int rom = argc == 5 && !strcmp(argv[1], "--rom");
+    if (argc != 4 + rom) {
+        fprintf(stderr, "usage: %s [--rom] IMAGE.hex OUTDIR ADDR_BITS\n", argv[0]);
         return(1);
     }
     uint8_t* bytes;
-    size_t len = load_image(argv[1], &bytes);   // the cell size comes from the image's machine
-    THIS_MACHINE.addr_bits = atoi(argv[3]);     // the memory size comes from the argument, and may be less than that machine's
-    if (len > MEM_BYTES) len = MEM_BYTES;
-    while (len % CELL_BYTES) len++;
+    size_t len = load_image(argv[1 + rom], &bytes); // the cell size comes from the image's machine
+    THIS_MACHINE.addr_bits = atoi(argv[3 + rom]);   // the memory size comes from the argument, and may be less than that machine's
+    if (rom) {
+        uint8_t* full = calloc(1, MEM_BYTES);
+        if (full == NULL) {
+            fprintf(stderr, "memimage: there is no room for %llu bytes of memory\n",
+                    (unsigned long long)MEM_BYTES);
+            free(bytes);
+            return(1);
+        }
+        size_t keep = len < KROM_BYTES ? len : KROM_BYTES;
+        if (keep > MEM_BYTES) keep = MEM_BYTES;
+        memcpy(full, bytes, keep);
+        free(bytes);
+        bytes = full;
+        len = MEM_BYTES;
+    } else {
+        if (len > MEM_BYTES) len = MEM_BYTES;
+        while (len % CELL_BYTES) len++;
+    }
 
     static const char cells[] = "/mem.hex", krom[] = "/krom.vh";
-    char* path = malloc(strlen(argv[2]) + sizeof(cells) + sizeof(krom));    // room for the longer of the two
+    char* path = malloc(strlen(argv[2 + rom]) + sizeof(cells) + sizeof(krom));  // room for the longer of the two
     if (path == NULL) {
-        fprintf(stderr, "memimage: there is no room for the name of a file in %s\n", argv[2]);
+        fprintf(stderr, "memimage: there is no room for the name of a file in %s\n", argv[2 + rom]);
         return(1);
     }
-    sprintf(path, "%s%s", argv[2], cells);
+    sprintf(path, "%s%s", argv[2 + rom], cells);
     write_cells(path, bytes, len);
-    sprintf(path, "%s%s", argv[2], krom);
+    sprintf(path, "%s%s", argv[2 + rom], krom);
     write_krom(path, bytes, len);
     free(path);
 
     // The kernel's page is 8KB of code, of which the ROM is the first part.
-    for(size_t at=KROM_BYTES; at < len && at < 0x2000; at++) {
-        if (bytes[at]) {
-            fprintf(stderr, "memimage: kernel code runs past %d bytes; it will not work from the kernel ROM\n",
-                    KROM_BYTES);
-            break;
+    if (!rom) {
+        for(size_t at=KROM_BYTES; at < len && at < 0x2000; at++) {
+            if (bytes[at]) {
+                fprintf(stderr, "memimage: kernel code runs past %d bytes; it will not work from the kernel ROM\n",
+                        KROM_BYTES);
+                break;
+            }
         }
     }
     free(bytes);
