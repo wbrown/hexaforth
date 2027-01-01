@@ -44,11 +44,13 @@
 #
 # and two things are there to compare the machine with:
 #
-#   bench-m68k      the same dither on a 68000, written for it
-#                   (bench/m68k/), with the picture already in its memory,
-#                   and its bitmap compared with the same dither a pixel at
-#                   a time.  It wants the 68000's assembler (m68k-elf-as),
-#                   and fetches Musashi, which is the 68000
+#   bench-m68k      the same dither and the same drawing (bench/draw.fs) on
+#                   a 68000 (bench/m68k/).  The dither starts with the
+#                   picture already in memory and is compared a pixel at a
+#                   time.  The drawing runs through Macintosh QuickDraw and
+#                   is compared a pixel at a time with the 16-bit reference
+#                   VM's display.  It wants m68k-elf-as and fetches Musashi
+#                   and QuickDraw
 #   gates           how big the CPU is beside a Z80 and a 68000
 #
 #   bench           bench-draw, bench-dither, bench-gray, bench-view,
@@ -451,20 +453,26 @@ function(bench_on NAME)
 endfunction()
 file(WRITE ${BB}/needs-desk "find-disks require desk.fs\n")
 foreach(NAME ${MACHINES})
+    if("${SIZES_OF_${NAME}}" MATCHES "DISP_W=512" AND "${SIZES_OF_${NAME}}" MATCHES "DISP_H=342")
+        set(MAC_DRAW_MACHINE ${NAME})
+    endif()
     bench_on(${NAME})
 endforeach()
 get_property(BENCH_PARTS GLOBAL PROPERTY BENCH_PARTS)
 add_custom_target(bench-parts DEPENDS ${BENCH_DISK_FILES} ${BENCH_PARTS})
 add_dependencies(bench-parts bench-disks)
 
-# The 68000.  Musashi is fetched as it was when this was written; the
-# program is where it is put in the 68000's memory.
+# The 68000.  Musashi and QuickDraw are fetched at fixed commits.  lisa
+# translates QuickDraw's Lisa Workshop assembly for m68k-elf-as.
+tool(lisa bench/m68k/lisa.c)
 set(MB ${BB}/m68k)
 set(M68K_AT 0x1000)
 set(M68K_FIGURES)
 if(M68K_AS)
     set(MUSASHI ${BB}/Musashi)
+    set(QUICKDRAW ${BB}/QuickDraw)
     source_fetched(musashi https://github.com/kstenerud/Musashi 313ebf1bd9f4d0d93341eb5ce21fd8a119e9dbdd ${MUSASHI})
+    source_fetched(quickdraw https://github.com/jrk/QuickDraw 6377ec5d89735a11b3f6e1ae728f555936c7583f ${QUICKDRAW})
     set_source_files_properties(${MUSASHI}/m68kmake.c ${MUSASHI}/m68kcpu.c ${MUSASHI}/softfloat/softfloat.c
                                 PROPERTIES GENERATED TRUE)
     tool(m68kmake ${MUSASHI}/m68kmake.c)
@@ -474,13 +482,64 @@ if(M68K_AS)
             COMMAND           ${MKDIR} ${MB}
             COMMAND           m68kmake ${MB} ${MUSASHI}/m68k_in.c > ${MB}/m68kmake.log 2>&1
             DEPENDS           m68kmake)
-    tool(run68k bench/m68k/run68k.c bench/tiff.c test/dither.c
-                ${MUSASHI}/m68kcpu.c ${MB}/m68kops.c ${MUSASHI}/softfloat/softfloat.c)
+    machine_tool(run68k bench/m68k/run68k.c bench/tiff.c test/dither.c
+                        ${MUSASHI}/m68kcpu.c ${MB}/m68kops.c ${MUSASHI}/softfloat/softfloat.c)
     target_include_directories(run68k PRIVATE ${MUSASHI} ${MB})
     add_dependencies(run68k musashi)
     left_out(m68kmake run68k)                           # they are made of what is fetched
 
     set(M68K_ASSEMBLED ${M68K_AS} -m68000 --register-prefix-optional)
+    if(MAC_DRAW_MACHINE)
+        set(QD_NUC ${BUILD}/${MAC_DRAW_MACHINE}/nuc.hex)
+        set(QD_NAMES GrafTypes GrafAsm Lines Rects RRects Ovals Arcs Polygons Regions Bitmaps Pictures
+                     Text DrawText DrawLine DrawArc BitBlt RgnBlt Stretch SeekRgn RgnOp PutRgn PutOval
+                     PutLine PackRgn SortPoints Angles Util LCursor QuickGlue)
+        set(QD_SOURCES)
+        foreach(QD_NAME ${QD_NAMES})
+            list(APPEND QD_SOURCES ${QUICKDRAW}/${QD_NAME}.a)
+        endforeach()
+        add_custom_command(
+                OUTPUT            ${MB}/quickdraw.s ${MB}/quickdraw.o
+                COMMAND           ${MKDIR} ${MB}
+                COMMAND           lisa ${MB}/quickdraw.s ${QD_SOURCES}
+                COMMAND           ${M68K_ASSEMBLED} -o ${MB}/quickdraw.o ${MB}/quickdraw.s
+                DEPENDS           lisa quickdraw)
+        add_custom_command(
+                OUTPUT            ${MB}/qd.bin
+                COMMAND           ${M68K_ASSEMBLED} -o ${MB}/qdglue.o ${BENCH}/m68k/qdglue.s
+                COMMAND           ${M68K_LD} -Ttext=${M68K_AT} -e _start -o ${MB}/qd.elf ${MB}/qdglue.o ${MB}/quickdraw.o
+                COMMAND           ${M68K_OBJCOPY} -O binary ${MB}/qd.elf ${MB}/qd.bin
+                DEPENDS           bench/m68k/qdglue.s ${MB}/quickdraw.o)
+        file(WRITE ${MB}/only-text.fs ": pat-rect 2drop 2drop ; : scroll-rect 2drop 2drop 2drop ;\n")
+        file(WRITE ${MB}/only-fills.fs ": scroll-rect 2drop 2drop 2drop ;\n")
+        add_custom_command(
+                OUTPUT            ${MB}/draw-text-vm.mem ${MB}/draw-fills-vm.mem ${MB}/draw-vm.mem
+                COMMAND           ${MKDIR} ${MB}
+                COMMAND           ${CAT} ${MB}/only-text.fs ${BENCH}/draw.fs > ${MB}/draw-text.fs
+                COMMAND           ${CAT} ${MB}/only-fills.fs ${BENCH}/draw.fs > ${MB}/draw-fills.fs
+                COMMAND           hexaforth ${QD_NUC} ${BENCH_DISKS} ${MB}/draw-text-vm.mem
+                                    < ${MB}/draw-text.fs > ${MB}/draw-text-vm.out 2>&1
+                COMMAND           hexaforth ${QD_NUC} ${BENCH_DISKS} ${MB}/draw-fills-vm.mem
+                                    < ${MB}/draw-fills.fs > ${MB}/draw-fills-vm.out 2>&1
+                COMMAND           hexaforth ${QD_NUC} ${BENCH_DISKS} ${MB}/draw-vm.mem
+                                    < ${BENCH}/draw.fs > ${MB}/draw-vm.out 2>&1
+                DEPENDS           hexaforth machine-${MAC_DRAW_MACHINE} ${QD_NUC} bench-disks ${BENCH_DISK_FILES}
+                                    bench/draw.fs
+                VERBATIM)
+        foreach(TXMODE copy or)
+            set(J ${MB}/draw-${TXMODE})
+            add_custom_command(
+                    OUTPUT            ${J}.txt
+                    COMMAND           run68k ${QD_NUC} draw ${MB}/qd.bin ${M68K_AT}
+                                        ${CMAKE_SOURCE_DIR}/forth/mono.fs
+                                        ${MB}/draw-text-vm.mem ${MB}/draw-fills-vm.mem ${MB}/draw-vm.mem ${TXMODE}
+                                        > ${J}.txt 2> ${J}.log
+                    DEPENDS           run68k ${QD_NUC} ${MB}/qd.bin ${MB}/draw-text-vm.mem
+                                        ${MB}/draw-fills-vm.mem ${MB}/draw-vm.mem forth/mono.fs)
+            list(APPEND M68K_FIGURES ${J}.txt)
+        endforeach()
+    endif()
+
     foreach(PART atk gray)
         add_custom_command(
                 OUTPUT            ${MB}/${PART}.o

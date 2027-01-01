@@ -1,15 +1,16 @@
 # hexaforth
 
-Hexaforth is a stack machine whose instructions are fields that drive the hardware directly, a self-hosting Forth operating system with a desktop in the style of QuickDraw, and the Verilog to build the CPU. Its instruction set follows the Novix NC4016 and James Bowman's J1.
+Hexaforth is a stack machine with control-word instructions, a self-hosting Forth operating system and QuickDraw-style desktop, and the synthesizable Verilog for the CPU. Its instruction set follows the Novix NC4016 and James Bowman's J1.
 
 ![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png)
 
 The 16-bit machine has 65,536 cells (128KB in all) and a 512 by 342 monochrome display in main memory:
 
-- **7,326 gates with a hardware multiplier (6,365 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 (9,868) and under a third of the gates of a 68000 (23,423) in the same pass. The gate count includes the top stack cells, program counter and stack pointers as flip-flops. The Z80 and 68000 counts include their registers the same way. The count excludes the two 256-cell stack RAMs below those registers (1KB in all) as memory. The Z80 and 68000 counts likewise exclude a stack in main RAM and the 68000 microcode ROMs.
-- **1.2 MHz demo throttle:** An instruction averages 1.06 to 1.36 clocks while drawing. A 1.2 MHz clock gives 0.88 to 1.13 MIPS. An 8 MHz 68000 runs at about 1 MIPS. The demo throttles the machine to 1 MIPS (a 1979 microcomputer clock) and a 40 KB/s 8-inch floppy to show how little hardware the desktop needs. The TTL design targets 10 to 14 MHz. `synth` places and routes the 64-bit system at 27 MHz on an ECP5 FPGA.
-- **4KB Forth kernel ROM:** The 1984 Macintosh 128K had 64KB of ROM outside its 128KB of RAM for QuickDraw and the Toolbox. That ROM did not have a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space. That ROM does not have graphics or windowing code. The ROM has an interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader, and the disk bootstrap.
-- **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, clipping regions, proportional fonts, the window manager, the peephole optimizer, the framebuffer and the open programs are all in that 128KB. All 1,719 compiled words fit in 43,120 bytes. That total is smaller than the Macintosh's 64KB ROM. A machine booted from its 4KB ROM and a floppy compiles the desktop from Forth source on disk (`demo-boot-16`). The menu compiles each application from disk on demand (Forth prompt, block editor, Words decompiler and browser, calculator, Mandrill TIFF viewer, HexaPaint, and the 3D game Shufflepuck Cantina).
+- **7,326 gates with a hardware multiplier (6,365 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 core (`tv80`, 9,868) and under a third of a 68000 core (`fx68k`, 23,423) in the same pass (`gates`). Each figure counts the CPU's registers as flip-flops and excludes RAM and microcode ROM blocks.
+- **1.2 MHz interactive floor (833 ns cycle):** `demo` throttles QEMU to 1 MIPS (an Apple II-era ~1 MHz clock, 1.06 to 1.36 clocks per instruction) and a 40 KB/s 8-inch floppy. That floor draws a 48-character line in 24.1 ms, fills a 400-by-200 pattern rectangle in 36.3 ms, scrolls a 400-by-256 region in 75.1 ms, and runs a 3D Shufflepuck frame in 6.5 to 10.5 ms (`bench-draw`, `playing-16`).
+- **Target clocks:** The TTL design targets 10 to 14 MHz. `synth` places and routes the 64-bit system at 27.49 MHz on an ECP5 FPGA.
+- **4KB Forth kernel ROM:** The Macintosh 128K had 64KB of ROM outside its 128KB of RAM without a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space, does not have graphics or windowing code, and provides the interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader and the disk bootstrap.
+- **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, regions, proportional fonts, the window manager, the peephole optimizer and the applications compile to 43,120 bytes across 1,719 words (smaller than the Macintosh's 64KB ROM). A machine booted from its 4KB ROM searches block-0 typed file directories across floppies (binary, Forth source, menu applications and data files) to compile the desktop and on-demand menu applications (`demo-boot-16`, `forth/files.fs`, `doc/disk.md`).
 
 One instruction takes its input from a stack or memory, runs an ALU operation, sends the result to a stack or memory, and moves both stacks in one clock. A memory read or a shift adds one clock. A subroutine return folds into the instruction and does not add a clock. A 68000 instruction takes at least four clocks and often twelve or more.
 
@@ -24,20 +25,21 @@ The 16-bit hexaforth CPU uses nine branch-free instructions in `forth/atkinson.f
 
     dup 896 <  h# 80ff and + 1+  3 rshift
 
-The benchmarks dither the full 512 by 512 colour Mandrill:
+`<` produces a full-cell `-1` or `0` mask in one clock. `3 rshift` takes two clocks. Byte-wide `Scc`, extension-word literals and a 12-clock shift push that branch-free mask past 40 clocks on a 68000. Bill Atkinson's `HToneRow` branch is the faster form on the 68000.
 
-- **16-bit hexaforth:** `bench-dither` takes **30.5 million clocks** to parse the TIFF header, read the 768KB file in 1KB blocks through the OS block interface into a sliding window, multiply RGB weights, and dither into RAM. The TIFF read accounts for 1.72 million of those clocks (`bench-io`). `bench-view` takes **30.9 million clocks** in the desktop viewer. The viewer reads the TIFF in 1KB blocks from one disk, switches tasks on every row, and writes the 32KB dithered bitmap in 1KB blocks to another disk. Streaming one block at a time fits the full desktop in 128KB.
-- **64-bit hexaforth:** `bench-dither` takes **21.5 million clocks** into RAM (including 0.69 million clocks for the TIFF read). `bench-view` takes **22.0 million clocks** to read and write blocks in the viewer.
-- **68000:** The host harness unpacks the TIFF and precomputes the RGB weight tables before starting the clock. `bench-m68k` then takes **63.2 million clocks** to run hand-written assembly from RAM to RAM.
-- **Equal and target clocks:** The 16-bit CPU finishes in under half the clocks of the 68000. Its run includes TIFF parsing, sliding-window copies, RGB multiplies and block-device calls that the 68000 benchmark omits. The 64-bit CPU takes 2.7 seconds at 8 MHz against 7.9 seconds on an 8 MHz 68000, and 0.8 seconds at the FPGA's 27 MHz.
+Two pixel-checked benchmarks compare the synthesized Verilog CPUs against a Motorola 68000 on Musashi (`bench-m68k`, uncontended memory bus on both sides):
+
+- **Macintosh QuickDraw (`bench-draw`, `bench-m68k`):** Compiled Forth on the 16-bit CPU runs 14,400 characters of text, 100 pattern fills and 30 region-clipped scrolls in **15.75M clocks** (1.97 seconds at 8 MHz, `LAT=1`). Bill Atkinson's original 68000 QuickDraw assembly takes **39.33M clocks** with `srcCopy` text (4.92 seconds at 8 MHz) and **33.73M clocks** with `srcOr` text (4.22 seconds) for the identical 175,104 pixels.
+- **512 by 512 colour Mandrill dither (`bench-dither`, `bench-io`, `bench-m68k`):** The 16-bit CPU multiplies RGB weights per pixel and dithers in **28.7M clocks** without the TIFF read (3.59 seconds at 8 MHz, `LAT=1`) or **30.5M clocks** including 771 1KB sliding-window block reads (3.81 seconds). Hand-written 68000 assembly starting from unpacked RAM and precomputed RGB tables takes **63.2M clocks** (7.90 seconds at 8 MHz).
+- **1984 DRAM parity and SRAM scaling (`doc/hardware.md`):** Sixteen 150 ns `4164-15` DRAMs as in the Macintosh 128K cycle at 3.6 to 3.8 MHz and run those 16-bit benchmarks on par with the 8 MHz 68000 (4.15 seconds on drawing and 7.5 to 7.9 seconds on the dither). Sixteen 100 ns `HM6264-10` 8K-by-8 static RAMs run the full 8 MHz in one clock per access for more than twice the 68000's speed.
 
 ## What it is meant to show
 
-- A 7,326-gate CPU throttled to 1.2 MHz and an 8-inch floppy runs a self-hosting graphical desktop in fewer gates than a 1976 Z80 at a 1979 microcomputer clock.
-- The CPU does more work per clock than 1970s and early-1980s microprocessors even when a task takes more instructions.
-- A 128KB machine fits a QuickDraw-class drawing layer, window manager, optimizing compiler, framebuffer and applications together in RAM on a CPU under a third the size of a 68000 at a seventh of the 68000's clock.
-- Each ALU instruction acts directly as a hardware control word that selects the input, the operation, the destination and both stack movements.
-- The whole system is small. The kernel takes 3,522 bytes in its 4,096-byte ROM. The paint program takes 2,292 bytes. All 1,719 compiled words take 43,120 bytes. The entire 64-bit machine in AArch64 assembler takes 864 bytes.
+- A 7,326-gate CPU throttled to 1.2 MHz and an 8-inch floppy runs a self-hosting graphical desktop in fewer synthesized gates than a Z80 (`tv80`) at a 1979 microcomputer clock.
+- A hardwired stack CPU under a third of the synthesized gates of a 68000 (`fx68k`) matches an 8 MHz 68000 on the Macintosh 128K's 150 ns DRAM and runs more than twice as fast on 1984 static RAM.
+- Each ALU instruction acts directly as a hardware control word for the input mux, the ALU operation, the destination and both stack movements.
+- The same 16-bit instruction format and Forth source compile for 16-bit, 32-bit and 64-bit cells (`W` in `rtl/hexaforth.v`) without segment registers or new instruction encodings.
+- Control-word Forth keeps the system small through one-instruction calls and zero-byte folded returns. All 1,719 compiled words take 43,120 bytes (including 3,522 bytes for the ROM kernel and 2,292 bytes or 1,146 instructions for the eight-tool demand-paged HexaPaint), alongside an 864-byte 64-bit VM in AArch64 assembler.
 
 The CPU targets TTL boards, FPGAs and TinyTapeout.
 
@@ -62,7 +64,7 @@ Fetching is an input choice. Storing is an output choice. One instruction can th
 
 The other instruction formats are a jump, a conditional jump, a call, and a 12-bit literal. A literal pushes a shifted number, adds that number to the top of the stack, or fetches or stores one of 4,096 variables in a single instruction.
 
-A Forth word names one instruction or a sequence of instructions. Many field combinations have the same effect. The fields form 4,960 distinct non-port instructions. Fifty-eight of those instructions have baseword names. The 64-bit system uses 429 of them (counted by the target `profile`). The cross-compiler and the on-machine peephole optimizer synthesize the unnamed instructions. Each compiler steps a symbolic model of the machine on two or three adjacent instructions to combine them into one. The compilers do not use a hand-written rule table. `MODEL.md` describes every field.
+A Forth word names one instruction or a sequence of instructions. Many field combinations have the same effect. The fields form 4,960 distinct non-port instructions. Fifty-eight of those instructions have baseword names. The 64-bit system uses 429 of them (counted by the target `profile`). The cross-compiler and the on-machine peephole optimizer synthesize the unnamed instructions. Each compiler steps a symbolic model of the machine on two or three adjacent instructions and emits the single instruction with that combined effect. One instruction is minimal for that window. The compilers do not use a hand-written rule table. `MODEL.md` describes every field.
 
 ## The numbers
 
@@ -72,10 +74,11 @@ Named targets in the build print and check every figure below.
 
 `cmake/gates.cmake` runs every CPU through the same Yosys synthesis pass:
 
-- **Gate unit:** Yosys maps logic to two-input NANDs (1 gate), inverters (0.5 gates) and D flip-flops (4 gates). The synthesis pass compares logic on equal terms across all three designs. The original 1970s NMOS chips used hand-drawn pass-transistor layouts that do not map one-to-one to CMOS standard cells.
-- **Registers (counted):** Yosys maps every CPU's registers to flip-flops. Hexaforth's counted registers are the top three data-stack cells (`T`, `N` and the cell under `N`), the top two return-stack cells (`R` and the cell under `R`), the program counter and the stack pointers. The Z80 (`tv80`) and 68000 (`fx68k`) figures include their register files the same way.
-- **Memories (excluded):** Yosys reports RAM and ROM blocks separately and leaves them out on every CPU. Hexaforth's excluded memories are the two 256-cell stack RAMs below the top-of-stack registers (1KB in all at 16 bits). Dedicated SRAM ports serve those two stack RAMs on the model of the Novix NC4016 and J1a. Stack accesses do not contend with main memory. A Z80 or 68000 keeps its stack in main RAM. `fx68k`'s excluded memories are its microcode and nanocode ROMs.
-- **Multiplier:** The 7,326-gate figure includes a hardware multiplier. The Z80 does not have a hardware multiplier.
+- **Gate unit:** Yosys maps logic to two-input NANDs (1 gate), inverters (0.5 gates) and D flip-flops (4 gates). Original 1970s chips used hand-drawn NMOS pass-transistor layouts (~8,500 transistors on the Z80 die and 68,000 with microcode ROM on the 68000, roughly four times denser than standard-cell CMOS).
+- **Registers (counted):** Yosys maps every CPU's registers to flip-flops: Hexaforth's five top-of-stack cells (`T`, `N`, the cell under `N`, `R` and the cell under `R`), program counter and stack pointers, alongside the full register files of `tv80` and `fx68k`.
+- **Memories (excluded):** Yosys reports RAM and ROM blocks separately on every CPU. Hexaforth excludes the two stack RAMs below its five counted registers (256 cells deep by default for cooperative tasks, 1KB at 16 bits, parameterized by `DEPTH` in `rtl/hexaforth.v`). `fx68k` excludes its microcode and nanocode ROMs.
+- **Dedicated stack ports:** Separate SRAM ports serve those two stack RAMs on the model of the Novix NC4016 and J1a. Stack accesses do not contend with main memory (a Z80 or 68000 keeps its stack in main RAM).
+- **Datapath width and multiplier:** The 7,326-gate 16-bit CPU includes a three-cycle hardware multiplier (absent on the Z80) and matches the 68000's 16-bit ALU and 16-bit data bus (the 68000 sequences 32-bit operations in two passes through its 16-bit ALU). The 16,337-gate 32-bit CPU provides a single-pass 32-bit ALU, barrel shifter, multiplier and 32-bit bus in 70% of `fx68k`'s gates.
 
 | CPU | Gates |
 |---|---|
@@ -86,55 +89,113 @@ Named targets in the build print and check every figure below.
 | hexaforth, 32-bit cells | 16,337 |
 | hexaforth, 64-bit cells | 42,017 |
 
-### Drawing speed (`bench-draw`)
+### Drawing speed against QuickDraw (`bench-draw`, `bench-m68k`)
 
-An instruction on the 16-bit Verilog CPU with one-cycle memory averages 1.35 clocks drawing text, 1.16 clocks scrolling and 1.06 clocks filling. Every instruction takes one base clock. A memory read or a shift adds one clock. A multiply adds two clocks.
+`bench/draw.fs` times three drawing loops on a blank display:
 
-### Against a 68000 (`bench-dither`, `bench-m68k`)
+- **`text`:** `draw-chars` draws a 48-character string 300 times at `(64, 40)` in the 8-by-16 `mono` strike font (`forth/mono.fs`, 14,400 characters).
+- **`fills`:** `pat-rect` fills a 400-by-200 rectangle 100 times at `(10, 10)` with the 50% `gray` pattern.
+- **`scrolls`:** `scroll-rect` scrolls a 400-by-256 rectangle 30 times at `(20, 20)` up by 16 pixels, computes the exposed region difference, and erases the exposed strip to white.
 
-Both benchmarks dither the 512 by 512 Mandrill. `bench_check` compares every output pixel against the reference C dither before printing a figure:
+`bench-draw` runs compiled Forth (`forth/display.fs`, `forth/region.fs`) on the Verilog CPUs in `srcCopy` text mode (`text-or = 0`). An instruction on the 16-bit Verilog CPU at `LAT=1` averages 1.35 clocks drawing text, 1.06 clocks filling and 1.16 clocks scrolling. Every instruction takes one base clock. A memory read or a shift adds one clock. A multiply adds two clocks.
 
-- **Hexaforth (`bench/dither.fs`):** The timed run on the one-cycle-memory Verilog CPU parses the TIFF header and directory tags, reads the file in 1KB blocks through the OS block words into a sliding window, multiplies RGB weights, and writes the dithered bitmap into RAM. `cells-move` shifts partial rows across block boundaries.
-- **68000 (`bench/m68k/run68k.c`):** The C harness unpacks the TIFF and precomputes three 512-byte RGB weight tables into flat RAM before starting Musashi's clock. Musashi then times hand-written 68000 assembly dithering from RAM to RAM.
-- **Block transfer timing (`rtl/tb.cpp`, `bench/tb-disk.fs`):** Each block read or write costs the Verilog CPU its block words and a 9-byte port command. The test bench copies the 1KB block directly between disk and memory and does not simulate a drive wait. `demo-time` measures wall-clock time with a 40 KB/s floppy throttle separately on QEMU.
+`bench-m68k` fetches Bill Atkinson's Macintosh QuickDraw 68000 assembly, translates the Lisa Workshop sources with `bench/m68k/lisa.c`, and runs the same three loops through `DrawText`, `FillRect` and `ScrollRect` on Musashi (`bench/m68k/qdglue.s`, `bench/m68k/run68k.c`). `run68k` builds a Macintosh `FontRec` with QuickDraw's optional per-glyph height table from `forth/mono.fs`. `run68k` times both `srcCopy` text (matching `bench/draw.fs`) and `InitPort`'s `srcOr` direct-to-screen fast path, and compares all 175,104 pixels of the 512 by 342 framebuffer against the 16-bit reference VM after each loop (0 differing pixels at all three stages). Both Musashi and `rtl/tb.cpp` model an uncontended memory bus.
 
-| Picture | 68000 (M clocks) | 64-bit (M clocks) | 32-bit (M clocks) | 16-bit (M clocks) |
-|---|---|---|---|---|
-| colour, full size | 63.2 | 21.5 | 31.5 | 30.5 * |
-| colour, half size | 40.3 | 11.7 | 17.4 | 17.4 |
-| grayscale, full size | 31.7 | 14.8 | 21.2 | 21.4 * |
-| grayscale, half size | 13.3 | 4.4 | 6.7 | 7.6 |
+The first table reports clocks in millions for QuickDraw on the 68000 and for the Verilog CPUs at `LAT=1` and `LAT=2`:
 
-\* `bench-dither` runs full-size 16-bit dithers on `forth/picture.fs` (the windowing system, the TIFF reader and the dither). Keeping a whole 32KB output bitmap in RAM at once to match `bench-m68k` does not fit in a 128KB image that also preloads every application. `bench-view` runs on the full desktop in 128KB.
+| Work | 68k copy (M clk) | 68k srcOr (M clk) | 64b LAT=1 (M clk) | 64b LAT=2 (M clk) | 32b LAT=1 (M clk) | 32b LAT=2 (M clk) | 16b LAT=1 (M clk) | 16b LAT=2 (M clk) |
+|---|---|---|---|---|---|---|---|---|
+| text | 27.55 | 21.94 | 6.83 | 8.81 | 8.10 | 10.48 | 8.69 | 11.27 |
+| fills | 7.26 | 7.26 | 2.83 | 3.44 | 3.33 | 4.06 | 4.35 | 5.34 |
+| scrolls | 4.53 | 4.53 | 1.68 | 2.19 | 2.07 | 2.68 | 2.70 | 3.51 |
+| total | 39.33 | 33.73 | 11.34 | 14.44 | 13.50 | 17.22 | 15.75 | 20.12 |
+
+The second table reports wall-clock time in seconds with every CPU clocked at 8 MHz, plus the 16-bit `LAT=1` CPU at its 1.2 MHz demo floor:
+
+| Work | 68k copy (s) | 68k srcOr (s) | 64b LAT=1 (s) | 64b LAT=2 (s) | 32b LAT=1 (s) | 32b LAT=2 (s) | 16b LAT=1 (s) | 16b LAT=2 (s) | 16b 1.2MHz (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| text | 3.44 | 2.74 | 0.85 | 1.10 | 1.01 | 1.31 | 1.09 | 1.41 | 7.24 |
+| fills | 0.91 | 0.91 | 0.35 | 0.43 | 0.42 | 0.51 | 0.54 | 0.67 | 3.63 |
+| scrolls | 0.57 | 0.57 | 0.21 | 0.27 | 0.26 | 0.34 | 0.34 | 0.44 | 2.25 |
+| total | 4.92 | 4.22 | 1.42 | 1.80 | 1.69 | 2.15 | 1.97 | 2.51 | 13.13 |
+
+One call on the 1.2 MHz 16-bit CPU at `LAT=1` takes 24.1 ms for a 48-character line of text, 36.3 ms for a 400-by-200 gray pattern fill, and 75.1 ms for a 400-by-256 region scroll (against 11.5 ms in `srcCopy` or 9.1 ms in `srcOr`, 9.1 ms, and 18.9 ms on the 8 MHz 68000).
+
+### Atkinson dither against a 68000 (`bench-dither`, `bench-io`, `bench-m68k`)
+
+`bench-dither` and `bench-m68k` both dither the 512 by 512 Mandrill. `bench_check` compares every output pixel against the reference C dither before printing a figure:
+
+- **Hexaforth (`bench/dither.fs`):** The timed run on the Verilog CPU parses the TIFF header and directory tags, reads the file in 1KB blocks through the OS block words into a sliding window, multiplies RGB weights, and writes the dithered bitmap into RAM. `cells-move` shifts partial rows across block boundaries. The `dither only` rows subtract the TIFF read clocks from `bench-io` to match `bench-m68k`'s in-memory start.
+- **68000 (`bench/m68k/run68k.c`):** The C harness unpacks the TIFF and precomputes three 512-byte RGB weight tables into flat RAM before starting Musashi's clock. Musashi then times hand-written 68000 assembly dithering from RAM to RAM. Both Musashi and `rtl/tb.cpp` model an uncontended memory bus and do not subtract video-scanout cycles.
+- **Block transfer timing (`rtl/tb.cpp`, `bench/tb-disk.fs`):** Each block read or write costs the Verilog CPU the OS block words and a 9-byte port command. The test bench copies the 1KB block directly between disk and memory and does not simulate a drive wait. `demo-time` measures wall-clock time with a 40 KB/s floppy throttle separately on QEMU.
+- **1984 DRAM (`doc/hardware.md`):** An 8 MHz 68000 uses roughly half of its four-clock (500 ns) bus cycle for address setup and strobes (`S0`, `S1` and `S7`) and required sixteen 150 ns `4164-15` 64K-by-1 DRAMs (256 to 260 ns cycle time, ~3.8 MHz) in the Macintosh 128K. That 3.6 to 3.8 MHz DRAM cycle runs the 16-bit 28.7M-clock dither in 7.5 to 7.9 seconds alongside the 8 MHz 68000's 7.90 seconds.
+- **1980 to 1984 static RAM (`doc/hardware.md`):** Sixteen 1984 100 ns `HM6264-10` 8K-by-8 static RAMs complete one access per 125 ns clock across 128KB at 8 MHz (as on the 8 MHz Novix NC4016 in 1985). Eight 1980 70 ns `2148` 1K-by-4 static RAMs serve the two 256-cell stack RAMs with one extra cycle on two-cell drops, or sixteen in even-and-odd banks for single-cycle two-cell drops.
+- **Video scanout bandwidth:** Refreshing a 512 by 342 monochrome display at 60 Hz reads 656,640 16-bit words a second (8.2% of single-clock memory slots at 8 MHz, against a third of the 1.96M four-clock bus slots on a 7.83 MHz 68000). An 833 ns cycle at the 1.2 MHz demo floor fits a 260 ns CPU DRAM access and a 260 ns video-scanout access sequentially in one clock with zero stall cycles.
+
+The first table reports clocks in millions for one-cycle (`LAT=1`) and two-cycle (`LAT=2`) memory latency:
+
+| Picture | 68000 (M clk) | 64b LAT=1 (M clk) | 64b LAT=2 (M clk) | 32b LAT=1 (M clk) | 32b LAT=2 (M clk) | 16b LAT=1 (M clk) | 16b LAT=2 (M clk) |
+|---|---|---|---|---|---|---|---|
+| colour, full size | 63.2 | 21.5 | 23.8 | 31.5 | 35.1 | 30.5 | 35.7 |
+| colour, dither only | 63.2 | 20.8 | 22.8 | 30.5 | 33.8 | 28.7 | 33.4 |
+| colour, half size | 40.3 | 11.7 | 13.0 | 17.4 | 19.0 | 17.4 | 20.0 |
+| grayscale, full size | 31.7 | 14.8 | 16.6 | 21.2 | 24.6 | 21.4 | 26.0 |
+| grayscale, dither only | 31.7 | 14.6 | 16.4 | 21.0 | 24.3 | 21.3 | 25.7 |
+| grayscale, half size | 13.3 | 4.4 | 5.1 | 6.7 | 7.9 | 7.6 | 9.3 |
+
+The second table reports wall-clock time in seconds with every CPU clocked at 8 MHz:
+
+| Picture | 68000 (s) | 64b LAT=1 (s) | 64b LAT=2 (s) | 32b LAT=1 (s) | 32b LAT=2 (s) | 16b LAT=1 (s) | 16b LAT=2 (s) |
+|---|---|---|---|---|---|---|---|
+| colour, full size | 7.90 | 2.69 | 2.97 | 3.94 | 4.39 | 3.81 | 4.46 |
+| colour, dither only | 7.90 | 2.60 | 2.85 | 3.81 | 4.22 | 3.59 | 4.18 |
+| colour, half size | 5.04 | 1.46 | 1.62 | 2.17 | 2.38 | 2.18 | 2.50 |
+| grayscale, full size | 3.96 | 1.85 | 2.08 | 2.65 | 3.07 | 2.68 | 3.24 |
+| grayscale, dither only | 3.96 | 1.83 | 2.05 | 2.63 | 3.04 | 2.66 | 3.21 |
+| grayscale, half size | 1.66 | 0.55 | 0.63 | 0.83 | 0.99 | 0.95 | 1.17 |
+
+`bench-dither` runs the full-size 16-bit dithers on `forth/picture.fs` (the windowing system, the TIFF reader and the dither). A whole 32KB output bitmap in RAM does not fit alongside all preloaded applications in 128KB. `bench-view` streams the full-size dither on the complete 128KB desktop image.
 
 ### The viewer's picture (`bench-view`)
 
 `bench/view.fs` runs on the full desktop image at all three cell widths (64, 32 and 16 bits):
 
 - The timed run opens the TIFF on the pictures disk, spawns the background viewer task, yields with `pause` on every row, reads the TIFF in 1KB blocks from the pictures disk, and writes the dithered bitmap in 1KB blocks (32 blocks at full size, 8 at half size) to the system disk. The viewer keeps one 1KB block of the bitmap in RAM at a time.
-- `bench_check` reads the bitmap back from the modified system disk image after the machine halts and compares every pixel against the reference dither. The viewer's per-row task switches, block-offset arithmetic and 32 block writes add 0.48 million clocks (0.43 million instructions) to `bench-dither` at full size.
+- `bench_check` reads the 32 bitmap blocks back from the system disk image and compares every pixel against the reference dither. Per-row task switches, block-offset division and 32 block writes add 0.48M clocks (0.43M instructions) to `bench-dither` at `LAT=1` (3.87 seconds at `LAT=1` and 4.54 seconds at `LAT=2` on 16-bit at 8 MHz, or 2.74 and 3.06 seconds on 64-bit).
 
-| Picture | 64-bit (M clocks) | 32-bit (M clocks) | 16-bit (M clocks) |
-|---|---|---|---|
-| colour, full size | 22.0 | 32.0 | 30.9 |
-| colour, half size | 11.9 | 17.6 | 17.7 |
+| Picture | 64b LAT=1 (M clk) | 64b LAT=2 (M clk) | 32b LAT=1 (M clk) | 32b LAT=2 (M clk) | 16b LAT=1 (M clk) | 16b LAT=2 (M clk) |
+|---|---|---|---|---|---|---|
+| colour, full size | 22.0 | 24.4 | 32.0 | 35.8 | 30.9 | 36.4 |
+| colour, half size | 11.9 | 13.3 | 17.6 | 19.3 | 17.7 | 20.3 |
 
 ### TIFF loading and disk block writes (`bench-io`)
 
-`bench/io.fs` isolates the disk and sliding-window work from dithering on the full desktop image with one-cycle memory. `bench_check` verifies the last row read of each TIFF in memory and all 32 blocks written back to the system disk:
+`bench/io.fs` isolates the disk and sliding-window work from dithering on the full desktop image at one-cycle (`LAT=1`) and two-cycle (`LAT=2`) memory latency. `bench_check` verifies the last row read of each TIFF in memory and all 32 blocks written back to the system disk:
 
-| Work | Blocks | 64-bit clocks | 32-bit clocks | 16-bit clocks | 64-bit instructions | 32-bit instructions | 16-bit instructions |
+| Work | Blocks | 64b LAT=1 (clk) | 64b LAT=2 (clk) | 32b LAT=1 (clk) | 32b LAT=2 (clk) | 16b LAT=1 (clk) | 16b LAT=2 (clk) |
 |---|---|---|---|---|---|---|---|
-| colour TIFF read (768KB) | 771 | 693,325 | 1,036,086 | 1,715,091 | 591,091 | 885,209 | 1,466,924 |
-| grayscale TIFF read (256KB) | 257 | 160,427 | 161,145 | 159,192 | 133,529 | 134,249 | 132,286 |
-| dithered bitmap write (32KB) | 32 | 10,618 | 10,750 | 10,788 | 9,359 | 9,488 | 9,516 |
+| colour TIFF read (768KB) | 771 | 693,325 | 951,806 | 1,036,086 | 1,391,847 | 1,715,091 | 2,264,914 |
+| grayscale TIFF read (256KB) | 257 | 160,427 | 233,538 | 161,145 | 234,252 | 159,192 | 231,801 |
+| dithered bitmap write (32KB) | 32 | 10,618 | 15,127 | 10,750 | 15,262 | 10,788 | 15,314 |
 
-- **Sliding-window copies:** Each 512-byte grayscale row divides a 1,024-byte block evenly. `forth/tiff.fs` therefore does not shift partial rows. Grayscale read time stays flat across cell widths. Each 1,536-byte colour row straddles block boundaries. `cells-move` shifts the leftover cells in the sliding window as each block arrives. The colour TIFF read accounts for 5.6% of the 16-bit full-size dither clocks and 3.2% of the 64-bit clocks.
-- **Block writes vs viewer streaming:** Writing all 32 bitmap blocks through `blk-write` and the 9-byte test-bench port command takes under 11,000 clocks (~337 clocks per 1KB block on 16-bit). Cooperative `pause` task switching on every row and per-row block-offset division (`u/mod`) account for almost all of the 0.48-million-clock difference between `bench-view` and `bench-dither`.
+- **Instruction counts:** The colour TIFF read executes 591,091 instructions on 64-bit, 885,209 on 32-bit and 1,466,924 on 16-bit. The grayscale TIFF read executes 133,529 instructions on 64-bit, 134,249 on 32-bit and 132,286 on 16-bit. The 32-block bitmap write executes 9,359 to 9,516 instructions.
+- **Sliding-window copies:** A 512-byte grayscale row divides a 1,024-byte block evenly without partial-row shifts. Grayscale read time stays flat across cell widths. A 1,536-byte colour row straddles block boundaries and shifts leftover cells with `cells-move` (5.6% of 16-bit and 3.2% of 64-bit full-size dither clocks at `LAT=1`, or 6.3% and 4.0% at `LAT=2`).
+- **Block writes vs viewer streaming:** Writing all 32 bitmap blocks through `blk-write` and the 9-byte test-bench port command takes under 11,000 clocks at `LAT=1` (~337 clocks per 1KB block on 16-bit) and under 16,000 clocks at `LAT=2`. Cooperative `pause` task switching on every row and per-row block-offset division (`u/mod`) account for almost all of the 0.48-million-clock difference between `bench-view` and `bench-dither`.
+
+### Shufflepuck Cantina (`playing-16`, `playing-32`, `playing-64`)
+
+`bench/shufflepuck.fs` compiles `forth/shufflepuck.fs` on a machine booted from disk and times opening the game, drawing the 3D table, and running 400 deterministic frames on the counting VM (512 by 342 display on 16-bit, 768 by 576 on 32-bit and 64-bit). Each frame saves and restores the display cell columns under the puck and paddles:
+
+| Work | 16-bit (instr) | 32-bit (instr) | 64-bit (instr) |
+|---|---|---|---|
+| opening (perspective tables and sprites) | 358,000 | 487,000 | 514,000 |
+| drawing the 3D table | 217,000 | 316,000 | 309,000 |
+| one frame, player paddle still | 6,500 | 6,100 | 5,400 |
+| one frame, player paddle moving | 10,500 | 12,300 | 15,500 |
 
 ### On an FPGA (`synth`)
 
-`synth` places and routes the 64-bit system for an 85k ECP5 at 15,836 LUTs, 1,039 flip-flops and 27.49 MHz.
+`synth` places and routes the 64-bit system for an 85k ECP5 at 15,836 LUTs, 1,039 flip-flops and 27.49 MHz. The 64-bit CPU dithers the full-size colour Mandrill in 0.76 seconds dither-only and 0.78 seconds with the TIFF read at 27.49 MHz (`LAT=1`).
 
 ### Code size (`examine-16`)
 
@@ -160,7 +221,7 @@ Both benchmarks dither the 512 by 512 Mandrill. `bench_check` compares every out
 | The compiler's peephole, on the machine | 113 | 3,690 |
 | Everything | 1,719 | 43,120 |
 
-The dictionary has 696 names in 6,556 bytes at five bits per character. The prebuilt image does not include the games on the third floppy. `playing-16` and `playing-64` measure `forth/shufflepuck.fs` from that floppy. A machine booted from disk (`demo-boot-16`, `demo-boot`) compiles a game from the menu and frees the game's working memory on close.
+The dictionary has 696 names in 6,556 bytes at five bits per character. The prebuilt image does not include the games on the third floppy. `playing-16`, `playing-32` and `playing-64` measure `forth/shufflepuck.fs` from that floppy. A machine booted from disk (`demo-boot-16`, `demo-boot`) compiles a game from the menu and frees the game's working memory on close.
 
 ### The machine in AArch64 assembler (`size`)
 
@@ -194,7 +255,7 @@ The Forth image is the nucleus (`forth/nuc.fs`). The kernel is the first 4KB of 
 | Memory | `@ ! +! or! and! xor! *! not! char@ c@ c! w! field@ field! ifield >c c> hi32 lo32 hi16 lo16 count cell+ cells aligned align cmove cells-move cells-fill /string bounds i@ i!` |
 | The console and the ports | `key key? emit uart-emit 'emit 'console cr space bl type type-chars . .x .x2 hex1 accept io@ io!` |
 | The interpreter | `source source-id sourceid >in parse parse-name isspace? isnotspace? isnotdelim >number base decimal hex state interpret1 numbered refill evaluate quit execute \ (` |
-| The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole optimizer after the kernel. `[']` is there too on a machine with a display |
+| The compiler | `: :noname ] [ immediate create does> variable constant , c, w, s, compile, literal 2literal postpone recurse exit ' inline: join-rules`, and `if else then ahead begin again until while repeat do ?do loop +loop leave`. `;` belongs to the peephole optimizer after the kernel. A machine with a display also includes `[']` in the ROM |
 | The dictionary | `forth chain its-chain sfind >key samename? here allot dp cp` |
 | Errors | `catch throw -throw` |
 | Tasks | `up sbase spawn pause` |
@@ -273,7 +334,7 @@ gforth runs `forth/cross.fs` to build the nucleus image:
 
 ### The nucleus
 
-The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, disk blocks loaded as Forth source, five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
+The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, a flat typed file system across floppies (`forth/files.fs`, `doc/disk.md`), five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. `forth/files.fs` scopes private definitions to each loaded source file and writes their names to disk for the decompiler. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
 
 - The optimizer steps two or three instructions on a symbolic model of the machine to combine them into one instruction.
 - The optimizer folds constant arithmetic by running the operation and applies generated rules from `forth/folds.fs`.
@@ -281,19 +342,28 @@ The nucleus provides an interactive Forth prompt, an interpreter and compiler, `
 
 ### The desktop
 
-The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in main memory, with transfer modes, patterns, `copy-bits`, a drawing port per window, proportional strike fonts and clipping regions. The window manager repaints a window only where it is visible and out of date. Drawing words keep working values on the stacks. `copy-bits` and `draw-chars` save their state on re-entry so interrupted drawing can restart cleanly. The desktop includes seven programs:
+The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in main memory, with transfer modes, patterns, `copy-bits`, a drawing port per window, proportional strike fonts and clipping regions. The window manager repaints a window only where it is visible and out of date. Drawing words keep working values on the stacks. `copy-bits` and `draw-chars` save their state on re-entry for clean restarts after an interruption. Two-ended arena allocation manages persistent window records, front-window buffers, single-call scratch blocks and background task workspaces without heap fragmentation (`halloc`, `hgive`, `with-room` and `hwork`). The desktop includes seven programs:
 
 - **Forth** runs an interactive prompt in the compiler task while the rest of the desktop runs.
 - **Editor** edits 16-by-64-character disk blocks, saves them to disk and loads them as Forth.
-- **Words** browses and decompiles the dictionary into Forth words and shows each instruction's hardware fields under the pointer.
-- **Mandrill** reads a TIFF from disk in a background task and renders it with Atkinson dithering or 16-level gray through Bayer or blue-noise masks.
+- **Words** browses and decompiles every word in the dictionary, follows clicked word calls with a `Backspace` history stack, and decodes each instruction's hardware fields in a live overlay under the pointer.
+- **Mandrill** streams a TIFF from disk in a background task one 1KB block at a time and switches via the `Picture` menu between Atkinson dithering and 16-level gray through Bayer or blue-noise masks.
 - **Calculator** evaluates stack arithmetic from keys or pointer clicks.
-- **HexaPaint** provides drawing tools and fill patterns, saves its canvas to disk and frees its RAM when sent behind another window.
+- **HexaPaint** implements an eight-tool, eight-pattern bitmap editor in 2,292 bytes (`forth/paint.fs`, 54 words, 1,146 instructions):
+  - Tools cover a Bresenham-connected pencil, 4-by-4 pattern brush and 12-by-12 eraser, plus live rubber-banded line, rectangle, filled rectangle, oval and filled oval across eight 8-by-8 patterns.
+  - The `'run` vector routes the shape rasterizers to the screen during a drag preview and to the off-screen canvas on release.
+  - Sending the window behind another flushes a dirty canvas to disk and frees the canvas RAM (`hgive`).
+  - Exposing `clip-rows` on that background window reads only the intersecting disk blocks into a 1KB scratch buffer and blits those rows through `copy-bits` without reloading the canvas.
 - **Shufflepuck Cantina** runs a full-screen 3D air-hockey game compiled from `forth/shufflepuck.fs` on the games floppy when picked from the menu.
 
 ### The CPU (`rtl/`)
 
-The Verilog CPU follows the J1a organization: one memory read port, top-of-stack cells in flip-flops, deeper stack cells in two dedicated small RAMs, and multi-cycle shifts, memory reads and multiplies that keep the clock period short. Its memory interface supports one-cycle or two-cycle read latency. `HF_KROM` maps the kernel to a zero-wait ROM that saves jumps the extra cycle of two-cycle memory.
+The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flops, deeper stack cells in two dedicated small RAMs, and multi-cycle shifts, memory reads and multiplies:
+
+- `rtl/hf_mem.v` provides one read port and one write port. A single-port memory borrows the bus for one extra cycle on stores (under 8% of dither clocks) just like data reads.
+- `rtl/hexaforth.v` registers the memory read and write addresses and fetches the next instruction in parallel with the current instruction's ALU pass. Memory access time and ALU delay therefore do not add in series.
+- The two-cycle memory mode registers the fetched instruction and 28 predecoded mux-select bits in `ir` before the datapath and gives RAM the full clock period (`LAT=2`).
+- `HF_KROM` maps the kernel to a zero-wait ROM that saves jumps the extra cycle of two-cycle memory.
 
 ## How it is tested
 
@@ -301,7 +371,8 @@ The Verilog CPU follows the J1a organization: one memory read port, top-of-stack
 
 - A small Forth compiler in C and `forth/cross.fs` both compile every instruction test, verify that their emitted instructions match, and run the test.
 - The build compares the peephole-optimized image against an unoptimized build of the same source. Every straight-line run must leave the same state. Every call, jump and branch must reach the same target.
-- The 64-bit, 32-bit and 16-bit machine suites test the nucleus prompt, comments and disk blocks loaded as source, clipping regions against pixel-by-pixel models, every drawing primitive against a pixel-at-a-time model, the TIFF reader and Atkinson dither against the C reference dither, scripted keyboard and pointer sessions on the desktop against expected screen bitmaps, and Shufflepuck Cantina compiled from the games disk frame by frame against a pixel-at-a-time C model (`test/game_test.c`).
+- The 64-bit, 32-bit and 16-bit suites check the nucleus prompt, comments and disk blocks loaded as source, clipping regions, every drawing primitive, the TIFF reader and the Atkinson dither against pixel-exact C models.
+- Desktop tests drive scripted keyboard and pointer sessions against expected screen bitmaps and check Shufflepuck Cantina frame by frame against a pixel-exact C model (`test/game_test.c`).
 - Each of the three assembly kernels runs 8,000 differential test cases against `vm.c`, boots the prebuilt desktop on QEMU for screen checks, and boots again from only its 4KB ROM and a floppy to verify self-hosted compilation of the desktop and menu applications.
 - The Verilog CPU runs the differential test cases and a typed Forth session against `vm.c` at all three cell widths, with one-cycle and two-cycle memory, and with the kernel in ROM.
 - `kernel_test` verifies that every word in the kernel ROM is reachable.
@@ -330,6 +401,7 @@ Hexaforth started in 2020 to test whether a virtual machine with unencoded contr
 | `UNDERSTANDING.md` | rationale behind the instruction fields and machine organization |
 | `DESKTOP.md` | user guide and programming guide for the desktop |
 | `doc/boot.md` | how the machine starts from its 4KB ROM and compiles the desktop and applications from disk |
+| `doc/disk.md` | block 0's labelled file index across multiple 8-inch floppies |
 | `doc/hardware.md` | 1980-era hardware realization: stack RAMs, pin counts, bit-slices, gate arrays vs TTL, and device controllers |
 | `doc/superoptimizations.md` | instruction sequences shortened by hand and by `bench/shorter.c` |
 | `CLAUDE.md` | build, test and measurement targets, repository layout, and development rules |
