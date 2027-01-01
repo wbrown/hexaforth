@@ -526,7 +526,7 @@ The target `bench` runs the benchmarks, and `cmake/bench.cmake` describes each o
 | `check.c` | checks what the work produced, and then prints what the work cost. It also prints the benchmarks' table |
 | `figure.h` | prints a line of that table, and reads what a test bench reported between two marks |
 | `bitmaps.h` | checks a bitmap a machine dithered from a picture, in the machine's memory, against the dither that works one pixel at a time. `check.c` includes it, and so does `test/picture_test.c` |
-| `m68k/` | the same dither for a 68000, in 68000 assembly, and the 68000 that runs it. It is the one directory in a third language, because it is what the machine is measured against |
+| `m68k/` | the same dither and `bench/draw.fs` on a 68000 (Musashi). `lisa.c` and `qdglue.s` run `bench/draw.fs` through Macintosh QuickDraw. The directory uses 68000 assembly for the comparison baseline |
 | `gates.c` | the CPU's size beside a Z80's and a 68000's, from Yosys's counts (the target `gates`) |
 | `packed.cmake` | converts the 68000's Verilog to a form Yosys reads |
 
