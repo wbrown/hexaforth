@@ -562,3 +562,376 @@ module ula_test_board #(
     assign halted       = !rst && !ale && (ctl == 11'h01f);
 endmodule
 
+// Discrete 74LS138 + 74LS173 + 2-bit nibble counter + 2716 ROM / 2114A SRAM
+// memory and stack subsystem on ula_periph.v's 7-pin nibble bus (nad[3:0],
+// nph[1:0], nrw).
+//
+// When SMALL_MAP = 1 (the 1979 peripheral controller board), page-0 addresses
+// ($0000..$03ff) read the 1,024-cell (2KB) 2716 boot ROM, VAR_BASE addresses
+// ($2000..$23ff) read and write 1,024 cells (2KB, four 2114A 1Kx4 SRAMs) of
+// variable/patch/sector RAM, and dstack/rstack use 128 cells each inside one
+// 2114A 1Kx4 stack SRAM.  When SMALL_MAP = 0 (ula_periph_test_board), all
+// 65,536 main-memory cells and 256-cell stacks are populated for full
+// differential and session testing against vm.c.
+module ttl_periph_mem #(
+    parameter SMALL_MAP = 1,
+    parameter ROM_INIT  = ""
+) (
+    input  wire        clk,
+    input  wire        rst_n,
+    input  wire [15:0] start_pc,
+    inout  wire [3:0]  nad,
+    input  wire [1:0]  nph,
+    input  wire        nrw
+);
+    localparam MEM_N = SMALL_MAP ? 1024 : 65536;
+    localparam STK_N = SMALL_MAP ? 128  : 256;
+
+    reg [15:0] rom_m [0:1023]      /* verilator public_flat_rd */;
+    reg [15:0] ram_m [0:MEM_N-1]   /* verilator public_flat_rd */;
+    reg [15:0] dst_m [0:STK_N-1]   /* verilator public_flat_rd */;
+    reg [15:0] rst_m [0:STK_N-1]   /* verilator public_flat_rd */;
+
+    initial begin
+        if (ROM_INIT != "") $readmemh(ROM_INIT, rom_m);
+    end
+
+    reg [1:0]  rst_nib;
+    reg [1:0]  space;
+    reg [15:0] addr;
+    reg [1:0]  nib_cnt;
+
+    wire [2:0] cmd = {nph, nrw};
+    wire       is_rd = rst_n && (cmd == 3'b001);
+    wire       is_wr = rst_n && (cmd == 3'b000);
+
+    reg [15:0] rd_word;
+    always @* begin
+        if (space == 2'b10) begin
+            rd_word = dst_m[SMALL_MAP ? addr[6:0] : addr[7:0]];
+        end else if (space == 2'b11) begin
+            rd_word = rst_m[SMALL_MAP ? addr[6:0] : addr[7:0]];
+        end else if (SMALL_MAP) begin
+            if (!addr[13])
+                rd_word = rom_m[addr[9:0]];
+            else
+                rd_word = ram_m[addr[9:0]];
+        end else begin
+            rd_word = ram_m[addr];
+        end
+    end
+
+    wire [3:0] rd_nib = (nib_cnt == 2'd0) ? rd_word[3:0]  :
+                        (nib_cnt == 2'd1) ? rd_word[7:4]  :
+                        (nib_cnt == 2'd2) ? rd_word[11:8] : rd_word[15:12];
+
+    wire [3:0] rst_pc_nib = (rst_nib == 2'd0) ? start_pc[3:0]  :
+                            (rst_nib == 2'd1) ? start_pc[7:4]  :
+                            (rst_nib == 2'd2) ? start_pc[11:8] : start_pc[15:12];
+
+    assign nad = !rst_n ? rst_pc_nib :
+                 is_rd  ? rd_nib     : 4'bz;
+
+    wire [15:0] wr_mask = ~(16'h000f << (nib_cnt * 4));
+    wire [15:0] wr_ins  = ({12'd0, nad} << (nib_cnt * 4));
+
+    always @(posedge clk) begin
+        if (!rst_n) begin
+            rst_nib <= rst_nib + 2'd1;
+            space   <= 2'b00;
+            addr    <= 16'h0000;
+            nib_cnt <= 2'd0;
+        end else begin
+            rst_nib <= 2'd0;
+            case (cmd)
+                3'b110: begin
+                    space   <= nad[1:0];
+                    addr    <= 16'h0000;
+                    nib_cnt <= 2'd0;
+                end
+                3'b101: addr[15:12] <= nad;
+                3'b100: addr[11:8]  <= nad;
+                3'b011: addr[7:4]   <= nad;
+                3'b010: begin
+                    addr[3:0] <= nad;
+                    nib_cnt   <= 2'd0;
+                end
+                3'b001: begin
+                    nib_cnt <= nib_cnt + 2'd1;
+                end
+                3'b000: begin
+                    nib_cnt <= nib_cnt + 2'd1;
+                    if (space == 2'b10) begin
+                        dst_m[SMALL_MAP ? addr[6:0] : addr[7:0]] <=
+                            (dst_m[SMALL_MAP ? addr[6:0] : addr[7:0]] & wr_mask) | wr_ins;
+                    end else if (space == 2'b11) begin
+                        rst_m[SMALL_MAP ? addr[6:0] : addr[7:0]] <=
+                            (rst_m[SMALL_MAP ? addr[6:0] : addr[7:0]] & wr_mask) | wr_ins;
+                    end else if (SMALL_MAP) begin
+                        if (addr[13])
+                            ram_m[addr[9:0]] <= (ram_m[addr[9:0]] & wr_mask) | wr_ins;
+                    end else begin
+                        ram_m[addr] <= (ram_m[addr] & wr_mask) | wr_ins;
+                    end
+                end
+                default: ;
+            endcase
+        end
+    end
+endmodule
+
+// Pin-level verification harness for ula_periph.v: connects only to the 40
+// package pins of ula_periph (clk, rst_n, 10-pin 2-bit ring, 7-pin nibble
+// memory bus, and 19-pin gpio).
+module ula_periph_test_board (
+    input  wire        clk,
+    input  wire        rst,
+    input  wire [15:0] start_pc,
+
+    input  wire        uart_rxd_in,
+    output wire        uart_txd_out,
+    output wire        uart_rts_out,
+
+    input  wire [1:0]  rin_d,
+    input  wire        rin_last,
+    input  wire        rin_valid,
+    output wire        rin_ready,
+
+    output wire [1:0]  rout_d,
+    output wire        rout_last,
+    output wire        rout_valid,
+    input  wire        rout_ready,
+
+    input  wire [15:0] gpio_drv,
+    input  wire [15:0] gpio_drv_en,
+    output wire [18:0] gpio_obs
+);
+    wire        rst_n = !rst;
+    wire [3:0]  nad;
+    wire [1:0]  nph;
+    wire        nrw;
+    wire [18:0] gpio;
+
+    // GPIO[0] is UART RXD in default mode 00; GPIO[18:3] can be driven by testbench.
+    assign gpio[0] = uart_rxd_in;
+    genvar k;
+    generate
+        for (k = 3; k < 19; k = k + 1) begin : tb_gp
+            assign gpio[k] = gpio_drv_en[k - 3] ? gpio_drv[k - 3] : 1'bz;
+        end
+    endgenerate
+
+    assign uart_txd_out = gpio[1];
+    assign uart_rts_out = gpio[2];
+    assign gpio_obs     = gpio;
+
+    ttl_periph_mem #(.SMALL_MAP(0)) pmem (
+        .clk(clk),
+        .rst_n(rst_n),
+        .start_pc(start_pc),
+        .nad(nad),
+        .nph(nph),
+        .nrw(nrw)
+    );
+
+    ula_periph dut (
+        .clk(clk),
+        .rst_n(rst_n),
+        .rin_d(rin_d),
+        .rin_last(rin_last),
+        .rin_valid(rin_valid),
+        .rin_ready(rin_ready),
+        .rout_d(rout_d),
+        .rout_last(rout_last),
+        .rout_valid(rout_valid),
+        .rout_ready(rout_ready),
+        .nad(nad),
+        .nph(nph),
+        .nrw(nrw),
+        .gpio(gpio)
+    );
+endmodule
+
+// Production 1979 peripheral station subassembly: one 40-pin ula_periph DIP
+// paired with one 2KB 2716 page-0 EPROM and 2KB + stack 2114A static RAMs
+// across the 7-pin multiplexed nibble bus (SMALL_MAP = 1).
+module ula_periph_station #(
+    parameter ROM_INIT = ""
+) (
+    input  wire        clk,
+    input  wire        rst_n,
+
+    input  wire [1:0]  rin_d,
+    input  wire        rin_last,
+    input  wire        rin_valid,
+    output wire        rin_ready,
+
+    output wire [1:0]  rout_d,
+    output wire        rout_last,
+    output wire        rout_valid,
+    input  wire        rout_ready,
+
+    inout  wire [18:0] gpio
+);
+    wire [3:0] nad;
+    wire [1:0] nph;
+    wire       nrw;
+
+    ttl_periph_mem #(
+        .SMALL_MAP(1),
+        .ROM_INIT(ROM_INIT)
+    ) pmem (
+        .clk(clk),
+        .rst_n(rst_n),
+        .start_pc(16'h0000),
+        .nad(nad),
+        .nph(nph),
+        .nrw(nrw)
+    );
+
+    ula_periph dut (
+        .clk(clk),
+        .rst_n(rst_n),
+        .rin_d(rin_d),
+        .rin_last(rin_last),
+        .rin_valid(rin_valid),
+        .rin_ready(rin_ready),
+        .rout_d(rout_d),
+        .rout_last(rout_last),
+        .rout_valid(rout_valid),
+        .rout_ready(rout_ready),
+        .nad(nad),
+        .nph(nph),
+        .nrw(nrw),
+        .gpio(gpio)
+    );
+endmodule
+
+// Four-station 2-bit parcel ring verification board running one identical
+// 2KB Forth peripheral ROM (forth/periph.fs) across four strapped ula_periph
+// stations:
+//   Station 1 (strap 00): 8N1 RS-232 UART console
+//   Station 2 (strap 01): 19-wire Shugart SA850 8-inch floppy
+//   Station 3 (strap 10): PS/2 Set-2 keyboard + 5-wire quadrature mouse
+//   Station 4 (strap 11): unstrapped 19-pin GPIO station for live hot-patching
+module ula_periph_ring_board #(
+    parameter ROM_INIT = ""
+) (
+    input  wire        clk,
+    input  wire        rst,
+
+    input  wire [1:0]  rin_d,
+    input  wire        rin_last,
+    input  wire        rin_valid,
+    output wire        rin_ready,
+
+    output wire [1:0]  rout_d,
+    output wire        rout_last,
+    output wire        rout_valid,
+    input  wire        rout_ready,
+
+    // Station 1: RS-232 UART pins
+    input  wire        uart_rxd,
+    output wire        uart_txd,
+    output wire        uart_rts,
+
+    // Station 2: 19-wire Shugart SA850 8-inch floppy cable
+    input  wire        flp_rclk,
+    input  wire        flp_rdata,
+    output wire        flp_wdata,
+    output wire [8:0]  flp_ctrl,
+    input  wire        flp_trk00_n,
+    input  wire        flp_index_n,
+    input  wire        flp_ready_n,
+    input  wire        flp_wprot_n,
+
+    // Station 3: PS/2 keyboard + 5-wire quadrature mouse
+    input  wire        ps2_clk,
+    input  wire        ps2_data,
+    input  wire        mx_a,
+    input  wire        mx_b,
+    input  wire        my_a,
+    input  wire        my_b,
+    input  wire        m_btn,
+
+    // Station 4: unstrapped general-purpose 17-pin external connector
+    input  wire [16:0] ext_drv,
+    input  wire [16:0] ext_drv_en,
+    output wire [16:0] ext_obs
+);
+    wire rst_n = !rst;
+
+    wire [1:0] r12_d, r23_d, r34_d;
+    wire       r12_l, r23_l, r34_l;
+    wire       r12_v, r23_v, r34_v;
+    wire       r12_r, r23_r, r34_r;
+
+    wire [18:0] gp1, gp2, gp3, gp4;
+
+    // Station 1 cable straps (00) + UART lines
+    assign gp1[18:17] = 2'b00;
+    assign gp1[0]     = uart_rxd;
+    assign uart_txd   = gp1[1];
+    assign uart_rts   = gp1[2];
+
+    // Station 2 cable straps (01) + 19-wire Shugart SA850 lines
+    assign gp2[18:17] = 2'b01;
+    assign gp2[0]     = flp_rclk;
+    assign gp2[1]     = flp_rdata;
+    assign flp_wdata  = gp2[2];
+    assign flp_ctrl   = gp2[11:3];
+    assign gp2[12]    = flp_trk00_n;
+    assign gp2[13]    = flp_index_n;
+    assign gp2[14]    = flp_ready_n;
+    assign gp2[15]    = flp_wprot_n;
+    assign gp2[16]    = 1'b1;
+
+    // Station 3 cable straps (10) + PS/2 + 5-wire quadrature mouse
+    assign gp3[18:17] = 2'b10;
+    assign gp3[0]     = ps2_clk;
+    assign gp3[1]     = ps2_data;
+    assign gp3[2]     = mx_a;
+    assign gp3[3]     = mx_b;
+    assign gp3[4]     = my_a;
+    assign gp3[5]     = my_b;
+    assign gp3[6]     = m_btn;
+
+    // Station 4 cable straps (11) + unstrapped external bus
+    assign gp4[18:17] = 2'b11;
+    genvar i;
+    generate
+        for (i = 0; i < 17; i = i + 1) begin : s4_gp
+            assign gp4[i] = ext_drv_en[i] ? ext_drv[i] : 1'bz;
+        end
+    endgenerate
+    assign ext_obs = gp4[16:0];
+
+    ula_periph_station #(.ROM_INIT(ROM_INIT)) st1 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(rin_d), .rin_last(rin_last), .rin_valid(rin_valid), .rin_ready(rin_ready),
+        .rout_d(r12_d), .rout_last(r12_l), .rout_valid(r12_v), .rout_ready(r12_r),
+        .gpio(gp1)
+    );
+
+    ula_periph_station #(.ROM_INIT(ROM_INIT)) st2 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(r12_d), .rin_last(r12_l), .rin_valid(r12_v), .rin_ready(r12_r),
+        .rout_d(r23_d), .rout_last(r23_l), .rout_valid(r23_v), .rout_ready(r23_r),
+        .gpio(gp2)
+    );
+
+    ula_periph_station #(.ROM_INIT(ROM_INIT)) st3 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(r23_d), .rin_last(r23_l), .rin_valid(r23_v), .rin_ready(r23_r),
+        .rout_d(r34_d), .rout_last(r34_l), .rout_valid(r34_v), .rout_ready(r34_r),
+        .gpio(gp3)
+    );
+
+    ula_periph_station #(.ROM_INIT(ROM_INIT)) st4 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(r34_d), .rin_last(r34_l), .rin_valid(r34_v), .rin_ready(r34_r),
+        .rout_d(rout_d), .rout_last(rout_last), .rout_valid(rout_valid), .rout_ready(rout_ready),
+        .gpio(gp4)
+    );
+endmodule
+

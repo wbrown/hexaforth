@@ -161,7 +161,7 @@ An unmultiplexed 4-bit slice of `rtl/hexaforth.v` totals roughly 56 raw signals.
 | 4-bit slice | 4 (8 at 32b, 16 at 64b) | 4-bit slice of `T`, `N`, `s3`, `R`, `r2`, `pc`, `fpc`, input mux, adder, logic, carry and zero chains, 1-bit shift and multiply chains, and multiplexed main-bus and stack-RAM ports (`rtl/ula_slice4.v`, `0` RAM blocks, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
 | Control | 1 | instruction register, 11-bit broadcast control bus, two-cycle `POP2` stack refills, multi-cycle shift and multiply sequencing, variable addresses, and bus and I/O strobes (`rtl/ula_ctrl.v`, `0` RAM blocks, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
 | Video and ring host | 1 | 15.6672 MHz dot crystal divider (`CLK` out at `÷4` or `÷13`, or `÷4` from 31.3344 MHz with `PIX_DIV=2`), 512 by 342 scanout, flip-flop queues (`0` RAM blocks), and a 10-pin 2-bit parcel ring (`rtl/ula_vid_ring.v`, `rtl/ula_ring_tap2.v`, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
-| Peripheral CPU | 1 per station | nibble-serial (4-bit per clock, ~8 clocks per instruction) 16-bit Hexaforth CPU wired to two external `2114A` `1,024` by 4 static RAMs, the 10-pin 2-bit ring tap, and 19 device I/O pins |
+| Peripheral CPU | 1 per station | nibble-serial (4 bits per clock) 16-bit Hexaforth CPU, 7-pin multiplexed memory and stack bus to external `2716` ROM and `2114A` static RAMs, 10-pin 2-bit ring tap, 19 direction-controlled GPIO lines, 16-bit UART/PS/2/MFM serial shifter, and dual quadrature counters (`rtl/ula_periph.v`, `0` RAM blocks, 38 signal pins plus `VCC` and `GND` checked by `gates`) |
 
 - **Bit-sliced CPU timing (`bench-ula`):** `rtl/ula_slice4.v` buffers each single-cycle stack push locally until the external `2148` SRAM is free and takes one extra cycle only on two-cell drops (`POP2`). Shifts and shift-and-add multiplies step across 1-bit neighbour pins without hardware `$mul` blocks and terminate early when the remaining bits reach zero. `bench-ula` measures `bench/draw.fs` and `bench/view.fs` across the 16-bit and 32-bit bit-sliced CPUs and the full `rtl/soc_ula.v` board (`README.md`).
 
@@ -269,22 +269,39 @@ Atari's 810 and Commodore's 1541 disk drives each embedded an 8-bit microprocess
 
 | Part | Configuration |
 |---|---|
-| CPU | 16-bit Hexaforth ISA (parallel `rtl/hexaforth.v` on FPGA, or the 40-pin nibble-serial ULA with external `2114A` SRAMs on a 1980 board) |
-| ROM | 1,024 instructions (2,048 bytes) from address zero (`KROM_BYTES / 2`), all on page 0 for single-instruction calls |
-| RAM | 1,024 cells (2,048 bytes) from `VAR_BASE`, all reachable by single-instruction variable fetches and stores |
-| Stacks | `DEPTH = 32`, addressed by the low five bits of the depth pointer (`SB`) below the five top-of-stack flip-flops |
-| Device pins | memory-mapped device cells exposing 16 GPIO levels and 16 direction bits per port |
-| Ring link | `rtl/hf_ring_tap.v` (16-bit parallel in `rtl/soc.v`, or 10-pin 2-bit serial on the 40-pin ULA) |
+| CPU | 16-bit Hexaforth ISA (parallel `rtl/hexaforth.v` on FPGA, or the 40-pin nibble-serial `rtl/ula_periph.v` with external `2114A` SRAMs on a 1980 board) |
+| ROM | 1,024 instructions (2,048 bytes) from address zero (`2716` EPROM), all on page 0 for single-instruction calls (`forth/periph.fs`, `periph-rom`) |
+| RAM | 1,024 cells (2,048 bytes) from `VAR_BASE` (four `2114A` `1,024` by 4 static RAMs), all reachable by single-instruction variable fetches and stores |
+| Stacks | `T` and `R` registers on-chip in `rtl/ula_periph.v` above 128-cell external `2114A` data and return stacks (`ttl_periph_mem` in `rtl/ttl_parts.v`) |
+| Device pins | 19 direction-controlled `gpio[18:0]` lines, a 16-bit UART/PS/2/MFM serial shift register with IBM `$A1FE`/`$A1FB` address-mark framing, and dual 8-bit quadrature counters behind ports `0xc0` and `0xc1` |
+| Ring link | `rtl/hf_ring_tap.v` (16-bit parallel in `rtl/soc.v`) or `rtl/ula_ring_tap2.v` (10-pin 2-bit serial in `rtl/ula_periph.v`) |
 
 `cross.fs` compiles controller firmware images starting at `main` and `quit`. `vm.c` executes those firmware images directly. Controller firmware omits the interactive Forth interpreter and dictionary because the kernel ROM and dictionary exceed 2KB (`examine-16`).
 
 ### What it adds up to
 
-- `gates` synthesizes the 16-bit CPU core with and without the hardware multiplier, excluding external or block memories.
-- The 2,048-byte controller RAM totals 16,384 bits (twice the 8,192 bits of the workstation's two 256-cell stacks) and dominates an integrated controller's die area or occupies two external `2114A` `1,024` by 4 static RAMs.
-- Two 32-cell 16-bit stacks total 1,024 bits.
+- `gates` synthesizes `rtl/ula_periph.v` with zero internal RAM blocks and zero `$mul` arrays. Shift-and-add states (`S_MUL_CHK` and `S_MUL_ADD`) execute `*` and `*!` through the shared 4-bit adder and terminate early when either remaining factor reaches zero.
+- Roughly 4,000 of `rtl/ula_periph.v`'s gates implement the on-chip peripheral complex (`rtl/ula_ring_tap2.v`, 19 GPIO pads and direction registers, the 16-bit UART/PS/2/IBM-MFM shifter, baud dividers, quadrature counters, button queue and timer). The remaining gates implement the nibble-serial CPU with parallel 16-bit register muxes. That integrated SoC fits one mid-1980s 10,000-gate CMOS array. Shifting the CPU registers serially 4 bits at a time reduces the CPU half to roughly 2,000 gates. A station then spans two 2,000-gate 40-pin ULAs in 1980 (one nibble CPU ULA and one ring, shifter and GPIO ULA) or one 4,000-gate 40-pin ULA in 1982.
+- The 2,048-byte controller RAM totals 16,384 bits across four external `2114A` `1,024` by 4 static RAMs. One fifth `2114A` provides 128 data-stack cells and 128 return-stack cells (`ttl_periph_mem` in `rtl/ttl_parts.v`).
 - Contemporary single-chip microcontrollers integrated comparable ROM and far less RAM. Motorola's `6801` provided 2,048 bytes of ROM, 128 bytes of RAM and 29 I/O lines. Intel's 1980 `8051` provided 4,096 bytes of ROM, 128 bytes of RAM and 32 I/O lines.
-- Half of the controller's 1,024-cell RAM buffers one 512-cell (1,024-byte) disk block so the ring and the rotating disk decouple cleanly. Keyboard and mouse controllers need only a small fraction of that RAM.
+- Half of the controller's 1,024-cell RAM buffers one 512-cell (1,024-byte) disk block so the ring and the rotating disk decouple cleanly. Console and input stations use 56 cells of `VAR_BASE` state in `forth/periph.fs` and can populate two `2114A` chips or keep the full 2KB footprint for one common board SKU.
+
+### Speed against 8-bit controllers
+
+`rtl/ula_periph.v` executes native 16-bit cell, pointer and stack operations (`README.md`, `verilog-cases-ula-periph`, `verilog-session-ula-periph`). Subroutine returns fold into the preceding ALU instruction at zero extra clocks. The table below compares `rtl/ula_periph.v` against contemporary 8-bit microprocessors and 40-pin microcontrollers with every chip clocked at 1.0 MHz (`1 µs` per clock):
+
+| Chip | Clocks / op | Width | 16b add+store (µs) | Forth (words/s) |
+|---|---|---|---|---|
+| `ula_periph` | 13 to 32 | 16-bit | ~90 (4 Forth ops) | 39,400 to 51,300 |
+| Intel `8048` (1976) | 15 or 30 (`÷15`) | 8-bit (64B RAM) | ~300+ (banked 8b) | does not fit Forth |
+| Intel `8051` (1980) | 12 to 48 (`÷12`) | 8-bit (`DPTR` 16b) | ~180 to 216 (`MOVX`) | ~2,500 to 4,000 |
+| RCA `1802` (1976) | 16 or 24 (`÷8`) | 8-bit (16b regs) | ~160 to 200 | ~4,000 to 6,000 |
+| Zilog `Z80` (1976) | 4 to 23 | 8-bit (`HL`/`DE`) | 73 (hand ASM) | ~6,500 to 10,000 |
+| MOS `6502` (1975) | 2 to 7 | 8-bit (256B stack) | 26 (ZP) / 34 (abs) | ~5,000 to 7,500 |
+
+- **Against 40-pin 8-bit microcontrollers (`8048`, `8051`, `1802`):** Contemporary 40-pin microcontrollers divided the oscillator clock by 8 to 15 per 8-bit machine cycle. `rtl/ula_periph.v` steps one 4-bit nibble on every clock edge (`13` clocks for `1+` and roughly 18 to 25 clocks for a 16-bit variable access or ALU instruction) and completes 16-bit operations in roughly half the clocks of an `8051` or `1802` at the same crystal frequency.
+- **Against 1 MHz `6502` and `Z80` Forth and drive firmware:** Indirect-threaded `FIG-Forth` on a `6502` or `Z80` took 100 to 200 clocks per word inside `NEXT`, `DOCOL` and software stack indexing. `rtl/ula_periph.v` executes compiled Forth at 1 MHz five to eight times faster than a 1 MHz `6502` or `Z80` running `FIG-Forth` and within roughly twenty percent of hand-written 1 MHz `Z80` assembly on 16-bit memory loops. The 512-word sector loop in `forth/periph.fs` takes about 175 clocks per 16-bit word (~11 KB/s at 1 MHz), compared with 0.4 KB/s on Commodore's 1 MHz `6502` 1541 drive and 1.5 KB/s on Atari's 500 kHz `6507` 810 drive.
+- **Clock headroom on 200 ns static RAM:** A 1 MHz `6502` required memory access within one ~450 ns clock phase. `rtl/ula_periph.v` has a 4-bit on-chip carry chain and transfers one nibble per clock across external `2114A` static RAMs. Standard 1979 200 ns `2114A-2` parts run `rtl/ula_periph.v` at the workstation board's 3.9168 MHz system clock (`15.6672 MHz ÷ 4`). That clock rate delivers 155,000 to 200,000 16-bit Forth instructions per second and streams double-density 8-inch Shugart sectors at roughly 43 KB/s.
 
 ### The pins and the data line
 
@@ -294,12 +311,14 @@ Raw double-density MFM bit cells arrive in under 3 µs (~1 µs per instruction a
 
 ### A toolkit in ROM, a personality in RAM
 
-Shared controller ROM can provide parcel-ring framing and pin primitives while downloadable RAM code supplies the drive, keyboard or serial personality:
+`forth/periph.fs` compiles one universal page-0 ROM (`periph-rom`) for every `rtl/ula_periph.v` station while external `2114A` static RAM at `VAR_BASE` stores dispatch vectors, downloadable hot-patches and the 1KB sector buffer:
 
+- Every station runs the identical `2716` ROM and reads `gpio[18:17]` cable straps on reset to initialize its power-on baseline personality (`00` 8N1 RS-232 UART console, `01` 19-wire Shugart SA850 8-inch floppy, `10` PS/2 Set-2 keyboard and 5-wire quadrature mouse, or `11` unstrapped 19-pin GPIO controller).
+- Four `VAR_BASE` dispatch vectors (`'on-frame`, `'on-idle`, `'read-sect` and `'write-sect`) route ring frames, idle polling and sector transfers through RAM.
 - Code executing from `VAR_BASE` (page 2 on the 16-bit address map) calls both page-0 ROM words and same-page RAM personality words in a single instruction.
-- `cross.fs` already builds split ROM-plus-RAM images (`BOOT=on`, `mkdisk --boot`).
+- `forth/periph.fs` answers `OP_POKE` (`0x04`) and `OP_CALL` (`0x05`) ring frames directly from ROM. The booted host writes compiled 16-bit Forth cells into `2114A` RAM (`$2040` through `$21ff`) and calls RAM entry points to repoint dispatch vectors or activate new peripheral personalities without resetting the station (`verilog-rom-ula-periph`, `rtl/tb_periph_rom.cpp`).
 - Commodore's 1982 1541 drive used the same pattern on a 6502 with 16KB of ROM and 2KB of RAM via host memory-write and memory-execute commands.
-- Buffering one 512-cell disk block in the 1,024-cell RAM leaves 512 cells (1,024 bytes) for the personality code and its variables.
+- Buffering one 512-cell disk block at `$2200` through `$23ff` leaves 512 cells (`$2000` through `$21ff`) for station variables, the 16-cell PS/2 FIFO and downloadable personality code.
 
 Cold power-on starts with code only in ROM while the boot disk resides behind the drive controller. One of three ROM placements bootstraps block 0:
 
@@ -311,6 +330,30 @@ Cold power-on starts with code only in ROM while the boot disk resides behind th
 
 The main CPU loads remaining peripheral personalities from disk files once the boot drive serves blocks. Station 1 (`rtl/hf_ring_term.v`) serves the early boot console throughout bootstrap.
 
+### What peripheral stations cost against 1979 alternatives
+
+Advertisements in *Byte* from 1979 and 1980 establish nominal US component prices for contemporary peripheral controllers:
+
+- Western Digital's `FD1791` (`WD1791`) double-density floppy controller IC sold for \$35 to \$59 as a bare chip without sector RAM, DMA or an analog data separator (~\$25 to \$35 in 1,000-piece OEM lots, or \$219 on an assembled S-100 card).
+- Intel's `8257` DMA controller sold for \$18 to \$25 and prevented `FD1791` byte overruns every 16 µs during graphics and video refresh.
+- Intel's `8748` UV-EPROM 8-bit microcontroller sold for \$50 to \$60 in small runs before committing to a mask-ROM `8048` (~\$8 to \$12 in 5,000-piece lots plus a \$3,000 to \$5,000 mask charge per firmware revision).
+- Intel's `8251A` UART, `8253` baud timer and `8255A` parallel interface sold for \$18 to \$26 combined.
+- Intel's `2716` 2KB EPROM dropped from \$25 to \$38 in early 1979 to \$9 to \$15 by 1980. Mask-programmed `2316` 2KB ROMs cost \$3 to \$5 in 3,000-piece lots. Commodity `2114A` `1,024` by 4 static RAMs cost \$4 to \$6 retail (~\$3.00 to \$3.50 OEM).
+
+The table below compares whole-workstation peripheral I/O BOM costs (8-inch double-density floppy, keyboard and quadrature mouse, and RS-232 console) in nominal 1979 to 1981 US dollars across 1,000-system and 25,000-system runs:
+
+| Approach | Chip NRE (\$k) | 1k run (\$) | 25k run (\$) | Host impact | New bus support |
+|---|---|---|---|---|---|
+| Bit-banged TTL (Disk II style) | 0 | 20 to 30 | 15 to 22 | halts tasks and mouse during disk I/O | none |
+| Main-bus LSI (`FD1791`, `8257`, `8251A`, `8748`/`8048`) | 0 to 4 | 95 to 155 | 55 to 80 | DMA contends with RAM; bloats 4KB ROM | new \$200+ card per bus |
+| `6502` or `Z80` per device (1541 / 810 style) | 0 | 160 to 260 | 95 to 140 | none on fast links; 16KB ROM per drive | separate 8-bit codebase |
+| Three `ula_periph` stations (`forth/periph.fs`) | 15 to 30 | 85 to 120 | 38 to 55 | zero DMA stalls; 97-line Forth host driver | live `OP_POKE`/`OP_CALL` |
+
+- **Eight-fold smaller peripheral ROM:** Commodore's `6502`-based 1541 drive required 16KB of ROM (eight `2716` equivalents) for 8-bit machine code. Dense 16-bit Forth control words fit the ring monitor, UART, Shugart SA850 floppy, PS/2 keyboard and quadrature mouse drivers into one 2KB `2716` (`forth/periph.fs`, `README.md`) and save \$20 to \$50 of 1979 ROM silicon per workstation.
+- **Three-fold volume multiplication on one ULA and one ROM:** Every workstation uses three copies of the same peripheral ULA and three copies of the same 2KB ROM image. A 1,000-workstation startup batch consumes 3,000 identical ULAs and 3,000 identical ROMs and crosses `2316` mask-ROM minimum quantities immediately. A 25,000-workstation run reaches 75,000-piece pricing on both parts.
+- **Avoiding the \$60 `8748` EPROM penalty and mask-ROM respins:** Harvard-architecture `8048` and `8051` microcontrollers cannot execute downloaded patches from internal data RAM. Every `ula_periph` station boots from its shared 2KB ROM and accepts live `OP_POKE` and `OP_CALL` patches into external `2114A` RAM from the boot floppy at \$0 hardware respin cost.
+- **Replacing a 100-pin backplane with a 10-pin ring header:** External peripherals (SASI hard disks, IEEE-488 instruments, Centronics printers or RS-422 LAN taps) daisy-chain onto the 10-pin 2-bit ring outside the enclosure without a multi-slot backplane or card cage.
+
 ### The ring
 
 Each station has one parcel link in and one parcel link out (`rtl/hf_ring_tap.v`). Hewlett-Packard's early-1980s HP-IL instrument loop used the same ring topology ("messages are passed from one device to the next until they return to the originator"):
@@ -320,13 +363,23 @@ Each station has one parcel link in and one parcel link out (`rtl/hf_ring_tap.v`
 - Every station tap remains clocked so frames traverse the closed loop.
 - `rtl/hf_ring_host.v` bridges console ports `0xf1`, `0xe0` and `0xe1` directly to station 1 (`rtl/hf_ring_term.v`) in hardware so the 4KB ROM console operates before any Forth ring driver loads.
 
+### Taking the 2-bit ring outside the box
+
+Each ULA's 10-pin ring interface (`rtl/ula_ring_tap2.v`) has five outgoing lines and five incoming lines (`D[1:0]`, `LAST` and `VALID` forward plus `READY` upstream) timed to a shared board `CLK`. Extending a ring hop outside the workstation enclosure forwards `CLK` alongside those five signals (`6` signals per hop) and crosses between separately AC-powered 1979 drive or instrument cabinets. Two 1979 cabling tiers cover short desk-side ribbons and room-scale differential cables (nominal 1979 to 1981 US dollars):
+
+| Tier | Cable and plug | 1979 drivers | 3.92 MHz hop (m) | 7.83 MHz hop (m) | Port cost (\$) |
+|---|---|---|---|---|---|
+| Desk-side ribbon | 14-wire `28 AWG` IDC ribbon, odd wires `GND`, `220/330 Ω` termination | `74LS244` and Schmitt `74LS240` | 1.5 to 2.0 | ~0.5 | 2 to 3 |
+| External bus | 6-pair `24–26 AWG` `100–120 Ω` shielded twisted pair on `DA-15` D-sub | `AM26LS31` and `AM26LS32` RS-422 | 15 to 20 | 6 to 8 (30+ w/ skid) | 8 to 12 |
+
+- **Ground-offset immunity across AC cabinets:** External 1979 8-inch Shugart enclosures ran 115V AC induction spindle motors on separate power cords and shifted chassis ground potential relative to the host. Single-ended TTL cables radiate RF and glitch on ground bounce past a few feet at 3.92 to 7.83 MHz. AMD's 1977 `AM26LS31` and `AM26LS32` quad RS-422 drivers and receivers cost \$2.50 to \$3.50 per package, tolerate ±7V of common-mode ground offset, and drive `120 Ω` terminated twisted pairs at up to 10 Mbps over 12 meters or more.
+- **Forward skew and `READY` round-trip flight time:** Forwarding `CLK` source-synchronously on a twisted pair beside `D[1:0]`, `LAST` and `VALID` keeps pair-to-pair skew below roughly 0.5 ns per meter. The upstream `READY` handshake determines the synchronous hop length. Copper adds roughly 5 ns per meter in each direction (`10 ns/m` round-trip) on top of roughly 45 ns of `AM26LS31` driver, `AM26LS32` receiver and ULA setup delay. A 3.92 MHz clock (`255 ns` period) leaves 210 ns of flight budget for 15 to 20 meters per hop. A 7.83 MHz clock (`128 ns` period) leaves 83 ns for 6 to 8 meters per hop synchronously, or over 30 meters when a two-flip-flop skid latch registers `READY`.
+- **Loop-heal bypass for unplugged or powered-off enclosures:** An open tap breaks a closed ring. Rear `DA-15` ring ports keep the loop closed with either a passive loopback cap on the final `RING OUT` jack or a \$1.50 `5V` reed relay (or `AM26LS32` fail-safe mux) keyed to the external peripheral's `+5V_SENSE` pin. HP-IL and IBM `8228` Token Ring hubs used the same automatic bypass switch.
+
 ## To be decided
 
 - Task stack slice sizes remain open if `STACK_CELLS` grows beyond 256 cells.
 - `rtl/hexaforth.v` still fixes its depth registers at eight bits rather than sizing them from `DEPTH`.
-- The 40-pin peripheral controller ULA still needs a fixed pinout for its 19 GPIO and MFM shift-register lines.
-- The Shugart track-and-sector bootstrap still needs an assigned home among the three boot ROM placements above.
-- Firmware cycle measurements will determine whether peripheral controller CPUs omit the hardware multiplier.
 
 ## Where the figures are from
 
@@ -345,7 +398,7 @@ Each station has one parcel link in and one parcel link out (`rtl/hf_ring_tap.v`
 - Gate arrays, Ferranti's prices and HP's comparison: <https://en.wikipedia.org/wiki/Gate_array>
 - The ZX81's array and the ZX Spectrum's `5C` and `6C` ULAs: <https://en.wikipedia.org/wiki/ZX81> and <https://en.wikipedia.org/wiki/Uncommitted_logic_array>
 - British prices of 1980: the advertisements of *Practical Electronics*, October 1980, *Everyday Electronics*, September 1980, and *Electronics Today International*, January 1980 (worldradiohistory.com)
-- US prices of 1980 (`74LS00`, `2114`, `Am2901`): Jameco Electronics and Quest Electronics advertisements in *Byte*, May 1980: <https://archive.org/details/byte-magazine-1980-05>
+- US prices of 1979 to 1980 (`74LS00`, `2114`, `Am2901`, `FD1791`/`WD1791`, `8251`, `8257`, `8748`, `2716`): Jameco Electronics, Jade Computer Products and Quest Electronics advertisements in *Byte*, 1979 and May 1980: <https://archive.org/details/byte-magazine-1980-05>
 - US gate-array NRE, small-lot unit prices and full-custom MOS-LSI NRE and man-years: Computer History Museum oral histories of Robert Lipp (California Devices Inc., 2007) and Rob Walker (LSI Logic, 2005), and Carver Mead and Lynn Conway, *Introduction to VLSI Systems* (Addison-Wesley, 1980): <https://www.computerhistory.org/collections/catalog/102658152>
 - The 8086 design and layout team: <https://en.wikipedia.org/wiki/Intel_8086>
 - The Novix NC4016 Mostek `MKGD02TG` 4,000-gate CMOS array and seed funding: <https://en.wikipedia.org/wiki/Novix_NC4016>
@@ -358,3 +411,4 @@ Each station has one parcel link in and one parcel link out (`rtl/hf_ring_tap.v`
 - The 8051: <https://en.wikipedia.org/wiki/MCS-51>
 - The 1541: <https://en.wikipedia.org/wiki/Commodore_1541>, and its user's guide of 1982, Programming the disk controller: <https://archive.org/details/Commodore_1541_Disk_Drive_Users_Guide_1982-09_Commodore>
 - HP-IL: <https://en.wikipedia.org/wiki/HP-IL>
+- RS-422 (`AM26LS31`, `AM26LS32`, 10 Mbps differential twisted-pair signaling): <https://en.wikipedia.org/wiki/RS-422>

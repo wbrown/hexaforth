@@ -99,6 +99,9 @@ tee -o ${GB}/${LABEL}.stat stat
     gates(ula-ring-tap2 IN ${RTL} TOP ula_ring_tap2
           READ "read_verilog ula_ring_tap2.v"
           AFTER rtl/ula_ring_tap2.v)
+    gates(ula-periph IN ${RTL} TOP ula_periph ULA_PINS 38
+          READ "read_verilog ula_ring_tap2.v ula_periph.v"
+          AFTER rtl/ula_ring_tap2.v rtl/ula_periph.v)
 
     source_fetched(tv80 https://github.com/hutch31/tv80 66a131c38d05ef58b3d8c4f1507a72e6e4aa5d65 ${GB}/tv80)
     gates(z80-tv80 IN ${GB}/tv80/rtl/core TOP tv80s

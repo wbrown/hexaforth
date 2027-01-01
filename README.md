@@ -103,6 +103,9 @@ Named targets in the build print and check every figure below.
 | `ula_ctrl` (40-pin workstation control ULA; 0 RAMs, 38+2 pins) | 1,980 |
 | `ula_vid_ring` (40-pin video + 2-bit ring host ULA; 0 RAMs, 38+2 pins) | 4,178 |
 | `ula_ring_tap2` (10-pin 2-bit cut-through parcel ring tap; 0 RAMs) | 945 |
+| `ula_periph` (40-pin nibble-serial 16-bit peripheral ULA; 0 RAMs, 38+2 pins) | 9,359 |
+
+`ula_periph` executes the 16-bit instruction set 4 bits per clock at 19.48 clocks per instruction across the differential cases (`verilog-cases-ula-periph`) and 25.39 clocks per instruction across the nucleus session (`verilog-session-ula-periph`). One universal 1,890-byte (945-word) Forth peripheral ROM (`forth/periph.fs`, `periph-rom`) drives the RS-232 UART, 19-wire Shugart SA850 8-inch floppy, PS/2 keyboard, 5-wire quadrature mouse, and live `OP_POKE`/`OP_CALL` RAM hot-patching (`verilog-rom-ula-periph`, `doc/hardware.md`).
 
 ### Drawing speed against QuickDraw (`bench-draw`, `bench-m68k`)
 

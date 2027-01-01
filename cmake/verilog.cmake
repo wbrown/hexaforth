@@ -209,6 +209,65 @@ foreach(CELL 64 32 16)
     verilog_ula_cpu(${CELL})
 endforeach()
 
+# Differential verification of the 40-pin nibble-serial 16-bit peripheral
+# controller ULA (rtl/ula_periph.v + ttl_periph_mem) across all 8,194 16-bit
+# instruction test cases and typed Forth sessions over its 8N1 UART GPIO pins.
+if(16 IN_LIST MACHINES)
+    set(B_PERIPH ${RB}/ula-periph)
+    default_machine(M16 16)
+    set(NUC16 ${BUILD}/${M16}/nuc.hex)
+    image(${B_PERIPH}/rom
+          SOURCE periph.fs
+          WORDS ${WORDS_OF_${M16}}
+          MAKES hex lst sizes shadows
+          FROM ${CMAKE_SOURCE_DIR}/forth/periph.fs
+          AFTER machine-${M16}
+          IS "The universal 2KB peripheral controller ROM")
+    add_custom_command(
+            OUTPUT            ${B_PERIPH}/rom/mem.hex
+            COMMAND           memimage --rom ${B_PERIPH}/rom/periph.hex ${B_PERIPH}/rom 10
+            DEPENDS           memimage ${B_PERIPH}/rom/periph.hex)
+    add_custom_target(periph-rom DEPENDS ${B_PERIPH}/rom/periph.hex ${B_PERIPH}/rom/mem.hex)
+    owned(periph-rom ${B_PERIPH}/rom/periph.hex ${B_PERIPH}/rom/mem.hex)
+    add_custom_command(
+            OUTPUT            ${B_PERIPH}/tb_periph
+            COMMAND           ${MKDIR} ${B_PERIPH}
+            COMMAND           ${VERILATED} --cc ula_ring_tap2.v ula_periph.v ttl_parts.v
+                                --top-module ula_periph_test_board
+                                --exe ${RTL}/tb_periph.cpp --Mdir ${B_PERIPH}/cpu -o ../tb_periph --build -j 4 > ${B_PERIPH}/tb_periph.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The 40-pin nibble-serial peripheral controller ULA (${B_PERIPH}/tb_periph.log)"
+            DEPENDS           rtl/ula_ring_tap2.v rtl/ula_periph.v rtl/ttl_parts.v rtl/tb_periph.cpp
+            VERBATIM)
+    add_custom_command(
+            OUTPUT            ${B_PERIPH}/cpu.out ${B_PERIPH}/cpu.err
+            COMMAND           ${B_PERIPH}/tb_periph run ${NUC16} < ${RTL}/session.fs > ${B_PERIPH}/cpu.out 2> ${B_PERIPH}/cpu.err
+            DEPENDS           ${B_PERIPH}/tb_periph verilog-16 ${NUC16} rtl/session.fs)
+    add_custom_command(
+            OUTPUT            ${B_PERIPH}/tb_periph_rom
+            COMMAND           ${MKDIR} ${B_PERIPH}
+            COMMAND           ${VERILATED} --cc ula_ring_tap2.v ula_periph.v ttl_parts.v
+                                --top-module ula_periph_ring_board
+                                "-GROM_INIT=\"${B_PERIPH}/rom/mem.hex\""
+                                --exe ${RTL}/tb_periph_rom.cpp --Mdir ${B_PERIPH}/rom_sim -o ../tb_periph_rom --build -j 4 > ${B_PERIPH}/tb_periph_rom.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The 4-station 40-pin peripheral ULA ring and hot-patch bench (${B_PERIPH}/tb_periph_rom.log)"
+            DEPENDS           rtl/ula_ring_tap2.v rtl/ula_periph.v rtl/ttl_parts.v
+                              rtl/tb_periph_rom.cpp periph-rom ${B_PERIPH}/rom/mem.hex
+            VERBATIM)
+    add_custom_target(verilog-ula-periph
+                      DEPENDS ${B_PERIPH}/tb_periph ${B_PERIPH}/cpu.out
+                              ${B_PERIPH}/tb_periph_rom periph-rom)
+
+    add_test(NAME verilog-cases-ula-periph COMMAND ${B_PERIPH}/tb_periph cases ${RB}/cases-16.bin)
+    needs(verilog-cases-ula-periph verilog-ula-periph)
+    add_test(NAME verilog-session-ula-periph
+             COMMAND session_test ${RB}/session-16.out ${B_PERIPH}/cpu.out ${B_PERIPH}/cpu.out ${B_PERIPH}/cpu.err)
+    needs(verilog-session-ula-periph verilog-ula-periph session_test)
+    add_test(NAME verilog-rom-ula-periph COMMAND ${B_PERIPH}/tb_periph_rom ${B_PERIPH}/rom/periph.lst)
+    needs(verilog-rom-ula-periph verilog-ula-periph)
+endif()
+
 # Wire-level raster video scanout tests on each machine of util/machines
 # that has a display: rtl/video.fs runs on vm.c and on soc.v, and tb_soc
 # reconstructs the frame exclusively from hsync, vsync, vde and vid_px and
