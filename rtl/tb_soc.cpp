@@ -15,8 +15,20 @@
 //   tb_soc bench DISKS [MEMORY.out]     run stdin with benchmark marks (31)
 //                                       and disks on the ring
 
+#ifdef TOP_ULA
+#include "Vsoc_ula.h"
+#include "Vsoc_ula___024root.h"
+typedef Vsoc_ula TopSoc;
+#define SOC_SYM(field) soc_ula__DOT__##field
+#else
 #include "Vsoc.h"
 #include "Vsoc___024root.h"
+typedef Vsoc TopSoc;
+#define SOC_SYM(field) soc__DOT__##field
+#endif
+#ifndef CLK_DIV
+#define CLK_DIV 1
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -36,7 +48,11 @@
 
 #define MARK_CLK   30       // rtl/clock.fs marker before a 16-bit millisecond reading
 #define MARK_BENCH 30       // bench/*.fs timing marker
+#ifdef TOP_ULA
+#define AFTER      32       // 2-bit ring takes 16 clocks to shift 2-parcel OP_PUTC
+#else
 #define AFTER      16       // maximum cycles from a reading to MARK_CLK arriving
+#endif
 #define ENOUGH     256      // minimum milliseconds rtl/clock.fs must span
 #define DISK_BLOCK 1024
 
@@ -45,7 +61,7 @@ struct BenchMark {
 };
 
 struct Harness {
-    Vsoc top;
+    TopSoc top;
     uint64_t cycles = 0;
     uint64_t executed = 0;
     uint64_t stolen = 0;
@@ -127,8 +143,10 @@ struct Harness {
 
     void reset() {
         top.rst = 1;
-        top.clk = 0;  top.eval();
-        top.clk = 1;  top.eval();
+        for (int i = 0; i < CLK_DIV + 1; i++) {
+            top.clk = 0;  top.eval();
+            top.clk = 1;  top.eval();
+        }
         top.rst = 0;
         cycles = 0;
         executed = 0;
@@ -169,8 +187,8 @@ struct Harness {
             }
         }
         if (top.rx_ready) rx_at++;
-        executed += top.rootp->soc__DOT__cpu_exec;
-        stolen   += top.rootp->soc__DOT__rbusy;
+        executed += top.rootp->SOC_SYM(cpu_exec);
+        stolen   += top.rootp->SOC_SYM(rbusy);
 
         top.clk = 1;
         top.eval();
@@ -242,7 +260,7 @@ struct Harness {
     uint8_t mem_pixel(int x, int y) const {
         size_t cell_idx = (size_t)DISP_BASE + (size_t)y * (DISP_W / W) + (size_t)(x / W);
         int bit = x % W;
-        uint64_t cell = top.rootp->soc__DOT__mem__DOT__m[cell_idx & ((1ull << AB) - 1)];
+        uint64_t cell = top.rootp->SOC_SYM(mem__DOT__m)[cell_idx & ((1ull << AB) - 1)];
         return (cell >> bit) & 1;
     }
 
@@ -251,7 +269,7 @@ struct Harness {
         if (!f) { perror(path); exit(2); }
         size_t ncells = 1ull << AB;
         for (size_t i = 0; i < ncells; i++) {
-            uint64_t v = top.rootp->soc__DOT__mem__DOT__m[i];
+            uint64_t v = top.rootp->SOC_SYM(mem__DOT__m)[i];
             fwrite(&v, 1, W / 8, f);
         }
         fclose(f);
@@ -269,14 +287,14 @@ struct Harness {
         bits[10] = 1;
         for (int i = 0; i < 11; i++) {
             top.ps2_data = bits[i];
-            ticks(16);
+            ticks(16 * CLK_DIV);
             top.ps2_clk = 0;
-            ticks(16);
+            ticks(16 * CLK_DIV);
             top.ps2_clk = 1;
-            ticks(16);
+            ticks(16 * CLK_DIV);
         }
         top.ps2_data = 1;
-        ticks(48);
+        ticks(48 * CLK_DIV);
     }
 
     void ps2_key(uint8_t sc, bool shift = false, bool ext = false) {
@@ -287,6 +305,9 @@ struct Harness {
         ps2_send(0xf0);
         ps2_send(sc);
         if (shift) { ps2_send(0xf0); ps2_send(0x12); }
+#ifdef TOP_ULA
+        ticks(40000 * CLK_DIV);
+#endif
     }
 
     void ps2_ctrl_q() {
@@ -375,14 +396,14 @@ struct Harness {
                 top.my_a = (GRAY[qy_phase] >> 1) & 1;
                 top.my_b = GRAY[qy_phase] & 1;
             }
-            ticks(6);
+            ticks(6 * CLK_DIV);
         }
-        ticks(64);
+        ticks(256 * CLK_DIV);
     }
 
     void mouse_button(bool down) {
         top.m_btn = down ? 1 : 0;
-        ticks(64);
+        ticks(256 * CLK_DIV);
     }
 };
 
@@ -414,8 +435,9 @@ static int run_clock(const char *path) {
             else if (taking == 1) {
                 reading |= (unsigned)b << 8;
                 taking--;
-                unsigned least = ((marked - AFTER) / MSEC) & 0xffff;
-                unsigned most  = (marked / MSEC) & 0xffff;
+                uint64_t sys_marked = marked / CLK_DIV;
+                unsigned least = ((sys_marked >= AFTER ? sys_marked - AFTER : 0) / MSEC) & 0xffff;
+                unsigned most  = (sys_marked / MSEC) & 0xffff;
                 readings++;
                 last = reading;
                 if (reading != least && reading != most && ++wrong <= 20)
@@ -450,7 +472,7 @@ static int run_video(const char *typed_path, const char *disks_spec, const char 
     fclose(vf);
 
     h->reset();
-    while (!h->top.halted && h->cycles < 500000000ull) h->step();
+    while (!h->top.halted && h->cycles < 50000000ull * CLK_DIV) h->step();
     if (!h->top.halted) {
         printf("FAIL the machine did not halt while running %s\n", typed_path);
         return 1;
@@ -495,7 +517,7 @@ static int run_ipl(const char *ipl_path) {
 
     Harness *h = new Harness;
     h->reset();
-    if (!h->wait_for("no disk, ready to receive", 5000000ull)) {
+    if (!h->wait_for("no disk, ready to receive", 5000000ull * CLK_DIV)) {
         printf("FAIL bare ROM without a disk did not ask for IPL; console said:\n%s\n", h->console.c_str());
         return 1;
     }
@@ -503,7 +525,7 @@ static int run_ipl(const char *ipl_path) {
     h->rx_in.insert(h->rx_in.end(), payload.begin(), payload.end());
     h->rx_in.insert(h->rx_in.end(), check_cmd, check_cmd + strlen(check_cmd));
 
-    while (!h->top.halted && h->cycles < 200000000ull) h->step();
+    while (!h->top.halted && h->cycles < 200000000ull * CLK_DIV) h->step();
     bool ok = h->top.halted && h->console.find("85  ok") != std::string::npos;
     printf("%s diskless bare ROM loaded %zu IPL bytes over ring terminal and computed 85\n",
            ok ? "ok  " : "FAIL", payload.size());
@@ -516,12 +538,12 @@ static int run_desktop(const char *disks_spec) {
     if (!h->load_disks(disks_spec) || h->disks.empty()) return 2;
     h->reset();
 
-    if (!h->wait_for("desktop\r\n", 200000000ull) || h->console.find("error") != std::string::npos) {
+    if (!h->wait_for("desktop\r\n", 250000000ull * CLK_DIV) || h->console.find("error") != std::string::npos) {
         printf("FAIL bare ROM did not reach desktop over the ring disk; console said:\n%s\n",
                h->console.c_str());
         return 1;
     }
-    h->ticks(50000);
+    h->ticks(50000ull * CLK_DIV);
 
     // Capture Frame 1 off hsync/vsync/vde/vid_px and verify exact match with
     // display memory and non-empty menu bar.
@@ -552,34 +574,34 @@ static int run_desktop(const char *disks_spec) {
     h->mouse_to(20, 8);
     h->mouse_button(true);
     h->mouse_button(false);
-    h->ticks(150000);
+    h->ticks(150000ull * CLK_DIV);
     h->mouse_to(30, 108);
     h->mouse_button(true);
     h->mouse_button(false);
 
     // Wait for term.fs ("Forth") compilation and window draw to settle.
-    if (!h->wait_for("winplace.fs", 100000000ull)) {
+    if (!h->wait_for("winplace.fs", 120000000ull * CLK_DIV)) {
         printf("FAIL picking Forth from the menu did not compile term.fs; console said:\n%s\n",
                h->console.c_str());
         return 1;
     }
-    h->ticks(30000000ull);
+    h->ticks(30000000ull * CLK_DIV);
 
     // Type Forth commands via real 11-bit PS/2 Set-2 waveforms on ps2_clk
     // and ps2_data: store two lopsided markers ($5a3c and 17*5 = 85) into
     // block 1 and flush it back to disk 0 over OP_WRITE on the ring.
     h->ps2_type("$5a3c 1 cblock ! 17 5 * 1 cblock 1+ ! update flush\n");
-    h->ticks(6000000ull);
+    h->ticks(8000000ull * CLK_DIV);
 
     // Drag the Forth window's title bar (+32, +24) with the quadrature mouse.
     std::vector<uint8_t> before_drag;
     h->capture_frame(before_drag, dots, hsyncs, rows, bad_cols);
     h->mouse_to(120, 36);
     h->mouse_button(true);
-    h->ticks(150000);
+    h->ticks(150000ull * CLK_DIV);
     h->mouse_to(152, 60);
     h->mouse_button(false);
-    h->ticks(2000000ull);
+    h->ticks(2000000ull * CLK_DIV);
 
     long mismatch2 = 0, moved_px = 0;
     if (!h->capture_frame(frame2, dots, hsyncs, rows, bad_cols)) {
@@ -607,12 +629,12 @@ static int run_desktop(const char *disks_spec) {
     // Close the Forth window with PS/2 Ctrl+Q, leave the desktop with a
     // second PS/2 Ctrl+Q, and halt from the prompt.
     h->ps2_ctrl_q();
-    h->ticks(2000000ull);
+    h->ticks(2000000ull * CLK_DIV);
     h->ps2_ctrl_q();
-    h->ticks(1000000ull);
+    h->ticks(1000000ull * CLK_DIV);
     const char *bye_cmd = "bye\n";
     h->rx_in.insert(h->rx_in.end(), bye_cmd, bye_cmd + strlen(bye_cmd));
-    while (!h->top.halted && h->cycles < 500000000ull) h->step();
+    while (!h->top.halted && h->cycles < 500000000ull * CLK_DIV) h->step();
 
     bool disk_ok = (cell0 == 0x5a3c) && (cell1 == 85);
     bool drag_ok = (mismatch2 == 0) && (moved_px > 200);

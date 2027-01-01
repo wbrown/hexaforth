@@ -530,7 +530,7 @@ The target `bench` runs the benchmarks, and `cmake/bench.cmake` describes each o
 | `figure.h` | prints a line of that table, and reads what a test bench reported between two marks |
 | `bitmaps.h` | checks a bitmap a machine dithered from a picture, in the machine's memory, against the dither that works one pixel at a time. `check.c` includes it, and so does `test/picture_test.c` |
 | `m68k/` | the same dither and `bench/draw.fs` on a 68000 (Musashi). `lisa.c` and `qdglue.s` run `bench/draw.fs` through Macintosh QuickDraw. The directory uses 68000 assembly for the comparison baseline |
-| `gates.c` | the CPU's size beside a Z80's and a 68000's, from Yosys's counts (the target `gates`) |
+| `gates.c` | the CPU's and ULA modules' sizes beside a Z80's and a 68000's, from Yosys's counts, with `--ula` pin, zero-memory and zero-latch enforcement (the target `gates`) |
 | `packed.cmake` | converts the 68000's Verilog to a form Yosys reads |
 
 The target `peephole` measures the nucleus's compiler with these:
@@ -661,7 +661,8 @@ Each compiler implements these in its own way:
 
 | File | What it is |
 |---|---|
-| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the complete system with the clock counter, raster video scanout and parcel ring |
+| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the complete FPGA system with the clock counter, raster video scanout and 16-bit parallel parcel ring |
+| `soc_ula.v`, `ula_vid_ring.v`, `ula_ring_tap2.v` | the 16-bit multiplexed-bus board (`74S373` address latch and single-port 128KB memory), the 40-pin zero-RAM video and 2-bit parcel-ring companion ULA, and the 10-pin 2-bit cut-through parcel ring tap |
 | `hf_video.v` | monochrome raster video scanout from main memory onto `hsync`, `vsync`, `vde` and `vid_px` |
 | `hf_ring_tap.v`, `hf_ring_host.v` | the shared cut-through station tap and the host adapter on the parcel ring |
 | `hf_ring_term.v`, `hf_ring_disk.v`, `hf_ring_kbd.v`, `hf_ring_mouse.v` | the UART terminal, block disk, PS/2 keyboard and quadrature mouse stations on the parcel ring |

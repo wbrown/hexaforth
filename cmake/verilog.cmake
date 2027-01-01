@@ -103,6 +103,11 @@ set(SOC_RTL_DEPENDS rtl/soc.v rtl/hexaforth.v rtl/hf_mem.v rtl/hf_video.v
                     rtl/hf_ring_tap.v rtl/hf_ring_host.v rtl/hf_ring_term.v
                     rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
 
+set(SOC_ULA_VERILOG soc_ula.v hexaforth.v ula_vid_ring.v ula_ring_tap2.v
+                    hf_ring_disk.v hf_ring_kbd.v hf_ring_mouse.v)
+set(SOC_ULA_DEPENDS rtl/soc_ula.v rtl/hexaforth.v rtl/ula_vid_ring.v rtl/ula_ring_tap2.v
+                    rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
+
 # A way the CPU is built, and its tests.
 function(verilog CELL LAT)                              # and KROM, if the kernel is in a ROM
     set(NAME c${CELL})
@@ -280,6 +285,74 @@ endfunction()
 verilog_ring_boot(ring 64 0)
 verilog_ring_boot(ring-16 16 1)
 
+# Phase 1 1979 16-bit multiplexed-bus board (rtl/soc_ula.v): 74S373 transparent
+# address latch, single-port 128KB main memory, the 40-pin Video and 2-bit
+# Parcel Ring Companion ULA (rtl/ula_vid_ring.v), and 10-pin 2-bit parcel ring
+# stations (rtl/ula_ring_tap2.v).
+function(verilog_ula_video TAG DIV_VAL MSEC_VAL)
+    if(NOT 16 IN_LIST MACHINES)
+        return()
+    endif()
+    set(B ${RB}/${TAG})
+    set(NUC ${BUILD}/16/nuc.hex)
+    set(TOLD -CFLAGS "-DTOP_ULA -DCLK_DIV=${DIV_VAL} -DW=16 -DAB=16 -DLAT=1 -DMSEC=${MSEC_VAL} -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+
+    add_custom_command(
+            OUTPUT            ${B}/tb_soc ${B}/mem.hex ${B}/vm.mem
+            COMMAND           ${MKDIR} ${B}
+            COMMAND           memimage ${NUC} ${B} 16
+            COMMAND           hexaforth ${NUC} ${BUILD}/16/disk.img ${B}/vm.mem < ${RTL}/video.fs > ${B}/vm.out 2>&1
+            COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
+                                -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GMSEC=${MSEC_VAL} -GINPUT=0
+                                "-GINIT=\"${B}/mem.hex\""
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The 1979 ULA board ${TAG} (${B}/tb_soc.log)"
+            DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp rtl/video.fs
+                              memimage hexaforth machine-16 ${NUC}
+            VERBATIM)
+    add_custom_target(verilog-${TAG} DEPENDS ${B}/tb_soc ${B}/mem.hex ${B}/vm.mem)
+    add_test(NAME verilog-${TAG} COMMAND ${B}/tb_soc video ${RTL}/video.fs - ${B}/vm.mem)
+    needs(verilog-${TAG} verilog-${TAG})
+endfunction()
+
+if(16 IN_LIST MACHINES)
+    verilog_ula_video(ula-video-16       4  3917)
+    verilog_ula_video(ula-video-16-div13 13 1205)
+    add_test(NAME verilog-ula-clock-16 COMMAND ${RB}/ula-video-16-div13/tb_soc clock ${RTL}/clock.fs)
+    needs(verilog-ula-clock-16 verilog-ula-video-16-div13)
+
+    set(B_ULA_BOOT ${RB}/ula-boot-16)
+    set(ULA_BOOT_NUC ${BUILD}/ring-16/boot/nuc.hex)
+    set(TOLD_ULA_BOOT -CFLAGS "-DTOP_ULA -DCLK_DIV=4 -DW=16 -DAB=16 -DLAT=1 -DMSEC=3917 -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+    add_custom_command(
+            OUTPUT            ${B_ULA_BOOT}/tb_soc ${B_ULA_BOOT}/mem.hex
+            COMMAND           ${MKDIR} ${B_ULA_BOOT}
+            COMMAND           memimage --rom ${ULA_BOOT_NUC} ${B_ULA_BOOT} 16
+            COMMAND           ${VERILATED} ${TOLD_ULA_BOOT} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
+                                -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=4 -GMSEC=3917 -GINPUT=1
+                                "-GINIT=\"${B_ULA_BOOT}/mem.hex\""
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B_ULA_BOOT}/soc -o ../tb_soc --build -j 4 > ${B_ULA_BOOT}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The bare-ROM 1979 ULA board (${B_ULA_BOOT}/tb_soc.log)"
+            DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp
+                              memimage boot-system-ring-16 ${ULA_BOOT_NUC}
+            VERBATIM)
+    add_custom_command(
+            OUTPUT            ${B_ULA_BOOT}/desk-test.img
+            COMMAND           ${MKDIR} ${B_ULA_BOOT}
+            COMMAND           ${COPY} ${BUILD}/ring-16/boot/desk.img ${B_ULA_BOOT}/desk-test.img
+            DEPENDS           boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img)
+    add_custom_target(verilog-ula-boot-16
+                      DEPENDS ${B_ULA_BOOT}/tb_soc ${B_ULA_BOOT}/mem.hex ${B_ULA_BOOT}/desk-test.img
+                              ${BUILD}/ring-16/boot/apps.ipl pictures ${PICTURES})
+
+    add_test(NAME verilog-ula-ipl-16 COMMAND ${B_ULA_BOOT}/tb_soc ipl ${BUILD}/ring-16/boot/apps.ipl)
+    needs(verilog-ula-ipl-16 verilog-ula-boot-16)
+    add_test(NAME verilog-ula-desktop-16 COMMAND ${B_ULA_BOOT}/tb_soc desktop ${B_ULA_BOOT}/desk-test.img,${PICTURES})
+    needs(verilog-ula-desktop-16 verilog-ula-boot-16)
+endif()
+
 # Interactive SDL2 desktop on soc.v (rtl/tb_sdl.cpp), mirroring demo,
 # demo-boot, demo-16 and demo-boot-16 on QEMU (cmake/kernels.cmake):
 #
@@ -430,6 +503,54 @@ if(SDL2_HEADER AND SDL2_LIB)
 
     verilog_sdl_test(verilog-sdl-64 ring    64)
     verilog_sdl_test(verilog-sdl-16 ring-16 16)
+
+    if(16 IN_LIST MACHINES)
+        set(ULA_SDL_DIV 4)
+        set(ULA_SDL_MSEC 3917)
+        set(ULA_SDL_MHZ 0)
+        if(RTL_MHZ)
+            set(ULA_SDL_MHZ ${RTL_MHZ})
+            rtl_times(ULA_SDL_MSEC ${RTL_MHZ} 1000)
+            if(ULA_SDL_MSEC LESS 1)
+                set(ULA_SDL_MSEC 1)
+            endif()
+        endif()
+        set(B_ULA_SDL ${RB}/sdl-ula-16)
+        set(TOLD_ULA_SDL -CFLAGS "-DTOP_ULA -DCLK_DIV=${ULA_SDL_DIV} -I${SDL2_HEADER} -DW=16 -DAB=16 -DLAT=1 -DMSEC=${ULA_SDL_MSEC} -DDISP_W=512 -DDISP_H=342"
+                         -LDFLAGS "${SDL2_LIB}")
+        add_custom_command(
+                OUTPUT            ${B_ULA_SDL}/tb_sdl
+                COMMAND           ${MKDIR} ${B_ULA_SDL}
+                COMMAND           ${VERILATED} ${TOLD_ULA_SDL} --cc ${RTL}/tb_sdl.vlt ${SOC_ULA_VERILOG} --top-module soc_ula
+                                    -GAB=16 -GLAT=1 -GDIV=${ULA_SDL_DIV} -GMSEC=${ULA_SDL_MSEC} -GINPUT=1
+                                    --exe ${RTL}/tb_sdl.cpp --Mdir ${B_ULA_SDL}/soc -o ../tb_sdl --build -j 4 > ${B_ULA_SDL}/tb_sdl.log 2>&1
+                WORKING_DIRECTORY ${RTL}
+                COMMENT           "The interactive SDL2 1979 ULA desktop (${B_ULA_SDL}/tb_sdl.log)"
+                DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_sdl.vlt rtl/tb_sdl.cpp
+                VERBATIM)
+        add_custom_target(verilog-sdl-bin-ula-16 DEPENDS ${B_ULA_SDL}/tb_sdl)
+
+        set(SAVED_SDL_MHZ_ARG ${SDL_MHZ_ARG})
+        set(SDL_MHZ_ARG ${ULA_SDL_MHZ})
+        verilog_desktop_shown(verilog-ula-demo-16      ula-16 ${BUILD}/ring-16/nuc.hex      ${BUILD}/ring-16/disk.img)
+        verilog_desktop_shown(verilog-ula-demo-boot-16 ula-16 ${BUILD}/ring-16/boot/nuc.hex ${BUILD}/ring-16/boot/desk.img ROM)
+        set(SDL_MHZ_ARG ${SAVED_SDL_MHZ_ARG})
+
+        add_custom_command(
+                OUTPUT            ${B_ULA_SDL}/selftest.img
+                COMMAND           ${MKDIR} ${B_ULA_SDL}
+                COMMAND           ${COPY} ${BUILD}/ring-16/disk.img ${B_ULA_SDL}/selftest.img
+                DEPENDS           machine-ring-16 ${BUILD}/ring-16/disk.img)
+        add_custom_target(verilog-ula-sdl-test-16
+                          DEPENDS verilog-sdl-bin-ula-16 ${B_ULA_SDL}/tb_sdl
+                                  machine-ring-16 ${BUILD}/ring-16/nuc.hex
+                                  ${B_ULA_SDL}/selftest.img pictures ${PICTURES})
+        add_test(NAME verilog-ula-sdl-16
+                 COMMAND ${WITH} SDL_VIDEODRIVER=dummy
+                         ${B_ULA_SDL}/tb_sdl --scale 1 --mhz 0 --disk 0 --selftest
+                         ${BUILD}/ring-16/nuc.hex "${B_ULA_SDL}/selftest.img,${PICTURES}")
+        needs(verilog-ula-sdl-16 verilog-ula-sdl-test-16)
+    endif()
 endif()
 
 # The memory by itself, against a model of it (rtl/tb_mem.cpp).

@@ -25,7 +25,7 @@ if(YOSYS)
     # top module, what reads it (a line each), the memories to make
     # flip-flops, and whether its multipliers are left out.
     function(gates LABEL)
-        cmake_parse_arguments(OF "NO_MULTIPLIER" "IN;TOP;MEMORIES" "READ;AFTER" ${ARGN})
+        cmake_parse_arguments(OF "NO_MULTIPLIER" "IN;TOP;MEMORIES;ULA_PINS" "READ;AFTER" ${ARGN})
         string(REPLACE ";" "\n" READ "${OF_READ}")
         set(MAP "techmap")
         if(OF_NO_MULTIPLIER)
@@ -58,6 +58,9 @@ tee -o ${GB}/${LABEL}.stat stat
                 COMMENT           "Gates: ${LABEL} (what Yosys says is in ${GB}/${LABEL}.log)"
                 DEPENDS           ${GB}/${LABEL}.ys ${OF_AFTER})
         set_property(GLOBAL APPEND PROPERTY GATES ${LABEL})
+        if(OF_ULA_PINS)
+            set_property(GLOBAL PROPERTY GATES_ULA_${LABEL} ${OF_ULA_PINS})
+        endif()
     endfunction()
 
     foreach(CELL 16 32 64)
@@ -84,6 +87,12 @@ tee -o ${GB}/${LABEL}.stat stat
     gates(hf-ring-mouse IN ${RTL} TOP hf_ring_mouse
           READ "read_verilog hf_ring_tap.v hf_ring_mouse.v"
           AFTER rtl/hf_ring_tap.v rtl/hf_ring_mouse.v)
+    gates(ula-vid-ring IN ${RTL} TOP ula_vid_ring ULA_PINS 38
+          READ "read_verilog ula_vid_ring.v"
+          AFTER rtl/ula_vid_ring.v)
+    gates(ula-ring-tap2 IN ${RTL} TOP ula_ring_tap2
+          READ "read_verilog ula_ring_tap2.v"
+          AFTER rtl/ula_ring_tap2.v)
 
     source_fetched(tv80 https://github.com/hutch31/tv80 66a131c38d05ef58b3d8c4f1507a72e6e4aa5d65 ${GB}/tv80)
     gates(z80-tv80 IN ${GB}/tv80/rtl/core TOP tv80s
@@ -108,7 +117,12 @@ tee -o ${GB}/${LABEL}.stat stat
     set(SAID)
     foreach(LABEL ${GATES})
         list(APPEND COUNTED ${GB}/${LABEL}.stat)
-        list(APPEND SAID COMMAND gates_said ${LABEL} ${GB}/${LABEL}.stat)
+        get_property(ULA_MAX GLOBAL PROPERTY GATES_ULA_${LABEL})
+        if(ULA_MAX)
+            list(APPEND SAID COMMAND gates_said ${LABEL} ${GB}/${LABEL}.stat --ula ${ULA_MAX})
+        else()
+            list(APPEND SAID COMMAND gates_said ${LABEL} ${GB}/${LABEL}.stat)
+        endif()
     endforeach()
     add_custom_target(gates ${SAID} COMMAND ${KEEP} gates ${RTL}/hexaforth.v ${COUNTED} DEPENDS ${COUNTED})
 else()
