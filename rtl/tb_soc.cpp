@@ -1,64 +1,676 @@
-// tb_soc.cpp - boot the synthesisable system (soc.v: CPU, hf_mem and the
-// clock) with the memory image built into it.
+// tb_soc.cpp - exercise the synthesisable machine (soc.v: CPU, hf_mem,
+// clock, hf_video scanout, and the 16-bit parcel ring with terminal, disk,
+// PS/2 keyboard and quadrature mouse stations).
 //
-//   tb_soc                 stdin is the UART; what it sends is printed
-//   tb_soc clock TYPED.fs  the file is the UART's input, and has the machine
-//                          read its clock many times (rtl/clock.fs).  After
-//                          each reading it sends MARK and the reading's low
-//                          sixteen bits, the low byte first.  Each reading
-//                          is compared with the cycles since the reset
+//   tb_soc                              stdin is the UART; stdout is output
+//   tb_soc clock TYPED.fs               compare port 0xe2 readings with cycles
+//   tb_soc video TYPED.fs DISKS VM.mem  run TYPED.fs, capture one full frame
+//                                       from hsync/vsync/vde/vid_px, and
+//                                       compare every pixel with VM.mem
+//   tb_soc ipl IPL.bin                  boot a bare ROM diskless over UART IPL
+//   tb_soc desktop DISKS                boot a bare ROM from DISKS over the
+//                                       ring, drive the quadrature mouse and
+//                                       PS/2 keyboard, verify disk writeback
+//                                       and verify scanned-out CRT frames
+//   tb_soc bench DISKS [MEMORY.out]     run stdin with benchmark marks (31)
+//                                       and disks on the ring
 
 #include "Vsoc.h"
+#include "Vsoc___024root.h"
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
-#define MARK    30      // the character before a reading
-#define AFTER   16      // the most cycles from a reading to the MARK sent after it
-#define ENOUGH  256     // the milliseconds the readings must pass, so that both bytes are compared
+#ifndef DISP_W
+#define DISP_W (W == 16 ? 512 : 768)
+#endif
+#ifndef DISP_H
+#define DISP_H (W == 16 ? 342 : 576)
+#endif
+#ifndef DISP_BASE
+#define DISP_BASE (W == 64 ? 0x4000 : 0x8000)
+#endif
 
-int main(int argc, char **argv) {
-    bool clock = argc == 3 && !strcmp(argv[1], "clock");
-    FILE *from = clock ? fopen(argv[2], "rb") : stdin;
-    if (!from) { perror(argv[2]);  return 2; }
+#define MARK_CLK   30       // rtl/clock.fs marker before a 16-bit millisecond reading
+#define MARK_BENCH 30       // bench/*.fs timing marker
+#define AFTER      16       // maximum cycles from a reading to MARK_CLK arriving
+#define ENOUGH     256      // minimum milliseconds rtl/clock.fs must span
+#define DISK_BLOCK 1024
+
+struct BenchMark {
+    uint64_t cycles, executed, stolen;
+};
+
+struct Harness {
     Vsoc top;
-    std::vector<unsigned char> in;
-    for (int c; (c = getc(from)) != EOF;) in.push_back(c);
-    size_t at = 0;
-    unsigned long long cycles = 0, marked = 0;
-    int taking = 0;                 // the bytes of a reading still to come
+    uint64_t cycles = 0;
+    uint64_t executed = 0;
+    uint64_t stolen = 0;
+
+    std::vector<uint8_t> rx_in;
+    size_t rx_at = 0;
+    std::string console;
+    bool echo_stdout = false;
+    bool bench_marks = false;
+    std::vector<BenchMark> marks;
+
+    std::vector<std::vector<uint8_t>> disks;
+    std::vector<std::string> disk_paths;
+    std::vector<bool> disk_dirty;
+
+    int qx_phase = 0, qy_phase = 0;
+    int hw_x = 0, hw_y = 0;
+
+    Harness() {
+        top.ps2_clk = 1;
+        top.ps2_data = 1;
+        top.mx_a = 0;  top.mx_b = 0;
+        top.my_a = 0;  top.my_b = 0;
+        top.m_btn = 0;
+        top.disk_blocks = 0;
+        top.disk_rdata = 0;
+        top.disk_rvalid = 1;
+        top.tx_ready = 1;
+        top.rx_valid = 0;
+        top.rx_data = 0;
+    }
+
+    bool load_disks(const char *spec) {
+        if (!spec || !spec[0] || !strcmp(spec, "-")) return true;
+        for (std::string rest = spec; !rest.empty();) {
+            size_t comma = rest.find(',');
+            std::string path = rest.substr(0, comma);
+            rest = (comma == std::string::npos) ? "" : rest.substr(comma + 1);
+            FILE *f = fopen(path.c_str(), "rb");
+            if (!f) { perror(path.c_str()); return false; }
+            fseek(f, 0, SEEK_END);
+            std::vector<uint8_t> img(ftell(f));
+            rewind(f);
+            if (!img.empty() && fread(img.data(), 1, img.size(), f) != img.size()) {
+                perror(path.c_str());
+                fclose(f);
+                return false;
+            }
+            fclose(f);
+            disks.push_back(img);
+            disk_paths.push_back(path);
+            disk_dirty.push_back(false);
+        }
+        return true;
+    }
+
+    bool save_disks() {
+        for (size_t i = 0; i < disks.size(); i++) {
+            if (!disk_dirty[i]) continue;
+            FILE *f = fopen(disk_paths[i].c_str(), "wb");
+            if (!f) { perror(disk_paths[i].c_str()); return false; }
+            fwrite(disks[i].data(), 1, disks[i].size(), f);
+            fclose(f);
+        }
+        return true;
+    }
+
+    void update_disk_inputs() {
+        size_t drv = (top.disk_blk >> 12) & 15;
+        size_t blk = top.disk_blk & 0xfff;
+        top.disk_blocks = (drv < disks.size()) ? (uint16_t)(disks[drv].size() / DISK_BLOCK) : 0;
+        size_t off = blk * DISK_BLOCK + (size_t)top.disk_word * 2;
+        uint16_t w = 0;
+        if (drv < disks.size() && off + 1 < disks[drv].size())
+            w = (uint16_t)(disks[drv][off] | (disks[drv][off + 1] << 8));
+        top.disk_rdata = w;
+        top.disk_rvalid = 1;
+    }
+
+    void reset() {
+        top.rst = 1;
+        top.clk = 0;  top.eval();
+        top.clk = 1;  top.eval();
+        top.rst = 0;
+        cycles = 0;
+        executed = 0;
+        stolen = 0;
+        qx_phase = 0;  qy_phase = 0;
+        hw_x = 0;      hw_y = 0;
+    }
+
+    void step() {
+        top.tx_ready = 1;
+        top.rx_valid = rx_at < rx_in.size();
+        top.rx_data  = rx_at < rx_in.size() ? rx_in[rx_at] : 0;
+        update_disk_inputs();
+        top.clk = 0;
+        top.eval();
+        update_disk_inputs();
+        top.eval();
+
+        if (top.disk_we) {
+            size_t drv = (top.disk_blk >> 12) & 15;
+            size_t blk = top.disk_blk & 0xfff;
+            size_t off = blk * DISK_BLOCK + (size_t)top.disk_word * 2;
+            if (drv < disks.size() && blk < 1024) {
+                if (disks[drv].size() < (blk + 1) * DISK_BLOCK)
+                    disks[drv].resize((blk + 1) * DISK_BLOCK, 0);
+                disks[drv][off]     = (uint8_t)(top.disk_wdata & 0xff);
+                disks[drv][off + 1] = (uint8_t)((top.disk_wdata >> 8) & 0xff);
+                disk_dirty[drv] = true;
+            }
+        }
+
+        if (top.tx_valid) {
+            if (bench_marks && top.tx_data == MARK_BENCH) {
+                marks.push_back({cycles, executed, stolen});
+            } else {
+                console.push_back((char)top.tx_data);
+                if (echo_stdout) putchar(top.tx_data);
+            }
+        }
+        if (top.rx_ready) rx_at++;
+        executed += top.rootp->soc__DOT__cpu_exec;
+        stolen   += top.rootp->soc__DOT__rbusy;
+
+        top.clk = 1;
+        top.eval();
+        cycles++;
+    }
+
+    void ticks(uint64_t n) {
+        for (uint64_t i = 0; i < n; i++) step();
+    }
+
+    bool wait_for(const char *needle, uint64_t max_cycles) {
+        size_t from = 0;
+        for (uint64_t i = 0; i < max_cycles && !top.halted; i++) {
+            step();
+            if (console.find(needle, from) != std::string::npos) return true;
+            if (console.size() > strlen(needle)) from = console.size() - strlen(needle);
+        }
+        return console.find(needle) != std::string::npos;
+    }
+
+    // Reconstructs one full video frame exclusively from the hsync, vsync,
+    // vde and vid_px pins of soc.v, between two rising edges of vsync.
+    bool capture_frame(std::vector<uint8_t> &frame, long &dots, int &hsyncs, int &rows, int &bad_cols) {
+        frame.assign((size_t)DISP_W * DISP_H, 0);
+        dots = 0;  hsyncs = 0;  rows = 0;  bad_cols = 0;
+        const uint64_t limit = 2000000;
+
+        int prev_vs = top.vsync;
+        uint64_t guard = 0;
+        while (guard < limit) {
+            step();
+            guard++;
+            if (!prev_vs && top.vsync) break;
+            prev_vs = top.vsync;
+        }
+        if (guard >= limit) return false;
+
+        prev_vs = top.vsync;
+        int prev_hs = top.hsync;
+        bool in_row = false;
+        int col = 0;
+        guard = 0;
+        while (guard < limit) {
+            step();
+            guard++;
+            dots++;
+            if (!prev_hs && top.hsync) hsyncs++;
+            prev_hs = top.hsync;
+
+            if (top.vde) {
+                if (!in_row) { in_row = true; col = 0; }
+                if (rows < DISP_H && col < DISP_W)
+                    frame[(size_t)rows * DISP_W + col] = top.vid_px ? 1 : 0;
+                col++;
+            } else if (in_row) {
+                in_row = false;
+                if (col != DISP_W) bad_cols++;
+                rows++;
+            }
+
+            if (!prev_vs && top.vsync) break;
+            prev_vs = top.vsync;
+        }
+        return guard < limit && rows == DISP_H && bad_cols == 0;
+    }
+
+    // Reads pixel (x, y) from soc.v's internal memory array, for checking
+    // scanout alignment during interactive desktop tests.
+    uint8_t mem_pixel(int x, int y) const {
+        size_t cell_idx = (size_t)DISP_BASE + (size_t)y * (DISP_W / W) + (size_t)(x / W);
+        int bit = x % W;
+        uint64_t cell = top.rootp->soc__DOT__mem__DOT__m[cell_idx & ((1ull << AB) - 1)];
+        return (cell >> bit) & 1;
+    }
+
+    void dump_memory(const char *path) const {
+        FILE *f = fopen(path, "wb");
+        if (!f) { perror(path); exit(2); }
+        size_t ncells = 1ull << AB;
+        for (size_t i = 0; i < ncells; i++) {
+            uint64_t v = top.rootp->soc__DOT__mem__DOT__m[i];
+            fwrite(&v, 1, W / 8, f);
+        }
+        fclose(f);
+    }
+
+    // Drives one 11-bit PS/2 frame (start=0, 8 data bits LSB first, odd
+    // parity, stop=1) onto ps2_clk and ps2_data.
+    void ps2_send(uint8_t b) {
+        int par = 1;
+        for (int i = 0; i < 8; i++) par ^= (b >> i) & 1;
+        int bits[11];
+        bits[0] = 0;
+        for (int i = 0; i < 8; i++) bits[1 + i] = (b >> i) & 1;
+        bits[9] = par;
+        bits[10] = 1;
+        for (int i = 0; i < 11; i++) {
+            top.ps2_data = bits[i];
+            ticks(16);
+            top.ps2_clk = 0;
+            ticks(16);
+            top.ps2_clk = 1;
+            ticks(16);
+        }
+        top.ps2_data = 1;
+        ticks(48);
+    }
+
+    void ps2_key(uint8_t sc, bool shift = false, bool ext = false) {
+        if (shift) ps2_send(0x12);
+        if (ext)   ps2_send(0xe0);
+        ps2_send(sc);
+        if (ext)   ps2_send(0xe0);
+        ps2_send(0xf0);
+        ps2_send(sc);
+        if (shift) { ps2_send(0xf0); ps2_send(0x12); }
+    }
+
+    void ps2_ctrl_q() {
+        ps2_send(0x14);
+        ps2_send(0x15);
+        ps2_send(0xf0);
+        ps2_send(0x15);
+        ps2_send(0xf0);
+        ps2_send(0x14);
+    }
+
+    void ps2_type(const char *s) {
+        for (; *s; s++) {
+            uint8_t sc = 0;
+            bool sh = false;
+            switch (*s) {
+                case 'a': case 'A': sc = 0x1c; sh = (*s == 'A'); break;
+                case 'b': case 'B': sc = 0x32; sh = (*s == 'B'); break;
+                case 'c': case 'C': sc = 0x21; sh = (*s == 'C'); break;
+                case 'd': case 'D': sc = 0x23; sh = (*s == 'D'); break;
+                case 'e': case 'E': sc = 0x24; sh = (*s == 'E'); break;
+                case 'f': case 'F': sc = 0x2b; sh = (*s == 'F'); break;
+                case 'g': case 'G': sc = 0x34; sh = (*s == 'G'); break;
+                case 'h': case 'H': sc = 0x33; sh = (*s == 'H'); break;
+                case 'i': case 'I': sc = 0x43; sh = (*s == 'I'); break;
+                case 'j': case 'J': sc = 0x3b; sh = (*s == 'J'); break;
+                case 'k': case 'K': sc = 0x42; sh = (*s == 'K'); break;
+                case 'l': case 'L': sc = 0x4b; sh = (*s == 'L'); break;
+                case 'm': case 'M': sc = 0x3a; sh = (*s == 'M'); break;
+                case 'n': case 'N': sc = 0x31; sh = (*s == 'N'); break;
+                case 'o': case 'O': sc = 0x44; sh = (*s == 'O'); break;
+                case 'p': case 'P': sc = 0x4d; sh = (*s == 'P'); break;
+                case 'q': case 'Q': sc = 0x15; sh = (*s == 'Q'); break;
+                case 'r': case 'R': sc = 0x2d; sh = (*s == 'R'); break;
+                case 's': case 'S': sc = 0x1b; sh = (*s == 'S'); break;
+                case 't': case 'T': sc = 0x2c; sh = (*s == 'T'); break;
+                case 'u': case 'U': sc = 0x3c; sh = (*s == 'U'); break;
+                case 'v': case 'V': sc = 0x2a; sh = (*s == 'V'); break;
+                case 'w': case 'W': sc = 0x1d; sh = (*s == 'W'); break;
+                case 'x': case 'X': sc = 0x22; sh = (*s == 'X'); break;
+                case 'y': case 'Y': sc = 0x35; sh = (*s == 'Y'); break;
+                case 'z': case 'Z': sc = 0x1a; sh = (*s == 'Z'); break;
+                case '1': sc = 0x16; break;  case '!': sc = 0x16; sh = true; break;
+                case '2': sc = 0x1e; break;  case '@': sc = 0x1e; sh = true; break;
+                case '3': sc = 0x26; break;  case '#': sc = 0x26; sh = true; break;
+                case '4': sc = 0x25; break;  case '$': sc = 0x25; sh = true; break;
+                case '5': sc = 0x2e; break;
+                case '6': sc = 0x36; break;
+                case '7': sc = 0x3d; break;
+                case '8': sc = 0x3e; break;  case '*': sc = 0x3e; sh = true; break;
+                case '9': sc = 0x46; break;
+                case '0': sc = 0x45; break;
+                case '-': sc = 0x4e; break;
+                case '=': sc = 0x55; break;  case '+': sc = 0x55; sh = true; break;
+                case '.': sc = 0x49; break;
+                case ' ': sc = 0x29; break;
+                case '\n': case '\r': sc = 0x5a; break;
+                default: break;
+            }
+            if (sc) ps2_key(sc, sh);
+        }
+    }
+
+    // Steps the 5-wire quadrature mouse pins to screen pixel (px, py).
+    void mouse_to(int px, int py) {
+        static const int GRAY[4] = {0, 1, 3, 2};
+        int tx = ((px * 32768 + DISP_W - 1) / DISP_W + 15) & ~15;
+        int ty = ((py * 32768 + DISP_H - 1) / DISP_H + 15) & ~15;
+        if (tx > 32752) tx = 32752;
+        if (ty > 32752) ty = 32752;
+        if (tx < 0) tx = 0;
+        if (ty < 0) ty = 0;
+
+        while (hw_x != tx || hw_y != ty) {
+            if (hw_x != tx) {
+                int dir = (tx > hw_x) ? 1 : -1;
+                qx_phase = (qx_phase + dir) & 3;
+                hw_x += dir * 16;
+                top.mx_a = (GRAY[qx_phase] >> 1) & 1;
+                top.mx_b = GRAY[qx_phase] & 1;
+            }
+            if (hw_y != ty) {
+                int dir = (ty > hw_y) ? 1 : -1;
+                qy_phase = (qy_phase + dir) & 3;
+                hw_y += dir * 16;
+                top.my_a = (GRAY[qy_phase] >> 1) & 1;
+                top.my_b = GRAY[qy_phase] & 1;
+            }
+            ticks(6);
+        }
+        ticks(64);
+    }
+
+    void mouse_button(bool down) {
+        top.m_btn = down ? 1 : 0;
+        ticks(64);
+    }
+};
+
+static bool slurp(FILE *f, std::vector<uint8_t> &out) {
+    for (int c; (c = getc(f)) != EOF;) out.push_back((uint8_t)c);
+    return true;
+}
+
+static int run_clock(const char *path) {
+    FILE *from = fopen(path, "rb");
+    if (!from) { perror(path); return 2; }
+    Harness *h = new Harness;
+    slurp(from, h->rx_in);
+    fclose(from);
+
+    uint64_t marked = 0;
+    int taking = 0;
     unsigned reading = 0, last = 0;
     long readings = 0, wrong = 0;
-    top.rst = 1;
-    top.clk = 0;  top.eval();  top.clk = 1;  top.eval();
-    top.rst = 0;
-    while (!top.halted && cycles < 2000000000ull) {
-        top.tx_ready = 1;
-        top.rx_valid = at < in.size();
-        top.rx_data = at < in.size() ? in[at] : 0;
-        top.clk = 0;  top.eval();
-        if (top.tx_valid) {
-            if (taking == 2) { reading = top.tx_data;  taking--; }
+
+    h->reset();
+    while (!h->top.halted && h->cycles < 2000000000ull) {
+        size_t before = h->console.size();
+        h->step();
+        if (h->console.size() > before) {
+            uint8_t b = (uint8_t)h->console.back();
+            h->console.pop_back();
+            if (taking == 2) { reading = b; taking--; }
             else if (taking == 1) {
-                reading |= (unsigned)top.tx_data << 8;  taking--;
-                unsigned least = (marked - AFTER) / MSEC & 0xffff, most = marked / MSEC & 0xffff;
+                reading |= (unsigned)b << 8;
+                taking--;
+                unsigned least = ((marked - AFTER) / MSEC) & 0xffff;
+                unsigned most  = (marked / MSEC) & 0xffff;
                 readings++;
                 last = reading;
                 if (reading != least && reading != most && ++wrong <= 20)
-                    printf("FAIL at cycle %llu the clock read %u, and %u milliseconds had passed\n", marked, reading, most);
-            } else if (clock && top.tx_data == MARK) { marked = cycles;  taking = 2; }
-            else putchar(top.tx_data);
+                    printf("FAIL at cycle %llu the clock read %u, and %u milliseconds had passed\n",
+                           (unsigned long long)marked, reading, most);
+            } else if (b == MARK_CLK) {
+                marked = h->cycles - 1;
+                taking = 2;
+            } else {
+                putchar(b);
+            }
         }
-        if (top.rx_ready) at++;
-        top.clk = 1;  top.eval();
-        cycles++;
     }
-    if (clock) {
-        printf("\n%ld readings of the clock, the last %u, and %ld wrong\n", readings, last, wrong);
-        if (last < ENOUGH) printf("FAIL the readings are to pass %d milliseconds\n", ENOUGH);
-        if (!top.halted) printf("FAIL the machine did not halt\n");
-        return !top.halted || wrong || last < ENOUGH;
+    printf("\n%ld readings of the clock, the last %u, and %ld wrong\n", readings, last, wrong);
+    if (last < ENOUGH) printf("FAIL the readings are to pass %d milliseconds\n", ENOUGH);
+    if (!h->top.halted) printf("FAIL the machine did not halt\n");
+    return !h->top.halted || wrong || last < ENOUGH;
+}
+
+static int run_video(const char *typed_path, const char *disks_spec, const char *vm_mem_path) {
+    FILE *from = fopen(typed_path, "rb");
+    if (!from) { perror(typed_path); return 2; }
+    Harness *h = new Harness;
+    if (!h->load_disks(disks_spec)) return 2;
+    slurp(from, h->rx_in);
+    fclose(from);
+
+    FILE *vf = fopen(vm_mem_path, "rb");
+    if (!vf) { perror(vm_mem_path); return 2; }
+    std::vector<uint8_t> vm_mem;
+    slurp(vf, vm_mem);
+    fclose(vf);
+
+    h->reset();
+    while (!h->top.halted && h->cycles < 500000000ull) h->step();
+    if (!h->top.halted) {
+        printf("FAIL the machine did not halt while running %s\n", typed_path);
+        return 1;
     }
-    fprintf(stderr, "\n%s after %llu cycles\n", top.halted ? "halted" : "stopped", cycles);
-    return top.halted ? 0 : 1;
+
+    std::vector<uint8_t> frame;
+    long dots = 0;
+    int hsyncs = 0, rows = 0, bad_cols = 0;
+    if (!h->capture_frame(frame, dots, hsyncs, rows, bad_cols)) {
+        printf("FAIL video scanout produced %d rows (want %d) with %d bad line widths\n",
+               rows, DISP_H, bad_cols);
+        return 1;
+    }
+
+    long differ = 0, ink = 0;
+    for (int y = 0; y < DISP_H; y++) {
+        for (int x = 0; x < DISP_W; x++) {
+            size_t cell_idx = (size_t)DISP_BASE + (size_t)y * (DISP_W / W) + (size_t)(x / W);
+            int bit = x % W;
+            size_t byte_off = cell_idx * (W / 8) + (size_t)(bit / 8);
+            uint8_t want = (byte_off < vm_mem.size()) ? ((vm_mem[byte_off] >> (bit & 7)) & 1) : 0;
+            uint8_t got  = frame[(size_t)y * DISP_W + x];
+            if (got) ink++;
+            if (got != want) differ++;
+        }
+    }
+    printf("scanout %d by %d (%ld dot clocks, %d hsyncs, %ld ink pixels): %ld of %ld pixels differ from vm.c\n",
+           DISP_W, DISP_H, dots, hsyncs, ink, differ, (long)DISP_W * DISP_H);
+    if (ink == 0) {
+        printf("FAIL the scanned-out screen is blank\n");
+        return 1;
+    }
+    return differ != 0;
+}
+
+static int run_ipl(const char *ipl_path) {
+    FILE *f = fopen(ipl_path, "rb");
+    if (!f) { perror(ipl_path); return 2; }
+    std::vector<uint8_t> payload;
+    slurp(f, payload);
+    fclose(f);
+
+    Harness *h = new Harness;
+    h->reset();
+    if (!h->wait_for("no disk, ready to receive", 5000000ull)) {
+        printf("FAIL bare ROM without a disk did not ask for IPL; console said:\n%s\n", h->console.c_str());
+        return 1;
+    }
+    const char *check_cmd = "\n17 5 * .\nbye\n";
+    h->rx_in.insert(h->rx_in.end(), payload.begin(), payload.end());
+    h->rx_in.insert(h->rx_in.end(), check_cmd, check_cmd + strlen(check_cmd));
+
+    while (!h->top.halted && h->cycles < 200000000ull) h->step();
+    bool ok = h->top.halted && h->console.find("85  ok") != std::string::npos;
+    printf("%s diskless bare ROM loaded %zu IPL bytes over ring terminal and computed 85\n",
+           ok ? "ok  " : "FAIL", payload.size());
+    if (!ok) printf("console said:\n%s\n", h->console.c_str());
+    return !ok;
+}
+
+static int run_desktop(const char *disks_spec) {
+    Harness *h = new Harness;
+    if (!h->load_disks(disks_spec) || h->disks.empty()) return 2;
+    h->reset();
+
+    if (!h->wait_for("desktop\r\n", 200000000ull) || h->console.find("error") != std::string::npos) {
+        printf("FAIL bare ROM did not reach desktop over the ring disk; console said:\n%s\n",
+               h->console.c_str());
+        return 1;
+    }
+    h->ticks(50000);
+
+    // Capture Frame 1 off hsync/vsync/vde/vid_px and verify exact match with
+    // display memory and non-empty menu bar.
+    std::vector<uint8_t> frame1, frame2;
+    long dots = 0, bar_ink = 0, mismatch1 = 0;
+    int hsyncs = 0, rows = 0, bad_cols = 0;
+    if (!h->capture_frame(frame1, dots, hsyncs, rows, bad_cols)) {
+        printf("FAIL desktop frame 1 scanout failed (%d rows, %d bad widths)\n", rows, bad_cols);
+        return 1;
+    }
+    for (int y = 0; y < DISP_H; y++) {
+        for (int x = 0; x < DISP_W; x++) {
+            uint8_t got = frame1[(size_t)y * DISP_W + x];
+            if (y < 20 && got) bar_ink++;
+            if (got != h->mem_pixel(x, y)) mismatch1++;
+        }
+    }
+    if (mismatch1 != 0 || bar_ink == 0) {
+        printf("FAIL desktop frame 1: %ld scanout mismatches, %ld menu bar ink pixels\n",
+               mismatch1, bar_ink);
+        return 1;
+    }
+
+    // Open the Windows menu with the 5-wire quadrature mouse at (20, 8) and
+    // pick "Forth" at (30, 108) so the background task compiles forth/term.fs
+    // from the ring disk and opens its window.
+    size_t log_before = h->console.size();
+    h->mouse_to(20, 8);
+    h->mouse_button(true);
+    h->mouse_button(false);
+    h->ticks(150000);
+    h->mouse_to(30, 108);
+    h->mouse_button(true);
+    h->mouse_button(false);
+
+    // Wait for term.fs ("Forth") compilation and window draw to settle.
+    if (!h->wait_for("winplace.fs", 100000000ull)) {
+        printf("FAIL picking Forth from the menu did not compile term.fs; console said:\n%s\n",
+               h->console.c_str());
+        return 1;
+    }
+    h->ticks(30000000ull);
+
+    // Type Forth commands via real 11-bit PS/2 Set-2 waveforms on ps2_clk
+    // and ps2_data: store two lopsided markers ($5a3c and 17*5 = 85) into
+    // block 1 and flush it back to disk 0 over OP_WRITE on the ring.
+    h->ps2_type("$5a3c 1 cblock ! 17 5 * 1 cblock 1+ ! update flush\n");
+    h->ticks(6000000ull);
+
+    // Drag the Forth window's title bar (+32, +24) with the quadrature mouse.
+    std::vector<uint8_t> before_drag;
+    h->capture_frame(before_drag, dots, hsyncs, rows, bad_cols);
+    h->mouse_to(120, 36);
+    h->mouse_button(true);
+    h->ticks(150000);
+    h->mouse_to(152, 60);
+    h->mouse_button(false);
+    h->ticks(2000000ull);
+
+    long mismatch2 = 0, moved_px = 0;
+    if (!h->capture_frame(frame2, dots, hsyncs, rows, bad_cols)) {
+        printf("FAIL desktop frame 2 scanout failed\n");
+        return 1;
+    }
+    for (int y = 0; y < DISP_H; y++) {
+        for (int x = 0; x < DISP_W; x++) {
+            uint8_t got = frame2[(size_t)y * DISP_W + x];
+            if (got != h->mem_pixel(x, y)) mismatch2++;
+            if (y >= 20 && got != before_drag[(size_t)y * DISP_W + x]) moved_px++;
+        }
+    }
+
+    // Verify block 1 on disk 0 received both cells ($5a3c and 85 = $55)
+    // via OP_WRITE over the ring.
+    size_t c1 = 1 * DISK_BLOCK;
+    uint16_t cell0 = 0, cell1 = 0;
+    if (c1 + (W / 8) * 2 <= h->disks[0].size()) {
+        cell0 = (uint16_t)(h->disks[0][c1] | (h->disks[0][c1 + 1] << 8));
+        size_t off1 = c1 + (W / 8);
+        cell1 = (uint16_t)(h->disks[0][off1] | (h->disks[0][off1 + 1] << 8));
+    }
+
+    // Close the Forth window with PS/2 Ctrl+Q, leave the desktop with a
+    // second PS/2 Ctrl+Q, and halt from the prompt.
+    h->ps2_ctrl_q();
+    h->ticks(2000000ull);
+    h->ps2_ctrl_q();
+    h->ticks(1000000ull);
+    const char *bye_cmd = "bye\n";
+    h->rx_in.insert(h->rx_in.end(), bye_cmd, bye_cmd + strlen(bye_cmd));
+    while (!h->top.halted && h->cycles < 500000000ull) h->step();
+
+    bool disk_ok = (cell0 == 0x5a3c) && (cell1 == 85);
+    bool drag_ok = (mismatch2 == 0) && (moved_px > 200);
+    bool halt_ok = h->top.halted;
+    printf("%s ROM cold-booted desktop (%d-bit, %dx%d): scanout exact (0 mismatches), "
+           "mouse drag changed %ld px, PS/2 + ring disk wrote $%04x and %u, %s after %llu cycles\n",
+           (disk_ok && drag_ok && halt_ok) ? "ok  " : "FAIL",
+           W, DISP_W, DISP_H, moved_px, cell0, cell1,
+           halt_ok ? "halted" : "did not halt", (unsigned long long)h->cycles);
+    return !(disk_ok && drag_ok && halt_ok);
+}
+
+static int run_bench(const char *disks_spec, const char *mem_out) {
+    Harness *h = new Harness;
+    if (!h->load_disks(disks_spec)) return 2;
+    slurp(stdin, h->rx_in);
+    h->echo_stdout = true;
+    h->bench_marks = true;
+    h->reset();
+    while (!h->top.halted && h->cycles < 2000000000ull) h->step();
+    fprintf(stderr, "\n");
+    for (size_t i = 1; i < h->marks.size(); i++) {
+        const BenchMark &a = h->marks[i - 1], &b = h->marks[i];
+        fprintf(stderr, "mark %zu to %zu: %llu cycles, %llu instructions (%llu memory cycles stolen)\n",
+                i, i + 1,
+                (unsigned long long)(b.cycles - a.cycles),
+                (unsigned long long)(b.executed - a.executed),
+                (unsigned long long)(b.stolen - a.stolen));
+    }
+    fprintf(stderr, "%s after %llu cycles, %llu instructions (%llu stolen)\n",
+            h->top.halted ? "halted" : "stopped",
+            (unsigned long long)h->cycles,
+            (unsigned long long)h->executed,
+            (unsigned long long)h->stolen);
+    if (mem_out) h->dump_memory(mem_out);
+    if (!h->save_disks()) return 2;
+    return h->top.halted ? 0 : 1;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "clock")) return run_clock(argv[2]);
+    if (argc == 5 && !strcmp(argv[1], "video")) return run_video(argv[2], argv[3], argv[4]);
+    if (argc == 3 && !strcmp(argv[1], "ipl")) return run_ipl(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "desktop")) return run_desktop(argv[2]);
+    if ((argc == 3 || argc == 4) && !strcmp(argv[1], "bench"))
+        return run_bench(argv[2], argc == 4 ? argv[3] : nullptr);
+    if (argc != 1) {
+        fprintf(stderr, "usage: tb_soc | tb_soc clock FILE | tb_soc video FILE DISKS VM.mem | "
+                        "tb_soc ipl IPL.bin | tb_soc desktop DISKS | tb_soc bench DISKS [MEM.out]\n");
+        return 2;
+    }
+
+    Harness *h = new Harness;
+    slurp(stdin, h->rx_in);
+    h->echo_stdout = true;
+    h->reset();
+    while (!h->top.halted && h->cycles < 2000000000ull) h->step();
+    fprintf(stderr, "\n%s after %llu cycles\n", h->top.halted ? "halted" : "stopped",
+            (unsigned long long)h->cycles);
+    return h->top.halted ? 0 : 1;
 }

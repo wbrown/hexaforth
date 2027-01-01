@@ -1,6 +1,6 @@
 # The machine as hardware
 
-What the machine would be made of, as chips: how deep its stacks are compared with other Forths', where a stack can be kept and what each place costs, how many pins it needs, how the CPU divides among several chips, what the parts cost, how a device such as a disk drive or a keyboard reaches it, and a controller for each device that is this CPU again. These are notes of what was looked up and worked out. All of it is study on paper, and the machine stays as `MODEL.md` defines it.
+What the machine would be made of, as chips: how deep its stacks are compared with other Forths', where a stack can be kept and what each place costs, video scanout and memory contention, how many pins it needs, how the CPU divides among several chips, what the parts cost, the 16-bit parcel ring, and a controller for each device that is this CPU again. `rtl/soc.v` implements the raster video scanout, memory contention and the 16-bit parcel ring in Verilog. The chip partitioning and CPU-based peripheral controllers below are hardware design notes. The machine stays as `MODEL.md` defines it.
 
 Figures measured from the tree are printed by the targets this file names. A figure here either describes another machine or a part, with its source at the end, or follows from the machine's definition.
 
@@ -71,6 +71,17 @@ A cycle would be lost in three cases:
 - **An instruction that drops two cells** (`!`, `2drop`) takes two cells from the stack's memory in one cycle, and one RAM gives one. Either the RAM is two banks, the even cells and the odd cells, which doubles the chips and adds a second data bus to the CPU's pins, or such an instruction takes one more cycle. A store took two cycles on the Novix.
 - **RAM slower than the cycle.** `LAT` sets how many cycles the main memory takes to answer, and only the main memory has that setting.
 - **Stacks kept in the main memory,** as the 8086 and the 68000 keep theirs. Every refill is then a read of memory, and a pop costs what `@` costs.
+
+## Video scanout and memory contention
+
+`rtl/hf_video.v` scans the monochrome 1-bit framebuffer from `DISP_BASE` in main memory and drives `hsync`, `vsync`, `vde` and `vid_px`:
+
+- The 16-bit raster scans 512 by 342 active pixels inside a 704 by 370 frame at 60.15 Hz (15.6672 MHz dot rate, 32 cell reads per active line).
+- The 32-bit and 64-bit rasters scan 768 by 576 active pixels inside a 960 by 600 frame at 60 Hz (34.56 MHz dot rate).
+- `VNUM` and `VDEN` advance the horizontal counter by the dot-to-memory clock ratio with an accumulator when `clk` runs slower than the dot rate.
+- `rtl/hf_mem.v` maps main memory to one pseudo-dual-port block RAM array (`1W + 1R`) on an FPGA (`SINGLE_PORT=0`). Stores use the write port in parallel with reads. Video scanout borrows the single read port for one clock every `W` active pixels (`vreq`), while `rbusy` holds CPU reads off for that cycle.
+- `SINGLE_PORT=1` in `rtl/soc.v` models a single-port RAM array. At full memory speed (`MUXED=0`), `rbusy` holds CPU fetches and data reads off on every active scanout read and every store (`vreq || we`). At the 1.2 MHz floor (`MUXED=1`), two 416 ns memory phases fit inside one 833 ns clock period: phase 0 serves video scanout without stalling the CPU, and phase 1 serves the CPU's single-port read or store.
+- `verilog-video-64`, `verilog-video-32`, `verilog-video-16` and `verilog-video-16-sp` reconstruct one frame from `hsync`, `vsync`, `vde` and `vid_px` and compare every pixel against `vm.c`. `bench-scanout` times `bench/draw.fs` and `bench/view.fs` under single-port contention (`gates` reports `hf-video-16`).
 
 ## Pins
 
@@ -194,13 +205,23 @@ SPI suits a chip on the same board, such as a card or a flash memory that holds 
 
 ### What the Verilog has for a device
 
-`rtl/hexaforth.v` has the four ports of the device cells and no device behind them.
+`rtl/hexaforth.v` brings the latched device cell address `ioa` (port `0xc0`) and the device read and write strobes (port `0xc1`) out on `dev_addr`, `dev_re`, `dev_we`, `dev_wdata`, `dev_rdata`, `dev_rready` and `dev_wready`. `rtl/soc.v` connects those ports and the CPU console ports (`0xf1`, `0xe0` and `0xe1`) to `rtl/hf_ring_host.v`, which maps device cells `$5f0` through `$5f7` inside the `$0000` through `$3fff` byte device window and clear of virtio slot headers.
 
-- A read of the latched device cell goes to the memory with `rok` low, and the memory answers zero.
-- A write to it is dropped.
-- The cell's number, which port `0xc0` latches (`ioa`), stays inside the CPU.
+### The 16-bit parcel ring in Verilog
 
-A device needs `ioa` and the write brought out of the CPU, and its own answer put in place of the memory's zero.
+`rtl/soc.v` connects the host adapter and four peripheral stations in a unidirectional 16-bit cut-through parcel loop (`gates` reports each module):
+
+- Every hop has 16 data bits, an end-of-frame `last` bit, `valid` and `ready`. The first parcel of every frame has `{dst[3:0], src[3:0], op[7:0]}`.
+- `rtl/hf_ring_host.v` sends an `OP_ENUM` (`0x01`) frame with payload `1` on reset. Each station's `rtl/hf_ring_tap.v` latches `my_id` from that payload, forwards `my_id + 1`, and passes frames addressed to other stations in one registered hop.
+- Every station uses `rtl/hf_ring_tap.v` so an RTL state-machine station can be replaced by a 16-bit Hexaforth controller CPU without changing the ring wires, other stations, or the Forth drivers (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`).
+
+| Station | Module | Kind | External pins and role |
+|---|---|---|---|
+| 0 (host) | `rtl/hf_ring_host.v` | host | bridges ports `0xf1`, `0xe0` and `0xe1` (`OP_PUTC`, `OP_KEY` and 16-slot `OP_CREDIT`), queues `OP_EVENT` triples at `$5f6` and `$5f7`, and buffers replies in a 1,024-parcel FIFO at `$5f0` through `$5f5` |
+| 1 | `rtl/hf_ring_term.v` | 1 | bridges console frames to `tx_*` and `rx_*` |
+| 2 | `rtl/hf_ring_disk.v` | 2 | answers `OP_SIZE` (`0x30`), `OP_READ` (`0x31`) and `OP_WRITE` (`0x33`) with 512-parcel (1,024-byte) block transfers on `disk_*` |
+| 3 | `rtl/hf_ring_kbd.v` | 3 | decodes 11-bit PS/2 Set-2 frames (`$F0` break and `$E0` extended codes) on `ps2_clk` and `ps2_data` into `OP_EVENT` (`0x20`) key events |
+| 4 | `rtl/hf_ring_mouse.v` | 3 | decodes 5-wire quadrature Gray-code steps on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn` into `0` through `32767` coordinates and `OP_EVENT` frames |
 
 ## A controller for each device
 
@@ -221,7 +242,7 @@ In the machine's terms:
 | The RAM | 1,024 cells from `VAR_BASE`. The variable instruction reaches 4,096 cells from there, so every cell of the RAM is fetched or stored by one instruction |
 | The stacks | `DEPTH` set to 32. Each stack's memory is addressed by the low bits of its depth (`SB`), so a shallower stack is the parameter alone. The cells kept in registers are beside the memory: three of the data stack and two of the return stack |
 | The pins | device cells: sixteen pins to a cell, and one more cell for each sixteen pins' direction |
-| The ring | the byte line `soc.v` already brings out. What a controller sends goes to the next one, and what it receives comes from the one before |
+| The ring | `rtl/hf_ring_tap.v` on the 16-bit parcel ring. What a controller sends goes to the next station, and what it receives comes from the station before |
 
 Its firmware is a program that `cross.fs` compiles, with `main` and `quit`, and the reference VM runs it. It has no prompt: the kernel is longer than this ROM, and the kernel's dictionary is longer than this RAM (`examine-16`).
 
@@ -260,23 +281,20 @@ Whichever it is, the main CPU loads the other controllers from files on the disk
 
 ### The ring
 
-Each controller has one line in and one line out, which is the byte line the CPU has. HP-IL, Hewlett-Packard's loop of the early 1980s, is the same arrangement: "messages are passed from one device to the next until they return to the originator".
+Each station has one 16-bit parcel link in and one link out (`rtl/hf_ring_tap.v`). HP-IL, Hewlett-Packard's loop of the early 1980s, uses the same loop topology: "messages are passed from one device to the next until they return to the originator".
 
-- Every link has one sender and one receiver, so no line is shared and no address is decoded in hardware.
-- A station passes on what is for another, so a block from the drive goes through every station between the drive and the main CPU.
-- Every station has to be running for a message to get round.
-- The main CPU's one byte line is its console. The ring is a second line, behind device cells, or the terminal is a station.
+- Every link has one sender and one receiver, so no line is shared and no bus address is decoded across a backplane.
+- A station's tap forwards frames for other stations in one clock cycle and injects its own frames between passing frames.
+- Every station's tap must be clocked for a frame to travel round the loop.
+- The serial terminal is station 1 on the ring (`rtl/hf_ring_term.v`), bridged in hardware by `rtl/hf_ring_host.v` so the main CPU's console ports work unchanged before any driver is loaded.
 
 ## To be decided
 
 - Whether the stacks are made deeper, and how much of them each task gets.
 - Whether the Verilog's depths follow `DEPTH`.
 - Whether a stack becomes something the CPU reads at one address and on a clock, and what an instruction that drops two cells costs then.
-- How many pins a controller has for its device.
-- Which ROM has the code that reads the first block.
-- Whether the ring's line is a byte line with a handshake, as the console's is, or has a clock, and how fast it is.
-- Whether the main CPU has a second byte line for the ring, or its terminal is a station.
-- Whether the keyboard and the mouse are stations of the ring.
+- How many pins a controller CPU has for its device.
+- Which ROM holds the Shugart track-and-sector code when a controller CPU replaces `rtl/hf_ring_disk.v`.
 - Whether a controller's CPU has the multiplier.
 
 ## Where the figures are from

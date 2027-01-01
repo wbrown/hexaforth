@@ -2,6 +2,9 @@
 \ input devices
 
 require virtio.fs
+require ring.fs
+
+create rinput 0 ,   \ true when the ring has an input station
 
 \ A device (virtio.fs) has a queue of 64 buffers of 8
 \ bytes, and writes an event in each: its type and its code, of
@@ -68,6 +71,7 @@ create idevs 0 ,    \ the newest record
 
 header input-init
 : input-init ( -- ) \ every input device there is
+    ring-input? rinput !
     vdevs begin
         2dup xor
     while
@@ -75,7 +79,7 @@ header input-init
         vdev-next
     repeat
     2drop
-    idevs @ 0= d# 37 -throw
+    idevs @ rinput @ or 0= d# 37 -throw
 ;
 
 \ the next event: its buffer, and what is in it.  The value is
@@ -109,9 +113,14 @@ header input-init
     drop rdrop
 ;
 
+: ring-poll ( -- )
+    rinput @ 0= if exit then
+    begin ring-ev? while ring-ev@ on-event repeat
+;
+
 header input-poll
 : input-poll ( -- ) \ each event the devices have, to on-event
-    idevs @
+    ring-poll  idevs @
     begin dup while
         dup >r idev-poll r> @
     repeat

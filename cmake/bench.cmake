@@ -612,3 +612,69 @@ figures(bench-view VIEW)
 figures(bench-io IO)
 figures(bench-m68k M68K)
 figures(bench DRAW DITHER GRAY VIEW IO M68K)
+
+# The 16-bit machine on soc.v with single-port RAM, live 60.15 Hz raster
+# scanout (15.6672 MHz dot rate, 704 by 370 frame, 512 by 342 active) and
+# blocks moved over the 16-bit parcel ring: bench-scanout.
+if(16 IN_LIST MACHINES)
+    function(scanout_bench TAG LABEL MUXED VNUM VDEN MSEC_CLK)
+        set(B ${BB}/scanout-${TAG})
+        set(NUC ${BUILD}/ring-16/nuc.hex)
+        set(VM_NUC ${BUILD}/16/nuc.hex)
+        set(TOLD -CFLAGS "-DW=16 -DAB=16 -DLAT=1 -DMSEC=${MSEC_CLK} -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+        add_custom_command(
+                OUTPUT            ${B}/tb_soc ${B}/mem.hex
+                COMMAND           ${MKDIR} ${B}
+                COMMAND           memimage ${NUC} ${B} 16
+                COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_VERILOG} --top-module soc
+                                    -GW=16 -GAB=16 -GLAT=1 -GMSEC=${MSEC_CLK}
+                                    -GDISP_W=512 -GDISP_H=342 -GSINGLE_PORT=1 -GMUXED=${MUXED}
+                                    -GVNUM=${VNUM} -GVDEN=${VDEN} -GINPUT=0
+                                    "-GINIT=\"${B}/mem.hex\""
+                                    --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
+                WORKING_DIRECTORY ${RTL}
+                COMMENT           "The 16-bit single-port scanout system ${TAG} (${B}/tb_soc.log)"
+                DEPENDS           ${SOC_RTL_DEPENDS} rtl/tb_soc.cpp memimage machine-ring-16 ${NUC}
+                VERBATIM)
+
+        set(JD ${B}/draw)
+        add_custom_command(
+                OUTPUT            ${JD}.txt
+                COMMAND           ${B}/tb_soc bench ${BENCH_DISKS} ${JD}.mem < ${BENCH}/draw.fs > ${JD}.out 2> ${JD}.err
+                COMMAND           hexaforth ${VM_NUC} ${BENCH_DISKS} ${JD}.vm < ${BENCH}/draw.fs > ${JD}.vm.out 2>&1
+                COMMAND           bench_check ${NUC} display ${JD}.vm ${JD}.mem ${JD}.err draw "${LABEL}" text fills scrolls
+                                    > ${JD}.txt 2> ${JD}.check
+                COMMAND           ${REMOVE} ${JD}.mem ${JD}.vm
+                DEPENDS           ${B}/tb_soc ${B}/mem.hex ${BENCH_DISK_FILES} bench_check
+                                  hexaforth machine-16 ${VM_NUC} bench/draw.fs
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY SCANOUT_FIGURES ${JD}.txt)
+        set_property(GLOBAL APPEND PROPERTY SCANOUT_KEPT
+                     COMMAND ${KEEP} scanout-draw-${TAG} ${NUC} ${JD}.txt ${BENCH}/draw.fs)
+
+        set(JV ${B}/view)
+        add_custom_command(
+                OUTPUT            ${JV}.txt
+                COMMAND           ${CAT} ${BENCH}/pictures.fs ${BENCH}/view.fs ${BB}/asks-view-colour-own.fs > ${JV}.fs
+                COMMAND           ${COPY} ${BB}/system.img ${JV}.img
+                COMMAND           ${B}/tb_soc bench "${JV}.img,${PICTURES},${BB}/grays.img"
+                                    < ${JV}.fs > ${JV}.out 2> ${JV}.err
+                COMMAND           bench_check ${NUC} view ${PICTURE} own ${JV}.img ${JV}.out ${JV}.err
+                                    "view colour own" "${LABEL}" > ${JV}.txt 2> ${JV}.check
+                COMMAND           ${REMOVE} ${JV}.img
+                DEPENDS           ${B}/tb_soc ${B}/mem.hex ${BENCH_DISK_FILES} bench_check
+                                  bench/pictures.fs bench/view.fs picture ${PICTURE}
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY SCANOUT_FIGURES ${JV}.txt)
+        set_property(GLOBAL APPEND PROPERTY SCANOUT_KEPT
+                     COMMAND ${KEEP} scanout-view-${TAG} ${NUC} ${JV}.txt ${JV}.fs)
+    endfunction()
+
+    scanout_bench(8mhz   "16b 8MHz sp+vid"   0 156672 80000 8000)
+    scanout_bench(3m7hz  "16b 3.7MHz sp+vid" 0 156672 37000 3700)
+    scanout_bench(1m2hz  "16b 1.2MHz mux"    1 156672 12000 1200)
+    get_property(SCANOUT_FIGURES GLOBAL PROPERTY SCANOUT_FIGURES)
+    get_property(SCANOUT_KEPT GLOBAL PROPERTY SCANOUT_KEPT)
+    add_custom_target(scanout-figures DEPENDS ${SCANOUT_FIGURES})
+    figures(bench-scanout SCANOUT)
+endif()
