@@ -80,7 +80,9 @@ need(QEMU_AARCH64   PROGRAM qemu-system-aarch64 APT qemu-system-arm             
 need(QEMU_ARM       PROGRAM qemu-system-arm     APT qemu-system-arm             BREW qemu
      FOR "the 16-bit kernel: console-hexaforth-thumb, console-hexaforth-thumb-boot and run-16")
 need(VERILATOR      PROGRAM verilator           APT verilator                   BREW verilator
-     FOR "the Verilog: the verilog- tests and the benchmarks")
+     FOR "the Verilog: the verilog- tests, verilog-demo and the benchmarks")
+need(SDL2_HEADER    HEADER SDL2/SDL.h           APT libsdl2-dev                 BREW sdl2
+     FOR "verilog-demo, verilog-demo-boot, verilog-demo-16 and verilog-demo-boot-16: the Verilog desktop window")
 need(YOSYS          PROGRAM yosys               APT yosys                       BREW yosys
      FOR "gates and synth")
 need(NEXTPNR        PROGRAM nextpnr-ecp5        APT nextpnr-ecp5                BUILT_HERE

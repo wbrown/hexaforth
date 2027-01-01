@@ -1,0 +1,7 @@
+// tb_sdl.vlt - exposes the CPU's port-read decode signals to rtl/tb_sdl.cpp
+// without touching rtl/hexaforth.v.
+`verilator_config
+public_flat_rd -module "hexaforth" -var "ready"
+public_flat_rd -module "hexaforth" -var "a_ok"
+public_flat_rd -module "hexaforth" -var "ins"
+public_flat_rd -module "hexaforth" -var "in_ctl"

@@ -45,7 +45,8 @@ module hf_video #(
     localparam H_TOTAL = DISP_W + H_FP + H_SYNC + H_BP;
     localparam V_TOTAL = DISP_H + V_FP + V_SYNC + V_BP;
 
-    reg [10:0]  hx, vy;
+    reg [10:0]  hx /* verilator public_flat_rd */;
+    reg [10:0]  vy /* verilator public_flat_rd */;
     reg [W-1:0] row_base;
     reg [W-1:0] sr;
     reg         load_1, vde_1, hs_1, vs_1;
