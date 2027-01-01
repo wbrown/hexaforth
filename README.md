@@ -45,7 +45,7 @@ The CPU targets TTL boards, FPGAs and TinyTapeout.
 
 ## The machine
 
-The machine has a data stack, a return stack, a cell-addressed memory and device ports. A cell is 16, 32 or 64 bits. An instruction is always 16 bits. `MODEL.md` defines the machine. `UNDERSTANDING.md` explains the design.
+The machine has a data stack, a return stack, a cell-addressed memory and device ports. A cell is 16, 32 or 64 bits. An instruction is always 16 bits. `MODEL.md` defines the machine. `UNDERSTANDING.md` explains the design. `doc/hardware.md` and `doc/counterfactual_history.md` examine 1978 to 1985 chip partitioning, costs and historical context.
 
 The J1 routes a result with one three-bit field of fixed paths. Hexaforth replaces that field with a two-bit input field and a two-bit output field. An ALU instruction has a three-bit tag and six control fields. The hardware executes every combination of those fields:
 
@@ -365,11 +365,12 @@ gforth runs `forth/cross.fs` to build the nucleus image:
 
 ### The nucleus
 
-The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, a flat typed file system across floppies (`forth/files.fs`, `doc/disk.md`), five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. `forth/files.fs` scopes private definitions to each loaded source file and writes their names to disk for the decompiler. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
+The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, a flat typed file system across floppies (`forth/files.fs`, `doc/disk.md`), five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. `forth/files.fs` scopes private definitions to each loaded source file and writes their names to disk for the decompiler. Compiled definitions run directly on the hardware program counter without a virtual instruction pointer or a software `NEXT` loop (`UNDERSTANDING.md`). Page-local and page-0 calls compile to one two-byte instruction and match 16-bit direct-threaded cell density at native hardware speed. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
 
-- The optimizer steps two or three instructions on a symbolic model of the machine to combine them into one instruction.
+- The optimizer steps two or three instructions on a symbolic model of the machine to combine them into one two-byte control word.
 - The optimizer folds constant arithmetic by running the operation and applies generated rules from `forth/folds.fs`.
 - The optimizer compiles single-instruction variable accesses and inlines small words.
+- The optimizer folds `;` returns into bit 12 of a preceding ALU instruction in zero extra bytes.
 
 ### The desktop
 
@@ -377,7 +378,7 @@ The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in 
 
 - **Forth** runs an interactive prompt in the compiler task while the rest of the desktop runs.
 - **Editor** edits 16-by-64-character disk blocks, saves them to disk and loads them as Forth.
-- **Words** browses and decompiles every word in the dictionary, follows clicked word calls with a `Backspace` history stack, and decodes each instruction's hardware fields in a live overlay under the pointer.
+- **Words** browses and decompiles every dictionary word in two passes over live RAM (`forth/see.fs`). The decompiler reconstructs `if`/`else`/`then` and loops and formats single-instruction variable accesses as `name @` or `name !`. The decompiler also expands fused control words into bold Forth phrases (`forth/fused.fs`) and loads file-private names from disk one block at a time. Clicking an underlined call opens that target word with a `Backspace` history stack. Pointing at any decompiled token decodes the instruction's 16-bit hardware fields in a live overlay.
 - **Mandrill** streams a TIFF from disk in a background task one 1KB block at a time and switches via the `Picture` menu between Atkinson dithering and 16-level gray through Bayer or blue-noise masks.
 - **Calculator** evaluates stack arithmetic from keys or pointer clicks.
 - **HexaPaint** implements an eight-tool, eight-pattern bitmap editor in 2,292 bytes (`forth/paint.fs`, 54 words, 1,146 instructions):

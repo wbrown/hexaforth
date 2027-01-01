@@ -104,6 +104,19 @@ The cross-compiler uses that to ask which single instruction does the work of tw
 
 The field names, the instruction names and the machine's sizes are in the C headers, and the Forth is generated from them. The kernels in `baremetal/` and the Verilog are tested against `vm.c`, the reference implementation.
 
+## Subroutine calls, inline control words and the decompiler
+
+Conventional Forth systems on general-purpose processors trade code density and inspectability against execution speed. Indirect-threaded and direct-threaded Forth systems store each compiled word or primitive as one address cell. A linear decompiler walks those cells and prints each dictionary name. A software inner interpreter is called `NEXT` and dispatches every cell through a virtual instruction pointer at runtime. Subroutine-threaded Forth systems eliminate `NEXT` and execute on the hardware program counter. General-purpose processors encode subroutine calls and returns in multi-byte instructions. Register-machine optimizers also lower Forth primitives into opaque register code.
+
+Hexaforth does not have a virtual instruction pointer or a software `NEXT` loop. The hardware program counter steps directly through 16-bit instructions (`MODEL.md`). The hardware return stack stores return addresses:
+
+- A call into page 0 or within the current 4,096-instruction page compiles to one 16-bit `010` instruction and runs in one clock. That two-byte call matches the cell size of 16-bit direct-threaded code without an inner interpreter.
+- A semicolon return compiles into bit 12 (`ret`) and a return-stack pop on a preceding ALU instruction (`forth/cross.fs`, `forth/join.fs`). That folded return takes zero extra bytes and zero extra clocks.
+- Basewords compile inline as 16-bit ALU control words. `forth/cross.fs` and the resident optimizer combine two or three adjacent instructions into one 16-bit control word (`forth/join.fs`, `forth/compose.fs`, `util/fuse.h`).
+- `util/fused.c` runs `util/fuse.h` across every ALU instruction in the system and records the shortest equivalent Forth phrase in `forth/fused.fs`.
+- `forth/see.fs` implements `see` and the desktop `Words` browser in two passes over live RAM. Pass one finds the end of the definition and records branch targets. Pass two reconstructs `if`/`else`/`then` and loop structures. Pass two also formats single-instruction variable accesses as `name @` or `name !` and prints fused multi-word phrases in bold from `forth/fused.fs`. `forth/see.fs` prints any control word outside `forth/fused.fs` in hex (`[xxxx]`).
+- `Words` decodes the hex value, input field, ALU operation, output field and stack deltas of the instruction under the pointer in a live overlay. `Words` also loads file-scoped names from disk one block at a time and frees those buffers through `hgive` in the background. Optimized code in RAM is directly readable without external source-file offset pointers.
+
 ## Size before speed in the kernel
 
 The kernel has to fit its ROM at every cell size, so its words are written the short way: `um*` takes a step for every bit regardless of the numbers, and a program that multiplies a lot has its own multiply.
