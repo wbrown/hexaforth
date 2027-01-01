@@ -7,7 +7,7 @@ Hexaforth is a stack machine with control-word instructions, a self-hosting Fort
 The 16-bit machine has 65,536 cells (128KB in all) and a 512 by 342 monochrome display in main memory:
 
 - **7,593 gates with a hardware multiplier (6,575 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 core (`tv80`, 9,868) and under a third of a 68000 core (`fx68k`, 23,423) in the same pass (`gates`). The 512-by-342 raster video scanout (`rtl/hf_video.v`) adds 638 gates. Each figure counts registers as flip-flops and excludes RAM and microcode ROM blocks.
-- **1.2 MHz interactive floor (833 ns cycle):** `demo` throttles QEMU to 1 MIPS (an Apple II-era ~1 MHz clock, 1.06 to 1.36 clocks per instruction) and a 40 KB/s 8-inch floppy. That floor draws a 48-character line in 24.1 ms, fills a 400-by-200 pattern rectangle in 36.3 ms, scrolls a 400-by-256 region in 75.1 ms, and runs a 3D Shufflepuck frame in 6.5 to 10.5 ms (`bench-draw`, `playing-16`).
+- **1.2 MHz interactive floor (833 ns cycle):** `demo` throttles QEMU to 1 MIPS (an Apple II-era ~1 MHz clock, 1.06 to 1.36 clocks per instruction) and a 40 KB/s 8-inch floppy. `verilog-demo-16` and `verilog-demo-boot-16` run the synthesizable 16-bit `rtl/soc.v` system at 1.2 MHz with single-port memory, 60.15 Hz raster video scanout and all four parcel-ring peripherals in an SDL2 window (`rtl/tb_sdl.cpp`). That floor draws a 48-character line in 24.1 ms, fills a 400-by-200 pattern rectangle in 36.3 ms, scrolls a 400-by-256 region in 75.1 ms, and runs a 3D Shufflepuck frame in 6.5 to 10.5 ms (`bench-draw`, `playing-16`).
 - **Target clocks:** The TTL design targets 10 to 14 MHz. `synth` places and routes the complete 64-bit `rtl/soc.v` system (CPU, 256KB block RAM, raster video scanout, and the 16-bit parcel ring with terminal, block disk, PS/2 keyboard and quadrature mouse stations) at 29.75 MHz on an ECP5 FPGA.
 - **4KB Forth kernel ROM:** The Macintosh 128K had 64KB of ROM outside its 128KB of RAM without a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space, does not have graphics or windowing code, and provides the interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader and the disk bootstrap (`3,522` bytes with `forth/port-disk.fs`, or `3,828` bytes with the parcel-ring driver `forth/ring-disk.fs`).
 - **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, regions, proportional fonts, the window manager, the peephole optimizer and the applications compile to 43,338 bytes across 1,727 words (smaller than the Macintosh's 64KB ROM). A machine booted from its 4KB ROM searches block-0 typed file directories across floppies (binary, Forth source, menu applications and data files) to compile the desktop and on-demand menu applications (`demo-boot-16`, `verilog-desktop-ring-16`, `forth/files.fs`, `doc/disk.md`).
@@ -292,29 +292,33 @@ The upper half of page 0 is outside the ROM and has nucleus words that the machi
 
 ## Running it
 
-Building needs CMake and either Homebrew or apt. The CMake configure step runs `brew install` (or `apt-get install` as root) for any missing program or library among the twenty dependencies listed in `cmake/needs.cmake` (QEMU, Verilator, Yosys, LLVM and others). `cmake -DINSTALL_NEEDED=OFF` checks and reports missing dependencies and does not install anything.
+Building needs CMake and either Homebrew or apt. The CMake configure step runs `brew install` (or `apt-get install` as root) for any missing program or library among the dependencies listed in `cmake/needs.cmake` (QEMU, Verilator, SDL2, Yosys, LLVM and others). `cmake -DINSTALL_NEEDED=OFF` checks and reports missing dependencies and does not install anything.
 
     cmake -S . -B build/cmake
-    cmake --build build/cmake --target demo         # the desktop, on QEMU
-    cmake --build build/cmake --target demo-boot    # from ROM and disk: compiles each application when picked
-    cmake --build build/cmake --target demo-boot-16 # the same, on the 16-bit machine
-    cmake --build build/cmake --target quick        # tests on the reference VM alone (also the default target)
-    cmake --build build/cmake --target check        # every test
-    cmake --build build/cmake --target bench        # the benchmarks, on the Verilog CPU
-    cmake --build build/cmake --target gates        # the gate counts
+    cmake --build build/cmake --target demo                 # the desktop, on QEMU
+    cmake --build build/cmake --target demo-boot            # from ROM and disk: compiles each application when picked
+    cmake --build build/cmake --target demo-boot-16         # the same, on the 16-bit machine
+    cmake --build build/cmake --target verilog-demo         # the desktop on rtl/soc.v in an SDL2 window
+    cmake --build build/cmake --target verilog-demo-boot-16 # the 16-bit ROM cold boot on rtl/soc.v in SDL2
+    cmake --build build/cmake --target quick                # tests on the reference VM alone (also the default target)
+    cmake --build build/cmake --target check                # every test
+    cmake --build build/cmake --target bench                # the benchmarks, on the Verilog CPU
+    cmake --build build/cmake --target gates                # the gate counts
 
-`demo` throttles QEMU to one million instructions a second (~1.2 MHz) and a 40 KB/s 8-inch floppy, and draws each pixel at twice actual size. CMake stores these configure-time settings for `demo`, `demo-boot`, `demo-16`, `demo-boot-16`, `run`, `demo-test` and `demo-time` until reconfigured:
+`demo` throttles QEMU to one million instructions a second (~1.2 MHz) and a 40 KB/s 8-inch floppy, and draws each pixel at twice actual size. `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16` and `verilog-demo-boot-16` open an SDL2 window connected directly to `rtl/soc.v`'s raster video scanout, PS/2 Set-2 keyboard, 5-wire quadrature mouse, ring block disks and stdio UART console (`rtl/tb_sdl.cpp`). `F12` and `--raw-crt` switch the SDL2 window between tear-free `key`/`key?` frame latching and the raw 60.15 Hz CRT scanout beam. CMake stores these configure-time settings until reconfigured:
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `MIPS` | millions of instructions per second (empty runs as fast as the host) | 1 |
+| `MIPS` | QEMU millions of instructions per second (empty runs as fast as the host) | 1 |
+| `RTL_MHZ` | `verilog-demo*` clock rate in MHz (empty runs as fast as the host) | 1.2 |
 | `DISK` | disk throughput in KB/s (empty runs at full host speed) | 40 |
-| `SCALE` | display pixel scale factor | 2 |
+| `SCALE` | QEMU `ramfb` pixel scale factor | 2 |
+| `RTL_SCALE` | `verilog-demo*` SDL2 window scale factor in logical points | 1 |
 | `KERNEL` | QEMU assembly kernel (`hexaforth` or `hexaforth-fast`) | `hexaforth` |
 | `STRICT` | halt the kernel on an out-of-range memory fetch or store | `OFF` |
 
-    cmake -DMIPS= -DDISK= -DSCALE=1 build/cmake    # as fast as the host, at actual size
-    cmake -USCALE -UMIPS -UDISK build/cmake        # back to the defaults
+    cmake -DMIPS= -DRTL_MHZ= -DDISK= -DSCALE=1 build/cmake         # as fast as the host, at actual size
+    cmake -USCALE -URTL_SCALE -UMIPS -URTL_MHZ -UDISK build/cmake  # back to the defaults
     cmake --build build/cmake --target demo
 
 `cmake --build` ignores `-D` flags passed after `--target demo`. Those settings belong to the configure step. `check` chooses its own settings for each test.
@@ -383,15 +387,31 @@ The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in 
   - Exposing `clip-rows` on that background window reads only the intersecting disk blocks into a 1KB scratch buffer and blits those rows through `copy-bits` without reloading the canvas.
 - **Shufflepuck Cantina** runs a full-screen 3D air-hockey game compiled from `forth/shufflepuck.fs` on the games floppy when picked from the menu.
 
-### The CPU and system (`rtl/`)
+### The CPU and raster video (`rtl/hexaforth.v`, `rtl/hf_mem.v`, `rtl/hf_video.v`)
 
 The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flops, deeper stack cells in two dedicated small RAMs, and multi-cycle shifts, memory reads and multiplies:
 
-- `rtl/hf_mem.v` maps main memory to one write port and one shared read port (`1W + 1R` block RAM on an FPGA). `rtl/hf_video.v` scans out the monochrome framebuffer onto `hsync`, `vsync`, `vde` and `vid_px` by borrowing one read cycle every `W` active pixels (`rbusy`). `SINGLE_PORT=1` models single-port SRAM or DRAM contention across scanout reads, CPU stores and instruction fetches.
+- `rtl/hf_mem.v` maps main memory to one write port and one shared read port (`1W + 1R` block RAM on an FPGA). `rtl/hf_video.v` scans out the monochrome framebuffer onto `hsync`, `vsync`, `vde` and `vid_px` by borrowing one read cycle every `W` active pixels (`rbusy`). `SINGLE_PORT=1` models single-port SRAM or DRAM contention across scanout reads, CPU stores and instruction fetches. `MUXED=1` models two memory phases inside one 833 ns 1.2 MHz clock period. Scanout uses phase 0 and does not stall the CPU in phase 1.
 - `rtl/hexaforth.v` registers the memory read and write addresses and fetches the next instruction in parallel with the current instruction's ALU pass. Memory access time and ALU delay therefore do not add in series.
 - The two-cycle memory mode registers the fetched instruction and 28 predecoded mux-select bits in `ir` before the datapath and gives RAM the full clock period (`LAT=2`).
 - `HF_KROM` maps the kernel to a zero-wait ROM that saves jumps the extra cycle of two-cycle memory.
-- `rtl/soc.v` connects the CPU console ports and device cells `$5f0` through `$5f7` to a unidirectional 16-bit cut-through parcel ring (`rtl/hf_ring_host.v`, `rtl/hf_ring_tap.v`) with auto-numbered UART terminal (`rtl/hf_ring_term.v`), 1KB block disk (`rtl/hf_ring_disk.v`), PS/2 Set-2 keyboard (`rtl/hf_ring_kbd.v`) and 5-wire quadrature mouse (`rtl/hf_ring_mouse.v`) stations (`doc/hardware.md`).
+
+### The parcel ring (`rtl/hf_ring_host.v`, `rtl/hf_ring_tap.v`)
+
+`rtl/soc.v` connects peripheral stations in a unidirectional point-to-point parcel loop (`host -> term -> disk -> kbd -> mouse -> host`, `doc/hardware.md`):
+
+- **Point-to-point links:** Each hop has 16 parcel data lines, an end-of-frame `last` bit, `valid` and `ready`. Every link has one sender and one receiver. No station shares a tri-state bus or decodes global address lines.
+- **Cut-through tap and switchless enumeration:** Every station wraps `rtl/hf_ring_tap.v`. The tap forwards frames addressed to other stations in one clock cycle and injects local frames between passing frames. `rtl/hf_ring_host.v` sends an `OP_ENUM` frame with payload `1` on reset. Each tap latches its station ID from that payload and forwards `ID + 1` to the next station without DIP switches or fixed slot wiring.
+- **Hardware console bridge and device cells:** `rtl/hf_ring_host.v` bridges the CPU console ports (`0xf1`, `0xe0` and `0xe1`) directly to station 1 (`rtl/hf_ring_term.v`) with 16-byte credit flow control. The 4KB ROM console and serial `ipl` loader run unchanged before any ring driver loads. Forth drivers reach the ring through device cells `$5f0` through `$5f7` (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`).
+- **Peripheral stations:** `rtl/hf_ring_disk.v` serves 512-parcel (1KB) block reads and writes on `disk_*`. `rtl/hf_ring_kbd.v` decodes 11-bit PS/2 Set-2 waveforms on `ps2_clk` and `ps2_data` into key events. `rtl/hf_ring_mouse.v` tracks 5-wire quadrature Gray-code phases on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn`. Every station answers `OP_INFO` through the same tap interface. A serial bridge or a 16-bit Hexaforth controller CPU can replace any hardwired RTL station without changes to the host CPU, other stations or the Forth drivers (`doc/hardware.md`).
+
+### Whole-machine Verilator simulation (`rtl/soc.v`, `rtl/tb_sdl.cpp`, `rtl/tb_soc.cpp`)
+
+Verilator compiles `rtl/soc.v` into cycle-accurate whole-machine executables for automated tests (`rtl/tb_soc.cpp`), contended benchmarks (`bench-scanout`) and interactive SDL2 desktop sessions (`rtl/tb_sdl.cpp`):
+
+- **Pin-level I/O:** `rtl/tb_sdl.cpp` and `rtl/tb_soc.cpp` drive `rtl/soc.v` through its top-level pins. The harnesses clock 11-bit PS/2 Set-2 frames with odd parity onto `ps2_clk` and `ps2_data`, step two-axis Gray-code quadrature pulses on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn`, throttle 16-bit floppy words on `disk_*`, and bridge terminal bytes on `tx_*` and `rx_*`. `rtl/tb_sdl.cpp` writes dirty drive-0 blocks back to the disk image on exit.
+- **Interactive desktop and cold ROM boot:** `verilog-demo-16` and `verilog-demo-boot-16` run the 16-bit single-port `rtl/soc.v` machine (128KB RAM, 512 by 342 @ 60.15 Hz `rtl/hf_video.v` scanout) at 1.2 MHz and a 40 KB/s floppy rate. `verilog-demo-boot-16` starts with only the 4KB `forth/ring-disk.fs` ROM in memory and compiles the desktop and menu applications over the parcel ring from floppy blocks. `verilog-demo` and `verilog-demo-boot` run the 64-bit 768 by 576 `rtl/soc.v` machine the same way.
+- **Raster scanout and SDL2 presentation:** `rtl/hf_video.v` runs full raster scanout and memory cycle-stealing on every clock and double-buffers completed frames on `vsync`. `rtl/tb_sdl.cpp` latches coherent frames on dirty `key` and `key?` polls (`0xe0` and `0xe1`, matching QEMU's `ramfb` bridge) by default to avoid mid-refresh strobe across 40 KB/s floppy reads. `F12` and `--raw-crt` switch the window live to the raw 60.15 Hz `rtl/hf_video.v` scanout buffer.
 
 ## How it is tested
 
@@ -402,14 +422,14 @@ The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flo
 - The 64-bit, 32-bit and 16-bit suites check the nucleus prompt, comments and disk blocks loaded as source, clipping regions, every drawing primitive, the TIFF reader and the Atkinson dither against pixel-exact C models.
 - Desktop tests drive scripted keyboard and pointer sessions against expected screen bitmaps and check Shufflepuck Cantina frame by frame against a pixel-exact C model (`test/game_test.c`).
 - Each of the three assembly kernels runs 8,000 differential test cases against `vm.c`, boots the prebuilt desktop on QEMU for screen checks, and boots again from only its 4KB ROM and a floppy to verify self-hosted compilation of the desktop and menu applications.
-- The Verilog CPU and `rtl/soc.v` run the differential test cases, a typed Forth session, millisecond clock checks, wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`), and full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`).
+- The Verilog CPU and `rtl/soc.v` run the differential test cases, a typed Forth session, millisecond clock checks, wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`), full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`), and an SDL2 raster, mouse and PS/2 keyboard desktop self-test (`verilog-sdl-64`, `verilog-sdl-16`).
 - `kernel_test` verifies that every word in the kernel ROM is reachable.
 
 `MODEL.md` specifies the machine. Every test checks the assembly kernels and the Verilog against `vm.c`. `CLAUDE.md` documents the profiling and code-size report targets (`profile`, `peephole`, `pairs`, `phrases`, `subtracts` and `examine`).
 
 ## Status
 
-`rtl/soc.v` wraps the CPU, memory, millisecond clock, monochrome raster video scanout (`hsync`, `vsync`, `vde` and `vid_px`), and the 16-bit parcel ring with UART terminal, block disk, PS/2 Set-2 keyboard and 5-wire quadrature mouse stations (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`). Parameters set the cell width, memory size, memory latency, `SINGLE_PORT` contention and `HF_KROM`. `synth` places and routes `rtl/soc.v` for an ECP5 FPGA and reports the achieved clock frequency.
+`rtl/soc.v` wraps the CPU, memory, millisecond clock, monochrome raster video scanout (`hsync`, `vsync`, `vde` and `vid_px`), and the 16-bit parcel ring with UART terminal, block disk, PS/2 Set-2 keyboard and 5-wire quadrature mouse stations (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`). Parameters select the cell width, memory size, memory latency, `SINGLE_PORT` contention and `HF_KROM`. `verilog-demo` and `verilog-demo-boot-16` run `rtl/soc.v` interactively in Verilator with SDL2 video, keyboard, mouse and disk I/O. `synth` places and routes `rtl/soc.v` for an ECP5 FPGA and reports the achieved clock frequency.
 
 A physical build still requires pin constraints and a board (or FPGA carrier, level shifters and drive interface) to wire `rtl/soc.v` to physical memory, a monitor, storage media, a PS/2 keyboard and a quadrature mouse.
 

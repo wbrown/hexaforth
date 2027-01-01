@@ -280,6 +280,158 @@ endfunction()
 verilog_ring_boot(ring 64 0)
 verilog_ring_boot(ring-16 16 1)
 
+# Interactive SDL2 desktop on soc.v (rtl/tb_sdl.cpp), mirroring demo,
+# demo-boot, demo-16 and demo-boot-16 on QEMU (cmake/kernels.cmake):
+#
+#   verilog-demo          the 64-bit desktop on soc.v, with its disks, PS/2
+#                         keyboard, quadrature mouse and CRT raster scanout
+#   verilog-demo-boot     the same, started with only the 4KB ROM in memory
+#   verilog-demo-16       the 16-bit single-port desktop on soc.v (128KB,
+#                         512 by 342 @ 60.15 Hz scanout)
+#   verilog-demo-boot-16  the same, started with only the 4KB ROM in memory
+#
+# Takes DISK from cmake/kernels.cmake, plus RTL_SCALE (1 in logical window
+# points, matching QEMU's SCALE=2 physical pixels on HiDPI displays) and
+# RTL_MHZ (1.2 MHz by default; empty runs as fast as the host simulates).
+set(RTL_SCALE 1 CACHE STRING "the window scale factor in logical points for verilog-demo")
+set(RTL_MHZ 1.2 CACHE STRING "the MHz clock rate verilog-demo is held to; none, if it is said as nothing")
+function(rtl_times RESULT NUMBER BY)
+    if(NOT "${NUMBER}" MATCHES "^([0-9]*)\\.?([0-9]*)$")
+        message(FATAL_ERROR "${NUMBER} is not a number")
+    endif()
+    set(U "${CMAKE_MATCH_1}")
+    set(P "${CMAKE_MATCH_2}")
+    string(LENGTH "${P}" DIGITS)
+    set(OF 1)
+    while(DIGITS GREATER 0)
+        math(EXPR OF "${OF} * 10")
+        math(EXPR DIGITS "${DIGITS} - 1")
+    endwhile()
+    foreach(WHICH U P)
+        string(REGEX REPLACE "^0+" "" ${WHICH} "${${WHICH}}")
+        if("${${WHICH}}" STREQUAL "")
+            set(${WHICH} 0)
+        endif()
+    endforeach()
+    math(EXPR IS "${U} * ${BY} + ${P} * ${BY} / ${OF}")
+    set(${RESULT} ${IS} PARENT_SCOPE)
+endfunction()
+
+find_library(SDL2_LIB SDL2 PATHS ${BREW_PREFIX}/lib ${BREW_PREFIX}/opt/sdl2/lib)
+if(SDL2_HEADER AND SDL2_LIB)
+    set(SDL_MHZ_ARG 0)
+    set(SDL_MSEC 4000)
+    set(SDL_HZ 4000000)
+    if(RTL_MHZ)
+        set(SDL_MHZ_ARG ${RTL_MHZ})
+        rtl_times(SDL_MSEC ${RTL_MHZ} 1000)
+        rtl_times(SDL_HZ ${RTL_MHZ} 1000000)
+        if(SDL_MSEC LESS 1)
+            set(SDL_MSEC 1)
+        endif()
+        if(SDL_HZ LESS 1000)
+            set(SDL_HZ 1000)
+        endif()
+    endif()
+    set(SDL_DISK_ARG 0)
+    if(DISK)
+        set(SDL_DISK_ARG ${DISK})
+    endif()
+
+    function(verilog_sdl_machine SYS CELL SINGLE)
+        if(NOT CELL IN_LIST MACHINES)
+            return()
+        endif()
+        string(REGEX MATCH "ADDR_BITS=([0-9]+)" HAS "${SIZES_OF_${CELL}}")
+        set(ADDR ${CMAKE_MATCH_1})
+        string(REGEX MATCH "DISP_W=([0-9]+)" HAS "${SIZES_OF_${CELL}}")
+        set(DW ${CMAKE_MATCH_1})
+        string(REGEX MATCH "DISP_H=([0-9]+)" HAS "${SIZES_OF_${CELL}}")
+        set(DH ${CMAKE_MATCH_1})
+        set(DOT_HZ 34560000)
+        if(CELL EQUAL 16)
+            set(DOT_HZ 15667200)
+        endif()
+        set(MUX 0)
+        if(SINGLE AND SDL_HZ LESS_EQUAL 1500000)
+            set(MUX 1)
+        endif()
+        set(B ${RB}/sdl-${SYS})
+        set(TOLD -CFLAGS "-I${SDL2_HEADER} -DW=${CELL} -DAB=${ADDR} -DLAT=1 -DMSEC=${SDL_MSEC} -DDISP_W=${DW} -DDISP_H=${DH}"
+                 -LDFLAGS "${SDL2_LIB}")
+        add_custom_command(
+                OUTPUT            ${B}/tb_sdl
+                COMMAND           ${MKDIR} ${B}
+                COMMAND           ${VERILATED} ${TOLD} --cc ${RTL}/tb_sdl.vlt ${SOC_VERILOG} --top-module soc
+                                    -GW=${CELL} -GAB=${ADDR} -GLAT=1 -GMSEC=${SDL_MSEC}
+                                    -GDISP_W=${DW} -GDISP_H=${DH} -GSINGLE_PORT=${SINGLE} -GMUXED=${MUX}
+                                    -GVNUM=${DOT_HZ} -GVDEN=${SDL_HZ} -GINPUT=1
+                                    --exe ${RTL}/tb_sdl.cpp --Mdir ${B}/soc -o ../tb_sdl --build -j 4 > ${B}/tb_sdl.log 2>&1
+                WORKING_DIRECTORY ${RTL}
+                COMMENT           "The interactive SDL2 Verilog desktop ${SYS} (${B}/tb_sdl.log)"
+                DEPENDS           ${SOC_RTL_DEPENDS} rtl/tb_sdl.vlt rtl/tb_sdl.cpp
+                VERBATIM)
+        add_custom_target(verilog-sdl-bin-${SYS} DEPENDS ${B}/tb_sdl)
+    endfunction()
+
+    function(verilog_desktop_shown NAME SYS IMAGE FROM)
+        cmake_parse_arguments(IS "ROM" "" "" ${ARGN})
+        set(B ${RB}/sdl-${SYS})
+        if(NOT TARGET verilog-sdl-bin-${SYS})
+            return()
+        endif()
+        owner(MAKES_FROM ${FROM})
+        owner(MAKES_IMG ${IMAGE})
+        add_custom_command(
+                OUTPUT            ${RB}/${NAME}.img
+                COMMAND           ${MKDIR} ${RB}
+                COMMAND           ${COPY} ${FROM} ${RB}/${NAME}.img
+                DEPENDS           ${MAKES_FROM} ${FROM})
+        set(ROM_FLAG)
+        if(IS_ROM)
+            set(ROM_FLAG --rom)
+        endif()
+        report(${NAME}
+                COMMAND           ${B}/tb_sdl ${ROM_FLAG} --scale ${RTL_SCALE} --mhz ${SDL_MHZ_ARG} --disk ${SDL_DISK_ARG}
+                                    ${IMAGE} "${RB}/${NAME}.img,${PICTURES},${GAMES}"
+                DEPENDS           verilog-sdl-bin-${SYS} ${B}/tb_sdl ${MAKES_IMG} ${IMAGE}
+                                  ${RB}/${NAME}.img pictures ${PICTURES} games ${GAMES}
+                USES_TERMINAL
+                VERBATIM)
+    endfunction()
+
+    verilog_sdl_machine(ring 64 0)
+    verilog_sdl_machine(ring-16 16 1)
+
+    verilog_desktop_shown(verilog-demo         ring    ${BUILD}/ring/nuc.hex         ${BUILD}/ring/disk.img)
+    verilog_desktop_shown(verilog-demo-boot    ring    ${BUILD}/ring/boot/nuc.hex    ${BUILD}/ring/boot/desk.img ROM)
+    verilog_desktop_shown(verilog-demo-16      ring-16 ${BUILD}/ring-16/nuc.hex      ${BUILD}/ring-16/disk.img)
+    verilog_desktop_shown(verilog-demo-boot-16 ring-16 ${BUILD}/ring-16/boot/nuc.hex ${BUILD}/ring-16/boot/desk.img ROM)
+
+    function(verilog_sdl_test NAME SYS CELL)
+        if(NOT CELL IN_LIST MACHINES)
+            return()
+        endif()
+        add_custom_command(
+                OUTPUT            ${RB}/sdl-${SYS}/selftest.img
+                COMMAND           ${MKDIR} ${RB}/sdl-${SYS}
+                COMMAND           ${COPY} ${BUILD}/${SYS}/disk.img ${RB}/sdl-${SYS}/selftest.img
+                DEPENDS           machine-${SYS} ${BUILD}/${SYS}/disk.img)
+        add_custom_target(verilog-sdl-test-${CELL}
+                          DEPENDS verilog-sdl-bin-${SYS} ${RB}/sdl-${SYS}/tb_sdl
+                                  machine-${SYS} ${BUILD}/${SYS}/nuc.hex
+                                  ${RB}/sdl-${SYS}/selftest.img pictures ${PICTURES})
+        add_test(NAME ${NAME}
+                 COMMAND ${WITH} SDL_VIDEODRIVER=dummy
+                         ${RB}/sdl-${SYS}/tb_sdl --scale 1 --mhz 0 --disk 0 --selftest
+                         ${BUILD}/${SYS}/nuc.hex "${RB}/sdl-${SYS}/selftest.img,${PICTURES}")
+        needs(${NAME} verilog-sdl-test-${CELL})
+    endfunction()
+
+    verilog_sdl_test(verilog-sdl-64 ring    64)
+    verilog_sdl_test(verilog-sdl-16 ring-16 16)
+endif()
+
 # The memory by itself, against a model of it (rtl/tb_mem.cpp).
 cells_of(ADDR ${RTL_MEMORY} 64)
 add_custom_command(

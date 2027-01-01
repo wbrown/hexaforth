@@ -13,7 +13,7 @@
 # file that is gone, where doc/boot.md says what was; and a word of the
 # Forth that ends as a file's name does.
 #
-set(SAID_ANOTHERS ltdl.h unicorn/unicorn.h libcc.fs
+set(SAID_ANOTHERS ltdl.h unicorn/unicorn.h SDL2/SDL.h libcc.fs
                   m68k.h m68kcpu.c m68kops.c m68kops.h m68kmake.c m68k_in.c softfloat/softfloat.c
                   tv80s.v tv80_core.v tv80_alu.v tv80_mcode.v tv80_reg.v)
 set(SAID_MADE     test_cases.fs cmake_install.cmake typed.fs asks-gray.fs asks-PIC-SIZE.fs asks-view-PIC-SIZE.fs

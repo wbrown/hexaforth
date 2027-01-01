@@ -255,6 +255,7 @@ All of that is built only when a target needs it:
 | `bench`, `bench-scanout`, `gates` | the benchmarks, single-port scanout contention, and the synthesized gate counts |
 | `run`, `demo`, `demo-boot`, `demo-test`, `demo-time`, `size` | use the kernel that `KERNEL`, `STRICT`, `SCALE`, `MIPS` and `DISK` select (`cmake -DMIPS=5 build/cmake`). `demo-boot` starts the machine with only its ROM in memory, and the machine reads its image from the disk, compiles its desktop from the source there, and compiles each application when it is picked |
 | `run-16`, `demo-16`, `demo-boot-16` | the same as `run`, `demo` and `demo-boot`, for the machine with 16-bit cells on its own kernel. `run-16` starts from its ROM and a disk. The two demos take `STRICT`, `SCALE`, `MIPS` and `DISK` |
+| `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16`, `verilog-demo-boot-16` | the desktop on `rtl/soc.v` in an SDL2 window (`rtl/tb_sdl.cpp`), with CRT raster scanout, PS/2 keyboard, quadrature mouse, parcel-ring floppies and stdio console. Takes `SCALE`, `RTL_MHZ` and `DISK` |
 | `synth` | synthesizes the Verilog and reports the result |
 
 ### Building an image
@@ -401,7 +402,7 @@ The target `check` runs every test CMake has (`ctest`). It prints one line for e
 | `verilog-cases-c64` and `verilog-session-c64` (and `c32`, `c16`; each with `-lat2`, for two-cycle memory; and `c64-lat2-krom`, with the kernel in a ROM), and `verilog-memory` | the Verilog against `vm.c`, on the cases and on a session typed at the nucleus |
 | `verilog-clock-c64`, and the same test for each other way the CPU is built | the clock of `soc.v`: `rtl/clock.fs` reads it many times, and each reading is compared with the cycles run |
 | `verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp` | raster video scanout on `soc.v`: `rtl/video.fs` draws on `vm.c` and on `soc.v`, and `tb_soc` reconstructs the frame from `hsync`, `vsync`, `vde` and `vid_px` and compares every pixel |
-| `verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-desktop-ring`, `verilog-desktop-ring-16` | `soc.v` started from its ROM alone (`forth/ring-disk.fs`): diskless IPL over the ring terminal, and cold boot from disk over the parcel ring with PS/2 keyboard, quadrature mouse, disk writeback and CRT scanout checks |
+| `verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-desktop-ring`, `verilog-desktop-ring-16`, `verilog-sdl-64`, `verilog-sdl-16` | `soc.v` started from its ROM alone (`forth/ring-disk.fs`): diskless IPL over the ring terminal, cold boot from disk over the parcel ring with PS/2 keyboard, quadrature mouse, disk writeback and CRT scanout checks, and the SDL2 desktop harness (`rtl/tb_sdl.cpp`) |
 | `builds` | compares the image with the image built with the peephole off. Every straight-line run must leave what the plain run leaves, and every call, jump and branch must go where the plain one goes. It fails if the two images have the same number of instructions, because then the plain build is incomplete. `check` runs it, and it is to be run after any change to a compiler or a peephole |
 
 Each machine in `util/machines`, with 64-bit, 32-bit and 16-bit cells and each with a display and `STRICT`, has tests of the prompt, comments and a block read as source, the machine started from its ROM and a disk, the desktop, the drawing words, regions, the dither and the TIFF reader (`prompt-32`, `boot-16`, `desktop-16`, `display-64-3`). The desktop's checks run a second time on the machine started from its ROM alone, which reads its image from the disk, starts with an empty desktop, and compiles each application from its source there as the checks pick it from the menu (`desktop-booted-16`). A test that uses random input runs once for each seed, the seed is the last part of its name, and the CMake option `SEEDS` selects the seeds. Code is cell-size safe only if these tests have run it.
@@ -664,7 +665,7 @@ Each compiler implements these in its own way:
 | `hf_video.v` | monochrome raster video scanout from main memory onto `hsync`, `vsync`, `vde` and `vid_px` |
 | `hf_ring_tap.v`, `hf_ring_host.v` | the shared cut-through station tap and the host adapter on the parcel ring |
 | `hf_ring_term.v`, `hf_ring_disk.v`, `hf_ring_kbd.v`, `hf_ring_mouse.v` | the UART terminal, block disk, PS/2 keyboard and quadrature mouse stations on the parcel ring |
-| `tb.cpp`, `tb_soc.cpp`, `tb_mem.cpp` | the test benches for the CPU, the complete system and the memory |
+| `tb.cpp`, `tb_soc.cpp`, `tb_sdl.cpp`, `tb_sdl.vlt`, `tb_mem.cpp` | the test benches for the CPU, the complete system, the interactive SDL2 desktop window and the memory |
 | `session.fs`, `clock.fs`, `video.fs` | the texts typed at the Verilog for `session_test.c`, the clock check and the raster video scanout check |
 | `synth.c` | reports the result of a synthesis |
 

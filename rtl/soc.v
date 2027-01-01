@@ -58,10 +58,14 @@ module soc #(
 
     output wire        halted
 );
-    wire [W-1:0] raddr, rdata, rpre, waddr, dwdata;
-    wire [W-1:0] vaddr, vdata;
+    wire [W-1:0] raddr, rdata, rpre, dwdata;
+    wire [W-1:0] waddr /* verilator public_flat_rd */;
+    wire [W-1:0] vaddr;
+    wire [W-1:0] vdata /* verilator public_flat_rd */;
     wire [1:0]   rslot;
-    wire         rok, we, vreq;
+    wire         rok;
+    wire         we /* verilator public_flat_rd */;
+    wire         vreq /* verilator public_flat_rd */;
 
     wire [W-1:0] dev_addr, dev_wdata, dev_rdata;
     wire         dev_re, dev_we, dev_rready, dev_wready;
