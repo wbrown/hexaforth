@@ -103,15 +103,20 @@ static void fmt_comma(char* out, size_t cap, long n) {
     else snprintf(out, cap, "%ld", n);
 }
 
-static void add_box(layout_check* lc, int board, double x, double y, double w, double h, const char* name) {
+static void add_box_pad(layout_check* lc, int board, double x, double y, double w, double h,
+                        double px, double py, const char* name) {
     ONE_MORE(lc->boxes, lc->count, lc->room);
     placed_box* b = &lc->boxes[lc->count++];
     b->board = board;
-    b->x = x - 1.5;
-    b->y = y - 3.5;
-    b->w = w + 3.0;
-    b->h = h + 7.0;
+    b->x = x - px;
+    b->y = y - py;
+    b->w = w + 2.0 * px;
+    b->h = h + 2.0 * py;
     snprintf(b->name, sizeof(b->name), "%s", name);
+}
+
+static void add_box(layout_check* lc, int board, double x, double y, double w, double h, const char* name) {
+    add_box_pad(lc, board, x, y, w, h, 1.5, 3.5, name);
 }
 
 static int verify_layout(const layout_check* lc) {
@@ -286,6 +291,32 @@ static void draw_dip(FILE* f, layout_check* lc, int board, double x, double y, d
         fputs("</text>\n", f);
     }
     fputs("  </g>\n", f);
+}
+
+static void draw_vdip16(FILE* f, layout_check* lc, int board, double x, double y, double w, double h,
+                        const char* label, const char* box_id) {
+    add_box_pad(lc, board, x, y, w, h, 1.9, 1.0, box_id);
+    fprintf(f, "  <g id=\"%s\">\n    <path fill=\"#c4cfd9\" d=\"", box_id);
+    double margin = 3.2;
+    double span = h - 2.0 * margin;
+    double ph = 1.6;
+    for (int i = 0; i < 8; i++) {
+        double py = y + margin + ((double)i + 0.5) * (span / 8.0) - ph * 0.5;
+        fprintf(f, "%sM%.2f %.2fh1.8v%.2fh-1.8zM%.2f %.2fh1.8v%.2fh-1.8z",
+                i ? " " : "", x - 1.8, py, ph, x + w, py, ph);
+    }
+    fputs("\"/>\n", f);
+    fprintf(f, "    <rect x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" rx=\"2\" "
+               "fill=\"url(#dipBody)\" stroke=\"#56616e\" stroke-width=\"0.9\"/>\n",
+            x, y, w, h);
+    double cx = x + w * 0.5;
+    fprintf(f, "    <path d=\"M %.1f %.1f A 2.4 2.4 0 0 0 %.1f %.1f\" fill=\"#0f141a\" stroke=\"#56616e\" stroke-width=\"0.8\"/>\n",
+            cx - 2.4, y, cx + 2.4, y);
+    fprintf(f, "    <text transform=\"translate(%.1f,%.1f) rotate(-90)\" text-anchor=\"middle\" fill=\"#d9e3ec\" "
+               "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.2\" font-weight=\"700\">",
+            cx + 2.4, y + h * 0.5 + 1.5);
+    fput_xml(f, label);
+    fputs("</text>\n  </g>\n", f);
 }
 
 static void draw_zone(FILE* f, layout_check* lc, double x, double y, double w, double h, const char* label) {
@@ -484,7 +515,7 @@ int main(int argc, char* argv[]) {
     fputs("</text>\n", f);
 
     snprintf(sub_left, sizeof(sub_left),
-             "7 ULA masks (<1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (%sg total) • 128KB DRAM + 4KB ROM",
+             "7 ULA masks (<1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (%sg) • 64 × 4116 DRAM (128KB)",
              tot_str);
     const char* sub_right = "3 Identical Strapped Cards • Shared 2KB 2716 Forth EPROM";
     check_span(&lc, sub_left, 10.2, 1, 780.0, "top subtitle left");
@@ -512,7 +543,7 @@ int main(int argc, char* argv[]) {
 
     // ==================================================== MAIN WORKSTATION PCB
     char main_sub[80];
-    snprintf(main_sub, sizeof(main_sub), "7 × 40p ULAs (%sg) • 3.92 / 7.83 MHz", host_str);
+    snprintf(main_sub, sizeof(main_sub), "7 × 40p ULAs (%sg) • 3.92 MHz (Split 4116)", host_str);
     draw_pcb(f, &lc, 22.0, 68.0, 752.0, 764.0, "16-BIT WORKSTATION MAIN PCB (rtl/soc_ula.v)", main_sub);
 
     // Zone outlines on Main PCB (46px central bus alley between x=362 and x=408).
@@ -520,8 +551,8 @@ int main(int argc, char* argv[]) {
     draw_zone(f, &lc, 40.0, 590.0, 322.0, 98.0,  "STACK COUNTERS & DECODE (4 × 74LS193 + 74LS)");
     draw_zone(f, &lc, 40.0, 698.0, 322.0, 118.0, "CONTROL ULA & PORT $C0 LATCH (ULA-CTRL + 2 × 74LS374)");
 
-    draw_zone(f, &lc, 408.0, 102.0, 348.0, 124.0, "ALE LATCHES & 4KB FORTH ROM (3 × 74S373 + 2 × 2716)");
-    draw_zone(f, &lc, 408.0, 236.0, 348.0, 288.0, "128KB SINGLE-PORT RAM & 512×342 VRAM (16 × 4164-15)");
+    draw_zone(f, &lc, 408.0, 102.0, 348.0, 122.0, "ALE LATCHES & 4KB FORTH ROM (3 × 74S373 + 2 × 2716)");
+    draw_zone(f, &lc, 408.0, 232.0, 348.0, 294.0, "SPLIT 64KB+64KB DRAM & VRAM (64 × MK4116-2 + LS245)");
     draw_zone(f, &lc, 408.0, 534.0, 348.0, 134.0, "CRT VIDEO & CLOCK ULA (15.6672 MHz -> 60.15 Hz)");
     draw_zone(f, &lc, 408.0, 678.0, 348.0, 138.0, "2-BIT PARCEL RING HOST ULA & 2114A FIFO (STATION 0)");
 
@@ -549,12 +580,14 @@ int main(int argc, char* argv[]) {
                     slice_ys[k] + 62.0, slice_ys[k + 1] - 4.0);
         }
     }
-    // Bus taps to latches/ROM, DRAM, Video ULA, Ring Host ULA, Stack counters, and Control ULA.
-    double right_taps[4] = {175.0, 345.0, 598.0, 742.0};
-    for (int i = 0; i < 4; i++) {
+    // Bus taps to latches/ROM, Lower DRAM + 74LS245 bridge, Ring Host ULA, Stack counters, and Control ULA.
+    double right_taps[3] = {175.0, 345.0, 742.0};
+    for (int i = 0; i < 3; i++) {
         fprintf(f, "  <line x1=\"385\" y1=\"%.1f\" x2=\"416\" y2=\"%.1f\" stroke=\"#e6b450\" stroke-width=\"2.6\"/>\n",
                 right_taps[i], right_taps[i]);
     }
+    // Private VD[15:0] + VA[6:0] VRAM bus between U6 ULA-VIDEO and Upper 64KB DRAM / 74LS245 bridge.
+    fprintf(f, "  <line x1=\"552\" y1=\"492\" x2=\"552\" y2=\"562\" stroke=\"#58a6ff\" stroke-width=\"3.2\" stroke-linecap=\"round\"/>\n");
     fprintf(f, "  <line x1=\"396\" y1=\"604\" x2=\"416\" y2=\"604\" stroke=\"#4ec9b0\" stroke-width=\"2.0\"/>\n");
     fprintf(f, "  <line x1=\"362\" y1=\"644\" x2=\"396\" y2=\"644\" stroke=\"#4ec9b0\" stroke-width=\"2.0\"/>\n");
     fprintf(f, "  <line x1=\"218\" y1=\"754\" x2=\"385\" y2=\"754\" stroke=\"#e6b450\" stroke-width=\"2.6\"/>\n");
@@ -577,7 +610,7 @@ int main(int argc, char* argv[]) {
         snprintf(id, sizeof(id), "MAIN_2148_RS_%d", k);
         draw_dip(f, &lc, 0, 300.0, slice_ys[k], 52.0, 58.0, 18, 0, 0, "2148", "1K×4 70ns", rs_lbl, id);
     }
-    draw_zone_note(f, &lc, 40.0, 322.0, 513.0, "Carry, PC-carry, zero & 1-bit shift/mul slice chains");
+    draw_zone_note(f, &lc, 40.0, 322.0, 513.0, "4b lookahead carry, wired-AND zero & 1b shift/mul");
 
     // 32-bit zero-NRE expansion silkscreen footprint callout.
     fprintf(f, "  <rect x=\"40\" y=\"532\" width=\"322\" height=\"50\" rx=\"5\" fill=\"#10281d\" "
@@ -614,31 +647,35 @@ int main(int argc, char* argv[]) {
     draw_dip(f, &lc, 0, 672.0, 134.0, 76.0, 58.0, 24, 0, 1, "2716", "ROM HI", "2KB", "MAIN_2716_HI");
     draw_zone_note(f, &lc, 408.0, 348.0, 216.0, "4KB ROM ($0000..$07FF): Forth, compiler, tasks & ring boot");
 
-    // Zone 2 middle: 16 x 4164-15 (64Kx1 150ns) DRAM array + 74LS244 + memory map bar.
-    for (int r = 0; r < 2; r++) {
-        for (int c = 0; c < 8; c++) {
-            int bit = r * 8 + c;
-            char bname[16], id[32];
-            snprintf(bname, sizeof(bname), "D%d", bit);
-            snprintf(id, sizeof(id), "MAIN_4164_%d", bit);
-            draw_dip(f, &lc, 0, 416.0 + c * 42.0, 266.0 + r * 80.0, 35.0, 58.0, 16, 0, 0, "4164", bname, NULL, id);
+    // Zone 2 middle: 64 x MK4116-2 split along MA[15] into 32 Lower Fast-RAM + 32 Upper VRAM behind 2x74LS245 + 4x74LS157.
+    for (int c = 0; c < 16; c++) {
+        fprintf(f, "  <text x=\"%.1f\" y=\"257.0\" text-anchor=\"middle\" fill=\"#9fe0ba\" "
+                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.0\">D%d</text>\n",
+                423.5 + c * 20.6, c);
+    }
+    fprintf(f, "  <line x1=\"414\" y1=\"345.5\" x2=\"748\" y2=\"345.5\" stroke=\"#58a6ff\" stroke-opacity=\"0.65\" stroke-dasharray=\"4,3\" stroke-width=\"1.2\"/>\n");
+    for (int r = 0; r < 4; r++) {
+        double ry = 262.0 + r * 43.0;
+        for (int c = 0; c < 16; c++) {
+            char id[32];
+            snprintf(id, sizeof(id), "MAIN_4116_B%d_D%d", r, c);
+            draw_vdip16(f, &lc, 0, 416.0 + c * 20.6, ry, 15.0, 37.0, "4116", id);
         }
     }
-    draw_dip(f, &lc, 0, 416.0, 434.0, 76.0, 46.0, 20, 0, 0, "74LS244", "$E1/$E2", "key?/ms", "MAIN_LS244_MS");
-
-    fprintf(f, "  <rect x=\"502\" y=\"434\" width=\"244\" height=\"46\" rx=\"4\" fill=\"#0b2617\" stroke=\"#5fa67b\" stroke-width=\"1\"/>\n");
-    fprintf(f, "  <text x=\"624\" y=\"452\" text-anchor=\"middle\" fill=\"#ffe08a\" "
-               "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"9.2\" font-weight=\"700\">65,536 × 16-BIT CELLS (128KB)</text>\n");
-    fprintf(f, "  <text x=\"624\" y=\"469\" text-anchor=\"middle\" fill=\"#c8e6d4\" "
-               "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"8.6\">$0800 OS+Apps (43KB) • $8000 VRAM (22KB)</text>\n");
-    draw_zone_note(f, &lc, 408.0, 348.0, 510.0, "150ns 4164 DRAM (3.92 MHz) or 100ns HM6264 SRAM (7.83 MHz)");
+    draw_dip(f, &lc, 0, 415.0, 442.0, 50.6, 46.0, 16, 0, 0, "2×LS157", "LO MUX",  "$0..$7F", "MAIN_LS157_LO");
+    draw_dip(f, &lc, 0, 471.2, 442.0, 50.6, 46.0, 16, 0, 0, "2×LS157", "HI MUX",  "CPU/CRT", "MAIN_LS157_HI");
+    draw_dip(f, &lc, 0, 527.4, 442.0, 50.6, 46.0, 20, 0, 0, "2×LS245", "AD↔VD",   "MA[15]",  "MAIN_LS245_VRAM");
+    draw_dip(f, &lc, 0, 583.6, 442.0, 50.6, 46.0, 16, 0, 0, "74LS138", "2+2 BK",  "RAS0..3", "MAIN_LS138_RAS");
+    draw_dip(f, &lc, 0, 639.8, 442.0, 50.6, 46.0, 16, 0, 0, "175+153", "PRECHG",  "WAIT#",   "MAIN_PRECHG_WAIT");
+    draw_dip(f, &lc, 0, 696.0, 442.0, 50.6, 46.0, 20, 0, 0, "74LS244", "$E1/$E2", "key?/ms", "MAIN_LS244_MS");
+    draw_zone_note(f, &lc, 408.0, 348.0, 513.0, "32 Fast ($0..$7FFF) + 32 VRAM ($8000+) MK4116-2 • 3.92 MHz");
 
     // Zone 3 top: ULA-VIDEO + 15.6672 MHz metal crystal can + CRT video header.
     {
         char g_lbl[48];
         snprintf(g_lbl, sizeof(g_lbl), "%ld gates • %ld FFs • %ldp", vid.gates, vid.flops, vid.pins);
         draw_dip(f, &lc, 0, 416.0, 566.0, 166.0, 62.0, 40, 1, 0,
-                 "U6 • ULA-VIDEO", "CLK÷4/÷13, ALE, Scanout", g_lbl, "MAIN_ULA_VIDEO");
+                 "U6 • ULA-VIDEO", "VD[15:0], VA[6:0], LREF#", g_lbl, "MAIN_ULA_VIDEO");
 
         add_box(&lc, 0, 594.0, 573.0, 92.0, 48.0, "MAIN_XTAL");
         fprintf(f, "  <rect x=\"594\" y=\"573\" width=\"92\" height=\"48\" rx=\"12\" fill=\"url(#xtalGrad)\" stroke=\"#5c6975\" stroke-width=\"1.5\"/>\n");
@@ -657,7 +694,7 @@ int main(int argc, char* argv[]) {
         fprintf(f, "  <text x=\"723\" y=\"615\" text-anchor=\"middle\" fill=\"#8ee3c8\" "
                    "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.8\">60.15Hz</text>\n");
 
-        draw_zone_note(f, &lc, 408.0, 348.0, 656.0, "512 × 342 Monochrome Scanout from $8000 (v_wait_n DMA)");
+        draw_zone_note(f, &lc, 408.0, 348.0, 656.0, "512 × 342 Scanout on VD[15:0] ($8000+) + HBLANK LREF#");
     }
 
     // Zone 3 bottom: ULA-RING-HOST + 2114A Event FIFO + 74LS393/138 + 10-pin Ring IDC port.

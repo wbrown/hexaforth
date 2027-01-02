@@ -427,7 +427,7 @@ verilog_ring_boot(ring-16 16 1)
 # transparent address latch, single-port 128KB main memory, <1,000-gate 40-pin
 # CRT Video ULA (rtl/ula_video.v), <1,000-gate 40-pin 2-Bit Parcel Ring Host
 # ULA (rtl/ula_ring_host.v), and <1,000-gate 8-bit peripheral stations.
-function(verilog_ula_video TAG DIV_VAL MSEC_VAL)
+function(verilog_ula_video TAG DIV_VAL MSEC_VAL ILV_VAL SPLIT_VAL)
     if(NOT 16 IN_LIST MACHINES)
         return()
     endif()
@@ -441,7 +441,7 @@ function(verilog_ula_video TAG DIV_VAL MSEC_VAL)
             COMMAND           memimage ${NUC} ${B} 16
             COMMAND           hexaforth ${NUC} ${BUILD}/16/disk.img ${B}/vm.mem < ${RTL}/video.fs > ${B}/vm.out 2>&1
             COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
-                                -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GMSEC=${MSEC_VAL} -GINPUT=0
+                                -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GBANK_ILV=${ILV_VAL} -GSPLIT_VRAM=${SPLIT_VAL} -GMSEC=${MSEC_VAL} -GINPUT=0
                                 "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
@@ -456,8 +456,11 @@ function(verilog_ula_video TAG DIV_VAL MSEC_VAL)
 endfunction()
 
 if(16 IN_LIST MACHINES)
-    verilog_ula_video(ula-video-16       4  3917)
-    verilog_ula_video(ula-video-16-div13 13 1205)
+    verilog_ula_video(ula-video-16       4  3917 0 0)
+    verilog_ula_video(ula-video-16-ilv4  4  3917 1 0)
+    verilog_ula_video(ula-video-16-split 4  3917 1 1)
+    verilog_ula_video(ula-video-16-div6  6  2611 0 0)
+    verilog_ula_video(ula-video-16-div13 13 1205 0 0)
     add_test(NAME verilog-ula-clock-16 COMMAND ${RB}/ula-video-16-div13/tb_soc clock ${RTL}/clock.fs)
     needs(verilog-ula-clock-16 verilog-ula-video-16-div13)
 
@@ -469,7 +472,7 @@ if(16 IN_LIST MACHINES)
             COMMAND           ${MKDIR} ${B_ULA_BOOT}
             COMMAND           memimage --rom ${ULA_BOOT_NUC} ${B_ULA_BOOT} 16
             COMMAND           ${VERILATED} ${TOLD_ULA_BOOT} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
-                                -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=4 -GMSEC=3917 -GINPUT=1
+                                -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=4 -GBANK_ILV=1 -GSPLIT_VRAM=1 -GMSEC=3917 -GINPUT=1
                                 "-GINIT=\"${B_ULA_BOOT}/mem.hex\"" "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B_ULA_BOOT}/soc -o ../tb_soc --build -j 4 > ${B_ULA_BOOT}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
@@ -669,7 +672,7 @@ if(SDL2_HEADER AND SDL2_LIB)
                 OUTPUT            ${B_ULA_SDL}/tb_sdl
                 COMMAND           ${MKDIR} ${B_ULA_SDL}
                 COMMAND           ${VERILATED} ${TOLD_ULA_SDL} --cc ${RTL}/tb_sdl.vlt ${SOC_ULA_VERILOG} --top-module soc_ula
-                                    -GAB=16 -GLAT=1 -GDIV=${ULA_SDL_DIV} -GMSEC=${ULA_SDL_MSEC} -GINPUT=1
+                                    -GAB=16 -GLAT=1 -GDIV=${ULA_SDL_DIV} -GBANK_ILV=1 -GSPLIT_VRAM=1 -GMSEC=${ULA_SDL_MSEC} -GINPUT=1
                                     "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                     --exe ${RTL}/tb_sdl.cpp --Mdir ${B_ULA_SDL}/soc -o ../tb_sdl --build -j 4 > ${B_ULA_SDL}/tb_sdl.log 2>&1
                 WORKING_DIRECTORY ${RTL}

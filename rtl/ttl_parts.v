@@ -204,7 +204,7 @@ module ula_cpu_bus #(
     wire        flag_bus;
     wire [NS:0] c_chain;
     wire [NS:0] p_chain;
-    wire [NS:0] z_chain;
+    wire [NS-1:0] z_vec;
     wire [NS:0] shl_chain;
     wire [NS:0] shr_chain;
     wire [NS-1:0] cmp_vec;
@@ -215,7 +215,6 @@ module ula_cpu_bus #(
 
     assign c_chain[0]    = is_sub;
     assign p_chain[0]    = 1'b1;
-    assign z_chain[NS]   = 1'b1;
     assign shl_chain[0]  = 1'b0;
     assign shr_chain[NS] = 1'b0;
 
@@ -303,7 +302,7 @@ module ula_cpu_bus #(
         .dev_n(dev_n),
         .we_n(we_n),
         .ctl(ctl),
-        .z_all(z_chain[0]),
+        .z_all(&z_vec),
         .cmp_msb(cmp_vec[NS-1]),
         .q0_in(shr_chain[0]),
         .flag_out(flag_bus)
@@ -328,8 +327,7 @@ module ula_cpu_bus #(
                 .cout(c_chain[k+1]),
                 .pcin(p_chain[k]),
                 .pcout(p_chain[k+1]),
-                .zin(z_chain[k+1]),
-                .zout(z_chain[k]),
+                .zout(z_vec[k]),
                 .sh_lin(shl_chain[k]),
                 .sh_lout(shl_chain[k+1]),
                 .sh_rin(shr_chain[k+1]),

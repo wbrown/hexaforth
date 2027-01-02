@@ -600,7 +600,7 @@ static int run_desktop(const char *disks_spec, bool boot_log = false) {
     double t_boot = mono_sec() - t_start;
     uint64_t boot_sys_clk = h->cycles / CLK_DIV;
     uint64_t boot_insns   = h->executed;
-    h->ticks(200000ull * CLK_DIV);
+    h->ticks(500000ull * CLK_DIV);
 
     // Capture Frame 1 off hsync/vsync/vde/vid_px and verify exact match with
     // display memory and non-empty menu bar.
@@ -655,15 +655,16 @@ static int run_desktop(const char *disks_spec, bool boot_log = false) {
         double t_app = mono_sec() - t_app0;
         uint64_t app_sys_clk = (h->cycles / CLK_DIV) - app_clk0;
         uint64_t app_insns   = h->executed - app_ins0;
-        printf("\n[ula-time] cold boot to desktop (58 bin + 25 src blocks): %llu sys_clk (%.2f s @ 3.92 MHz), %llu insns\n",
-               (unsigned long long)boot_sys_clk, (double)boot_sys_clk / 3916800.0,
+        const double hz = 15667200.0 / (double)CLK_DIV;
+        printf("\n[ula-time] cold boot to desktop (58 bin + 25 src blocks): %llu sys_clk (%.2f s @ %.2f MHz), %llu insns\n",
+               (unsigned long long)boot_sys_clk, (double)boot_sys_clk / hz, hz / 1e6,
                (unsigned long long)boot_insns);
-        printf("[ula-time] Forth menu app compile (33 src blocks: term.fs, text.fs and winplace.fs): %llu sys_clk (%.2f s @ 3.92 MHz), %llu insns\n",
-               (unsigned long long)app_sys_clk, (double)app_sys_clk / 3916800.0,
+        printf("[ula-time] Forth menu app compile (33 src blocks: term.fs, text.fs and winplace.fs): %llu sys_clk (%.2f s @ %.2f MHz), %llu insns\n",
+               (unsigned long long)app_sys_clk, (double)app_sys_clk / hz, hz / 1e6,
                (unsigned long long)app_insns);
         fprintf(stderr, "[ula-host] boot %.2f s wall (%.1f%% realtime), Forth app %.2f s wall (%.1f%% realtime)\n",
-                t_boot, ((double)boot_sys_clk / 3916800.0) * 100.0 / (t_boot > 1e-6 ? t_boot : 1e-6),
-                t_app,  ((double)app_sys_clk  / 3916800.0) * 100.0 / (t_app  > 1e-6 ? t_app  : 1e-6));
+                t_boot, ((double)boot_sys_clk / hz) * 100.0 / (t_boot > 1e-6 ? t_boot : 1e-6),
+                t_app,  ((double)app_sys_clk  / hz) * 100.0 / (t_app  > 1e-6 ? t_app  : 1e-6));
         h->ticks(10000000ull * CLK_DIV);
     } else {
         h->ticks(30000000ull * CLK_DIV);

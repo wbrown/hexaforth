@@ -716,7 +716,7 @@ if(16 IN_LIST MACHINES)
                      COMMAND ${KEEP} ula-cpu-draw-${NAME} ${NUC} ${JD}.txt ${BENCH}/draw.fs)
     endfunction()
 
-    function(ula_board_bench TAG LABEL DIV_VAL PIX_VAL MSEC_CLK)
+    function(ula_board_bench TAG LABEL DIV_VAL PIX_VAL MSEC_CLK ILV_VAL SPLIT_VAL)
         set(B ${BB}/ula-board-${TAG})
         set(NUC ${BUILD}/ring-16/nuc.hex)
         set(VM_NUC ${BUILD}/16/nuc.hex)
@@ -726,7 +726,7 @@ if(16 IN_LIST MACHINES)
                 COMMAND           ${MKDIR} ${B}
                 COMMAND           memimage ${NUC} ${B} 16
                 COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
-                                    -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GPIX_DIV=${PIX_VAL} -GMSEC=${MSEC_CLK} -GINPUT=0
+                                    -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GPIX_DIV=${PIX_VAL} -GBANK_ILV=${ILV_VAL} -GSPLIT_VRAM=${SPLIT_VAL} -GMSEC=${MSEC_CLK} -GINPUT=0
                                     "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
                                     --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
                 WORKING_DIRECTORY ${RTL}
@@ -772,15 +772,72 @@ if(16 IN_LIST MACHINES)
     if(32 IN_LIST MACHINES)
         ula_cpu_draw_bench(32 "32b 8xULA CPU")
     endif()
-    ula_board_bench(7m8hz "16b ULA 7.83MHz" 4  2 7834)
-    ula_board_bench(3m9hz "16b ULA 3.92MHz" 4  1 3917)
-    ula_board_bench(1m2hz "16b ULA 1.21MHz" 13 1 1205)
+    ula_board_bench(7m8hz    "16b ULA 7.83MHz"     4  2 7834 0 0)
+    ula_board_bench(3m9split "16b ULA 3.92MHz 2+2" 4  1 3917 1 1)
+    ula_board_bench(3m9hz    "16b ULA 3.92MHz"     4  1 3917 0 0)
+    ula_board_bench(3m9ilv4  "16b ULA 3.92MHz 4bk" 4  1 3917 1 0)
+    ula_board_bench(2m6hz    "16b ULA 2.61MHz"     6  1 2611 0 0)
+    ula_board_bench(1m2hz    "16b ULA 1.21MHz"     13 1 1205 0 0)
     get_property(ULA_FIGURES GLOBAL PROPERTY ULA_FIGURES)
     get_property(ULA_KEPT GLOBAL PROPERTY ULA_KEPT)
     add_custom_target(ula-figures DEPENDS ${ULA_FIGURES})
     figures(bench-ula ULA)
 
+    set(B_ULA_BOOT_ILV4 ${BB}/ula-boot-16-ilv4)
+    set(TOLD_ULA_BOOT_ILV4 -CFLAGS "-DTOP_ULA -DCLK_DIV=4 -DW=16 -DAB=16 -DLAT=1 -DMSEC=3917 -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+    add_custom_command(
+            OUTPUT            ${B_ULA_BOOT_ILV4}/tb_soc ${B_ULA_BOOT_ILV4}/mem.hex
+            COMMAND           ${MKDIR} ${B_ULA_BOOT_ILV4}
+            COMMAND           memimage --rom ${BUILD}/ring-16/boot/nuc.hex ${B_ULA_BOOT_ILV4} 16
+            COMMAND           ${VERILATED} ${TOLD_ULA_BOOT_ILV4} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
+                                -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=4 -GBANK_ILV=1 -GSPLIT_VRAM=0 -GMSEC=3917 -GINPUT=1
+                                "-GINIT=\"${B_ULA_BOOT_ILV4}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B_ULA_BOOT_ILV4}/soc -o ../tb_soc --build -j 4 > ${B_ULA_BOOT_ILV4}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The bare-ROM 3.92 MHz unified 4-bank MK4116-2 ULA board (${B_ULA_BOOT_ILV4}/tb_soc.log)"
+            DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp
+                              memimage boot-system-ring-16 ${BUILD}/ring-16/boot/nuc.hex
+                              periph8-rom ${RB}/ula-hf8/rom/mem.hex
+            VERBATIM)
+
+    set(B_ULA_BOOT_FLAT ${BB}/ula-boot-16-flat)
+    set(TOLD_ULA_BOOT_FLAT -CFLAGS "-DTOP_ULA -DCLK_DIV=4 -DW=16 -DAB=16 -DLAT=1 -DMSEC=3917 -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+    add_custom_command(
+            OUTPUT            ${B_ULA_BOOT_FLAT}/tb_soc ${B_ULA_BOOT_FLAT}/mem.hex
+            COMMAND           ${MKDIR} ${B_ULA_BOOT_FLAT}
+            COMMAND           memimage --rom ${BUILD}/ring-16/boot/nuc.hex ${B_ULA_BOOT_FLAT} 16
+            COMMAND           ${VERILATED} ${TOLD_ULA_BOOT_FLAT} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
+                                -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=4 -GBANK_ILV=0 -GMSEC=3917 -GINPUT=1
+                                "-GINIT=\"${B_ULA_BOOT_FLAT}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B_ULA_BOOT_FLAT}/soc -o ../tb_soc --build -j 4 > ${B_ULA_BOOT_FLAT}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The bare-ROM 3.92 MHz flat DRAM ULA board (${B_ULA_BOOT_FLAT}/tb_soc.log)"
+            DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp
+                              memimage boot-system-ring-16 ${BUILD}/ring-16/boot/nuc.hex
+                              periph8-rom ${RB}/ula-hf8/rom/mem.hex
+            VERBATIM)
+
+    set(B_ULA_BOOT6 ${BB}/ula-boot-16-div6)
+    set(TOLD_ULA_BOOT6 -CFLAGS "-DTOP_ULA -DCLK_DIV=6 -DW=16 -DAB=16 -DLAT=1 -DMSEC=2611 -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+    add_custom_command(
+            OUTPUT            ${B_ULA_BOOT6}/tb_soc ${B_ULA_BOOT6}/mem.hex
+            COMMAND           ${MKDIR} ${B_ULA_BOOT6}
+            COMMAND           memimage --rom ${BUILD}/ring-16/boot/nuc.hex ${B_ULA_BOOT6} 16
+            COMMAND           ${VERILATED} ${TOLD_ULA_BOOT6} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
+                                -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=6 -GBANK_ILV=0 -GMSEC=2611 -GINPUT=1
+                                "-GINIT=\"${B_ULA_BOOT6}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
+                                --exe ${RTL}/tb_soc.cpp --Mdir ${B_ULA_BOOT6}/soc -o ../tb_soc --build -j 4 > ${B_ULA_BOOT6}/tb_soc.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The bare-ROM 2.61 MHz 4116 ULA board (${B_ULA_BOOT6}/tb_soc.log)"
+            DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp
+                              memimage boot-system-ring-16 ${BUILD}/ring-16/boot/nuc.hex
+                              periph8-rom ${RB}/ula-hf8/rom/mem.hex
+            VERBATIM)
+
     set(JB_ULA ${BB}/ula-boot-time)
+    set(JB_ULA_ILV4 ${BB}/ula-boot-time-ilv4)
+    set(JB_ULA_FLAT ${BB}/ula-boot-time-flat)
+    set(JB_ULA6 ${BB}/ula-boot-time-2m6)
     add_custom_command(
             OUTPUT            ${JB_ULA}.txt
             COMMAND           ${MKDIR} ${BB}
@@ -791,9 +848,39 @@ if(16 IN_LIST MACHINES)
             DEPENDS           verilog-ula-boot-16 ${RB}/ula-boot-16/tb_soc
                               boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img pictures ${PICTURES}
             VERBATIM)
+    add_custom_command(
+            OUTPUT            ${JB_ULA_ILV4}.txt
+            COMMAND           ${MKDIR} ${BB}
+            COMMAND           ${COPY} ${BUILD}/ring-16/boot/desk.img ${JB_ULA_ILV4}.img
+            COMMAND           ${B_ULA_BOOT_ILV4}/tb_soc --boot-log desktop "${JB_ULA_ILV4}.img,${PICTURES}"
+                                > ${JB_ULA_ILV4}.txt 2> ${JB_ULA_ILV4}.err
+            COMMAND           ${REMOVE} ${JB_ULA_ILV4}.img
+            DEPENDS           ${B_ULA_BOOT_ILV4}/tb_soc ${B_ULA_BOOT_ILV4}/mem.hex
+                              boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img pictures ${PICTURES}
+            VERBATIM)
+    add_custom_command(
+            OUTPUT            ${JB_ULA_FLAT}.txt
+            COMMAND           ${MKDIR} ${BB}
+            COMMAND           ${COPY} ${BUILD}/ring-16/boot/desk.img ${JB_ULA_FLAT}.img
+            COMMAND           ${B_ULA_BOOT_FLAT}/tb_soc --boot-log desktop "${JB_ULA_FLAT}.img,${PICTURES}"
+                                > ${JB_ULA_FLAT}.txt 2> ${JB_ULA_FLAT}.err
+            COMMAND           ${REMOVE} ${JB_ULA_FLAT}.img
+            DEPENDS           ${B_ULA_BOOT_FLAT}/tb_soc ${B_ULA_BOOT_FLAT}/mem.hex
+                              boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img pictures ${PICTURES}
+            VERBATIM)
+    add_custom_command(
+            OUTPUT            ${JB_ULA6}.txt
+            COMMAND           ${MKDIR} ${BB}
+            COMMAND           ${COPY} ${BUILD}/ring-16/boot/desk.img ${JB_ULA6}.img
+            COMMAND           ${B_ULA_BOOT6}/tb_soc --boot-log desktop "${JB_ULA6}.img,${PICTURES}"
+                                > ${JB_ULA6}.txt 2> ${JB_ULA6}.err
+            COMMAND           ${REMOVE} ${JB_ULA6}.img
+            DEPENDS           ${B_ULA_BOOT6}/tb_soc ${B_ULA_BOOT6}/mem.hex
+                              boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img pictures ${PICTURES}
+            VERBATIM)
     add_custom_target(ula-boot-time
-            COMMAND           ${CAT} ${JB_ULA}.txt ${JB_ULA}.err
-            COMMAND           ${KEEP} ula-boot-time ${BUILD}/ring-16/boot/nuc.hex ${JB_ULA}.txt
-            DEPENDS           ${JB_ULA}.txt
+            COMMAND           ${CAT} ${JB_ULA}.txt ${JB_ULA}.err ${JB_ULA_ILV4}.txt ${JB_ULA_ILV4}.err ${JB_ULA_FLAT}.txt ${JB_ULA_FLAT}.err ${JB_ULA6}.txt ${JB_ULA6}.err
+            COMMAND           ${KEEP} ula-boot-time ${BUILD}/ring-16/boot/nuc.hex ${JB_ULA}.txt ${JB_ULA_ILV4}.txt ${JB_ULA_FLAT}.txt ${JB_ULA6}.txt
+            DEPENDS           ${JB_ULA}.txt ${JB_ULA_ILV4}.txt ${JB_ULA_FLAT}.txt ${JB_ULA6}.txt
             VERBATIM)
 endif()
