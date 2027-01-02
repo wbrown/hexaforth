@@ -2,7 +2,9 @@
 
 Hexaforth is a stack machine with unencoded 16-bit control-word instructions, a self-hosting Forth operating system and QuickDraw-style graphical desktop in 128KB of RAM and a 4KB boot ROM, and cycle-accurate Verilog for both an FPGA SoC and a 1979 40-pin uncommitted logic array (ULA) workstation. Seven 1979 single-layer-metal ULA designs under 1,000 gates each in 40-pin plastic DIPs implement the bit-sliced CPU, 60.15 Hz CRT scanout, 2-bit parcel ring, and Forth-programmed floppy, serial, keyboard and mouse controllers. The 16-bit machine matches a 1984 Macintosh 128K on single-port 150 ns DRAM and outruns an 8 MHz Motorola 68000 on static RAM. The instruction set follows the Novix NC4016 and James Bowman's J1 and replaces fixed routing codes with independent input and output fields. A resident symbolic peephole optimizer fuses adjacent Forth words into single-clock control words. An on-device decompiler reconstructs structured Forth from live RAM.
 
-![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png)
+| 128KB desktop | 1979 ULA board |
+|---|---|
+| ![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png) | ![The 1979 16-bit 40-pin ULA workstation main board and three strapped 2-bit parcel ring peripheral cards](doc/ula-board.svg) |
 
 The 16-bit machine has 65,536 cells (128KB in all) and a 512 by 342 monochrome display in main memory:
 
@@ -204,9 +206,11 @@ The second table reports wall-clock time in seconds with every CPU clocked at 8 
 | draw total | 18.37 | 2.68 | 2.30 | 20.37 | 4.73 | 5.51 | 17.08 | 14.23 |
 | view colour own | 38.83 | 5.41 | 4.85 | 43.12 | 10.03 | 11.65 | 36.39 | 30.32 |
 
-### 1979 40-pin bit-sliced ULA board (`bench-ula`, `ula-boot-time`)
+### 1979 40-pin bit-sliced ULA board (`bench-ula`, `ula-boot-time`, `board`)
 
-`bench-ula` runs the same pixel-checked `bench/draw.fs` and `bench/view.fs` workloads on the under-1,000-gate 40-pin ULA chipset (`rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ula_video.v`, `rtl/ula_ring_host.v`, `rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v`, `rtl/ttl_parts.v` and `rtl/soc_ula.v`). Four `ula_slice4` DIPs, one `ula_ctrl` DIP, eight `2148` stack SRAMs, four `74LS193` stack counters, `74S373` address latches, `rtl/ula_video.v` and `rtl/ula_ring_host.v` (backed by one discrete `2114A` event FIFO) share one 16-bit multiplexed `AD[15:0]` bus with 1-bit neighbour-pin shifts, shift-and-add multiplies (`0` hardware `$mul` blocks) and three Forth-programmed `ula_station8` boards (`forth/periph8.fs`) on the 10-pin 2-bit parcel ring:
+`bench-ula` runs the same pixel-checked `bench/draw.fs` and `bench/view.fs` workloads on the under-1,000-gate 40-pin ULA chipset (`rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ula_video.v`, `rtl/ula_ring_host.v`, `rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v`, `rtl/ttl_parts.v` and `rtl/soc_ula.v`). Four `ula_slice4` DIPs, one `ula_ctrl` DIP, eight `2148` stack SRAMs, four `74LS193` stack counters, `74S373` address latches, `rtl/ula_video.v` and `rtl/ula_ring_host.v` (backed by one discrete `2114A` event FIFO) share one 16-bit multiplexed `AD[15:0]` bus with 1-bit neighbour-pin shifts, shift-and-add multiplies (`0` hardware `$mul` blocks) and three Forth-programmed `ula_station8` boards (`forth/periph8.fs`) on the 10-pin 2-bit parcel ring. The target `board` generates `doc/ula-board.svg` from Yosys's gate counts for all seven ULA masks:
+
+![The 1979 16-bit 40-pin ULA workstation main board and three strapped 2-bit parcel ring peripheral cards](doc/ula-board.svg)
 
 - **Uncontended bit-sliced CPUs (`rtl/tb_ula.cpp`):** Four 4-bit slices complete `bench/draw.fs` in **21.11M clocks** (`11.10M` text, `6.28M` fills and `3.73M` scrolls). Eight copies of the identical `ula_slice4` DIP (32-bit cells) complete `bench/draw.fs` in **20.23M clocks** (`12.56M` text, `4.74M` fills and `2.93M` scrolls).
 - **Cold ROM boot and self-hosted compilation (`ula-boot-time`):** `rtl/soc_ula.v` boots at `3.9168 MHz` from only the 4KB ROM, reads 58 binary sectors and compiles 25 Forth source sectors over the Shugart SA850 MFM floppy station to reach the graphical desktop in **42.84M clocks** (10.94 seconds, 1.99M host instructions). Picking `Forth` from the desktop menu reads and compiles 33 source blocks (`forth/term.fs`, `forth/text.fs` and `forth/winplace.fs`) through the resident symbolic peephole optimizer in **26.28M clocks** (6.71 seconds, 2.62M host instructions).
@@ -330,6 +334,7 @@ Building needs CMake and either Homebrew or apt. The CMake configure step runs `
     cmake --build build/cmake --target check                    # every test
     cmake --build build/cmake --target bench                    # the benchmarks, on the Verilog CPU
     cmake --build build/cmake --target gates                    # the gate counts
+    cmake --build build/cmake --target board                    # remakes doc/ula-board.svg from the gate counts
 
 `demo` throttles QEMU to one million instructions a second (~1.2 MHz) and a 40 KB/s 8-inch floppy, and draws each pixel at twice actual size. `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16` and `verilog-demo-boot-16` open an SDL2 window connected directly to `rtl/soc.v`'s raster video scanout, PS/2 Set-2 keyboard, 5-wire quadrature mouse, ring block disks and stdio UART console (`rtl/tb_sdl.cpp`). `verilog-ula-demo-16` and `verilog-ula-demo-boot-16` run the same SDL2 harness against the 16-bit multiplexed-bus board (`rtl/soc_ula.v`) at its native `3.9168 MHz` DRAM clock (`15.6672 MHz ÷ 4`) with hardware MFM floppy pacing and reconstruct the display directly from the external `vde`, `vid_px` and `vsync` pins of the 40-pin video ULA (`rtl/ula_video.v`). `F12` and `--raw-crt` switch the SDL2 window between tear-free `key`/`key?` frame latching and the raw 60.15 Hz CRT scanout beam. CMake stores these configure-time settings until reconfigured:
 

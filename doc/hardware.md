@@ -160,6 +160,10 @@ An unmultiplexed 4-bit slice of `rtl/hexaforth.v` totals roughly 56 raw signals.
 - **1980 to 1982 two-layer-metal arrays (2,000 to 4,000 usable gates):** Two-layer-metal routing in Ferranti `FAB-2` `R`-series, Fujitsu `C-2000` and Mostek `MKGD02TG` arrays raised usable density to 2,000 to 4,000 gates and merged paired 1979 host or station ULAs onto fewer packages.
 - **1983 to 1985 CMOS gate arrays (8,000 to 10,000 gates):** Larger two-metal CMOS arrays such as HP's 1985 CPU array and LSI Logic's `LSI-5000` series fit the entire 16-bit workstation CPU (`rtl/hexaforth.v`) or collapse an entire 16-bit nibble-serial peripheral station onto one 40-pin chip (`rtl/ula_periph.v`).
 
+The target `board` runs `util/board_svg.c` against Yosys's synthesis reports and writes `doc/ula-board.svg` for the 16-bit main board (`rtl/soc_ula.v`) and its three strapped peripheral cards (`ula_station8` in `rtl/ttl_parts.v`):
+
+![The 1979 16-bit 40-pin ULA workstation main board and three strapped 2-bit parcel ring peripheral cards](ula-board.svg)
+
 | ULA mask | Copies (16-bit) | Role inside 40 pins |
 |---|---|---|
 | 4-bit slice | 4 (8 at 32b, 16 at 64b) | 1979 single-metal 4-bit slice of `T`, `N`, `R`, `pc`, `ir_nib` (shared as multiplier `mq`), `A` and `B`, input mux, quadrant-aligned adder and logic, carry and zero chains, 1-bit shift and multiply chains, and multiplexed `AD`, `DS` and `RS` ports (`rtl/ula_slice4.v`, `0` RAM blocks, 38 signal pins plus `VCC` and `GND` checked by `gates`) |

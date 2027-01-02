@@ -146,6 +146,17 @@ tee -o ${GB}/${LABEL}.stat stat
         endif()
     endforeach()
     add_custom_target(gates ${SAID} COMMAND ${KEEP} gates ${RTL}/hexaforth.v ${COUNTED} DEPENDS ${COUNTED})
+
+    tool(board_svg util/board_svg.c)
+    set(ULA_STATS ${GB}/ula-slice4.stat ${GB}/ula-ctrl.stat
+                  ${GB}/ula-video.stat ${GB}/ula-ring-host.stat
+                  ${GB}/ula-hf8-ctl.stat ${GB}/ula-hf8-dp.stat
+                  ${GB}/ula-ring-io.stat)
+    add_custom_target(board
+            COMMAND           board_svg ${CMAKE_SOURCE_DIR}/doc/ula-board.svg ${ULA_STATS}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            DEPENDS           board_svg ${ULA_STATS}
+            VERBATIM)
 else()
     add_custom_target(gates COMMAND ${ECHO} "gates: not run: there is no yosys")
 endif()
