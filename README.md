@@ -1,13 +1,15 @@
 # hexaforth
 
-Hexaforth is a stack machine with control-word instructions, a self-hosting Forth operating system and QuickDraw-style desktop, and synthesizable Verilog for the CPU, raster video scanout and peripheral ring. Its instruction set follows the Novix NC4016 and James Bowman's J1.
+Hexaforth is a stack machine with unencoded 16-bit control-word instructions, a self-hosting Forth operating system and QuickDraw-style graphical desktop in 128KB of RAM and a 4KB boot ROM, and cycle-accurate Verilog for both an FPGA SoC and a 1979 40-pin uncommitted logic array (ULA) workstation. Seven 1979 single-layer-metal ULA designs under 1,000 gates each in 40-pin plastic DIPs implement the bit-sliced CPU, 60.15 Hz CRT scanout, 2-bit parcel ring, and Forth-programmed floppy, serial, keyboard and mouse controllers. The 16-bit machine matches a 1984 Macintosh 128K on single-port 150 ns DRAM and outruns an 8 MHz Motorola 68000 on static RAM. The four-board electronics bill of materials totals \$810 to \$1,350 in nominal 1979 US dollars at a 1,000-unit startup run with 128KB of `4116` DRAM and amortized seven-mask ULA NRE (`doc/hardware.md`). A complete turnkey 1979 workstation with a monochrome CRT, Shugart 8-inch drive, keyboard, mouse, power supply and enclosure costs \$1,400 to \$2,315 to build and supports a \$3,995 to \$4,995 list price against \$18,000 to \$32,000 bitmapped workstations. The instruction set follows the Novix NC4016 and James Bowman's J1 and replaces fixed routing codes with independent input and output fields. A resident symbolic peephole optimizer fuses adjacent Forth words into single-clock control words. An on-device decompiler reconstructs structured Forth from live RAM.
 
-![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png)
+| 128KB desktop | 1979 ULA board |
+|---|---|
+| ![The desktop: proportional titles and menu bar, overlapping windows clipped to regions, the Forth prompt and the Mandrill dither running as tasks, the Words decompiler, the calculator, and HexaPaint in front](doc/desktop.png) | ![The 1979 16-bit 40-pin ULA workstation main board and three strapped 2-bit parcel ring peripheral cards](doc/ula-board.svg) |
 
 The 16-bit machine has 65,536 cells (128KB in all) and a 512 by 342 monochrome display in main memory:
 
-- **7,593 gates with a hardware multiplier (6,575 without it):** Yosys synthesizes the 16-bit CPU to fewer gates than a Z80 core (`tv80`, 9,868) and under a third of a 68000 core (`fx68k`, 23,423) in the same pass (`gates`). The 512-by-342 raster video scanout (`rtl/hf_video.v`) adds 638 gates. Each figure counts registers as flip-flops and excludes RAM and microcode ROM blocks.
-- **1.2 MHz interactive floor (833 ns cycle):** `demo` throttles QEMU to 1 MIPS (an Apple II-era ~1 MHz clock, 1.06 to 1.36 clocks per instruction) and a 40 KB/s 8-inch floppy. `verilog-demo-16` and `verilog-demo-boot-16` run the synthesizable 16-bit `rtl/soc.v` system at 1.2 MHz with single-port memory, 60.15 Hz raster video scanout and all four parcel-ring peripherals in an SDL2 window (`rtl/tb_sdl.cpp`). That floor draws a 48-character line in 24.1 ms, fills a 400-by-200 pattern rectangle in 36.3 ms, scrolls a 400-by-256 region in 75.1 ms, and runs a 3D Shufflepuck frame in 6.5 to 10.5 ms (`bench-draw`, `playing-16`).
+- **Under 1,000 gates per 1979 40-pin ULA (7,593 gates monolithic):** Four 991-gate 4-bit slice ULAs and one 855-gate control ULA build the 16-bit host CPU in 4,819 logic gates across five 40-pin plastic DIPs (`gates`, zero internal RAMs, zero `$mul` blocks). Two more under-1,000-gate 40-pin ULAs run 60.15 Hz CRT scanout (`818` gates) and the 2-bit parcel ring host (`981` gates). Three under-1,000-gate 40-pin ULAs (`842`, `939` and `985` gates) build each 8-bit Forth peripheral controller. Yosys synthesizes the monolithic 16-bit FPGA CPU (`rtl/hexaforth.v`) to 7,593 gates with a 3-cycle multiplier and 6,575 gates without the multiplier. Both 16-bit CPU implementations use fewer gates than a Z80 core (`tv80`, 9,868) and under a third of a 68000 core (`fx68k`, 23,423) in the same pass. Each figure counts registers as flip-flops and excludes RAM and microcode ROM blocks.
+- **3.92 MHz 1979 ULA workstation and 1.2 MHz floor:** `verilog-ula-demo-boot-16` runs the pin-level 16-bit 40-pin ULA board (`rtl/soc_ula.v`) in an SDL2 window at its native 3.9168 MHz DRAM clock (`15.6672 MHz ÷ 4`) with 19-wire Shugart SA850 MFM floppy pacing. That 3.92 MHz ULA board cold-boots from its 4KB ROM across 58 binary and 25 source MFM sectors to the graphical desktop in 10.94 seconds and compiles the 33-block Forth terminal application from floppy source in 6.71 seconds (`ula-boot-time`). `demo` throttles QEMU to 1 MIPS (an Apple II-era ~1 MHz clock, 1.06 to 1.36 clocks per instruction) and a 40 KB/s 8-inch floppy. `verilog-demo-16` and `verilog-demo-boot-16` run the 16-bit `rtl/soc.v` FPGA system at 1.2 MHz in SDL2 (`rtl/tb_sdl.cpp`). That 1.2 MHz floor draws a 48-character line in 24.1 ms, fills a 400-by-200 pattern rectangle in 36.3 ms, scrolls a 400-by-256 region in 75.1 ms, and runs a 3D Shufflepuck frame in 6.5 to 10.5 ms (`bench-draw`, `playing-16`).
 - **Target clocks:** The TTL design targets 10 to 14 MHz. `synth` places and routes the complete 64-bit `rtl/soc.v` system (CPU, 256KB block RAM, raster video scanout, and the 16-bit parcel ring with terminal, block disk, PS/2 keyboard and quadrature mouse stations) at 29.75 MHz on an ECP5 FPGA.
 - **4KB Forth kernel ROM:** The Macintosh 128K had 64KB of ROM outside its 128KB of RAM without a compiler or an interpreter. Hexaforth's 4,096-byte ROM is inside the 128KB address space, does not have graphics or windowing code, and provides the interactive Forth interpreter and compiler, dictionary lookup, cooperative tasks, `catch` and `throw`, a serial loader and the disk bootstrap (`3,522` bytes with `forth/port-disk.fs`, or `3,828` bytes with the parcel-ring driver `forth/ring-disk.fs`).
 - **Everything else in RAM, self-hosted from floppy:** QuickDraw-style drawing, regions, proportional fonts, the window manager, the peephole optimizer and the applications compile to 43,338 bytes across 1,727 words (smaller than the Macintosh's 64KB ROM). A machine booted from its 4KB ROM searches block-0 typed file directories across floppies (binary, Forth source, menu applications and data files) to compile the desktop and on-demand menu applications (`demo-boot-16`, `verilog-desktop-ring-16`, `forth/files.fs`, `doc/disk.md`).
@@ -31,21 +33,19 @@ Two pixel-checked benchmarks compare the synthesized Verilog CPUs against a Moto
 
 - **Macintosh QuickDraw (`bench-draw`, `bench-m68k`):** Compiled Forth on the 16-bit CPU runs 14,400 characters of text, 100 pattern fills and 30 region-clipped scrolls in **15.75M clocks** (1.97 seconds at 8 MHz, `LAT=1`). Bill Atkinson's original 68000 QuickDraw assembly takes **39.33M clocks** with `srcCopy` text (4.92 seconds at 8 MHz) and **33.73M clocks** with `srcOr` text (4.22 seconds) for the identical 175,104 pixels.
 - **512 by 512 colour Mandrill dither (`bench-dither`, `bench-io`, `bench-m68k`):** The 16-bit CPU multiplies RGB weights per pixel and dithers in **28.7M clocks** without the TIFF read (3.59 seconds at 8 MHz, `LAT=1`) or **30.5M clocks** including 771 1KB sliding-window block reads (3.81 seconds). Hand-written 68000 assembly starting from unpacked RAM and precomputed RGB tables takes **63.2M clocks** (7.90 seconds at 8 MHz).
-- **1984 single-port DRAM parity and SRAM scaling (`bench-scanout`, `doc/hardware.md`):** Simulating `rtl/soc.v` with single-port RAM contention, live 60.15 Hz raster video scanout (`rtl/hf_video.v`) and 16-bit parcel-ring disk transfers runs the QuickDraw benchmark in **5.51 seconds** at 3.7 MHz (150 ns `4164-15` DRAM, on par with a video-contended Macintosh 128K) and **2.30 seconds** at 8.0 MHz (100 ns `HM6264-10` static RAM).
+- **Single-port DRAM parity and SRAM scaling (`bench-ula`, `bench-scanout`, `doc/hardware.md`):** `rtl/soc_ula.v` simulates the under-1,000-gate 40-pin ULA board with single-port RAM contention and live 60.15 Hz CRT scanout and runs the QuickDraw benchmark in **6.28 seconds** at 3.92 MHz (150 ns `4164-15` DRAM, on par with a video-contended Macintosh 128K) and **2.89 seconds** at 7.83 MHz (100 ns `HM6264-10` static RAM). `rtl/soc.v` runs the same contended benchmark on the monolithic 16-bit CPU in **5.51 seconds** at 3.7 MHz and **2.30 seconds** at 8.0 MHz.
 
 ## What it is meant to show
 
-- A 7,593-gate CPU throttled to 1.2 MHz and an 8-inch floppy runs a self-hosting graphical desktop in fewer synthesized gates than a Z80 (`tv80`) at a 1979 microcomputer clock.
-- A hardwired stack CPU under a third of the synthesized gates of a 68000 (`fx68k`) matches a Macintosh 128K on single-port 150 ns DRAM with live 60.15 Hz video scanout and runs more than twice as fast on 1984 static RAM.
-- Each ALU instruction acts directly as a hardware control word for the input mux, the ALU operation, the destination and both stack movements.
-- The same 16-bit instruction format and Forth source compile for 16-bit, 32-bit and 64-bit cells (`W` in `rtl/hexaforth.v`) without segment registers or new instruction encodings.
-- Control-word Forth keeps the system small through one-instruction calls and zero-byte folded returns. All 1,727 compiled words take 43,338 bytes (including 3,522 bytes for the ROM kernel and 2,292 bytes or 1,146 instructions for the eight-tool demand-paged HexaPaint), alongside an 864-byte 64-bit VM in AArch64 assembler.
-
-The CPU targets TTL boards, FPGAs and TinyTapeout.
+- Seven under-1,000-gate 1979 single-layer-metal 40-pin ULAs and commodity static and dynamic RAMs run a self-hosted multitasking graphical workstation at 1984 Macintosh 128K speed five years early (`doc/hardware.md`, `doc/counterfactual_history.md`).
+- Each 16-bit ALU instruction drives the input mux, the ALU operation, the destination, both stack movements and subroutine return directly without microcode ROM.
+- The resident symbolic peephole optimizer and two-pass live-RAM decompiler pair single-clock native control words with source-level inspection on the running machine (`forth/join.fs`, `forth/see.fs`).
+- One width-free 16-bit instruction format scales across 8-bit peripheral station CPUs and 16-bit, 32-bit and 64-bit hosts without segment registers, size prefixes or software changes (`4`, `8` or `16` copies of `rtl/ula_slice4.v`, or `W` in `rtl/hexaforth.v`).
+- Two-byte page-local calls, zero-byte folded returns and symbolic fusion keep all 1,727 compiled OS, graphics, compiler, decompiler and application words in 43,338 bytes above a 4KB boot ROM, alongside an 864-byte 64-bit VM in AArch64 assembler (`examine-16`, `size`).
 
 ## The machine
 
-The machine has a data stack, a return stack, a cell-addressed memory and device ports. A cell is 16, 32 or 64 bits. An instruction is always 16 bits. `MODEL.md` defines the machine. `UNDERSTANDING.md` explains the design.
+The machine has a data stack, a return stack, a cell-addressed memory and device ports. A cell is 16, 32 or 64 bits. An instruction is always 16 bits. `MODEL.md` defines the machine. `UNDERSTANDING.md` explains the design. `doc/hardware.md` and `doc/counterfactual_history.md` examine 1978 to 1985 chip partitioning, costs and historical context.
 
 The J1 routes a result with one three-bit field of fixed paths. Hexaforth replaces that field with a two-bit input field and a two-bit output field. An ALU instruction has a three-bit tag and six control fields. The hardware executes every combination of those fields:
 
@@ -89,9 +89,9 @@ Named targets in the build print and check every figure below.
 | hexaforth, 32-bit cells | 16,762 |
 | hexaforth, 64-bit cells | 42,978 |
 
-`gates` also synthesizes the 16-bit raster video scanout and the 16-bit cut-through parcel ring stations in `rtl/soc.v` through the same pass (each station total includes its `rtl/hf_ring_tap.v` hop):
+`gates` also synthesizes the 16-bit raster video scanout, the 16-bit cut-through parcel ring stations in `rtl/soc.v`, and the zero-RAM 40-pin bit-slice CPU and companion ULAs in `rtl/soc_ula.v` through the same pass:
 
-| Peripheral module | Gates |
+| Module | Gates |
 |---|---|
 | `hf_video` (512 by 342 @ 60.15 Hz scanout) | 638 |
 | `hf_ring_host` (16-bit host adapter; 3 queue RAMs excluded) | 2,214 |
@@ -99,6 +99,17 @@ Named targets in the build print and check every figure below.
 | `hf_ring_disk` (1KB block disk station) | 1,271 |
 | `hf_ring_kbd` (PS/2 Set-2 keyboard station; 1 table ROM excluded) | 1,637 |
 | `hf_ring_mouse` (5-wire quadrature mouse station) | 2,068 |
+| `ula_slice4` (40-pin 4-bit datapath slice ULA; 0 RAMs, 38+2 pins) | 991 |
+| `ula_ctrl` (40-pin workstation control ULA; 0 RAMs, 37+2 pins) | 855 |
+| `ula_video` (40-pin CRT video and clock ULA; 0 RAMs, 25+2 pins) | 818 |
+| `ula_ring_host` (40-pin 2-bit ring host ULA; 0 RAMs, 38+2 pins) | 981 |
+| `ula_ring_tap2` (10-pin 2-bit cut-through parcel ring tap; 0 RAMs) | 945 |
+| `ula_hf8_ctl` (40-pin 8-bit peripheral control ULA; 0 RAMs, 38+2 pins) | 842 |
+| `ula_hf8_dp` (40-pin 8-bit peripheral datapath ULA; 0 RAMs, 38+2 pins) | 939 |
+| `ula_ring_io` (40-pin 2-bit ring + serial/MFM I/O ULA; 0 RAMs, 38+2 pins) | 985 |
+| `ula_periph` (40-pin nibble-serial 16-bit peripheral ULA; 0 RAMs, 38+2 pins) | 9,359 |
+
+All seven 1979 workstation and peripheral station ULA designs (`ula_slice4`, `ula_ctrl`, `ula_video`, `ula_ring_host`, `ula_hf8_ctl`, `ula_hf8_dp` and `ula_ring_io`) stay under 1,000 gates each for 1978 to 1979 single-layer-metal 40-pin master slices (`doc/hardware.md`). `ula_hf8_ctl`, `ula_hf8_dp` and `ula_ring_io` execute unmodified 16-bit Hexaforth control words across an 8-bit cell datapath in 3 to 4 clocks (`ula_station8` in `rtl/ttl_parts.v` and `rtl/soc_ula.v`). One universal 2,048-byte Forth peripheral ROM drives the RS-232 UART, 19-wire Shugart SA850 8-inch floppy, PS/2 keyboard, 5-wire quadrature mouse, and live `OP_POKE`/`OP_CALL` `2114A` RAM hot-patching (`forth/periph8.fs`, `periph8-rom`, `verilog-rom-ula-hf8`, 1,890 code bytes plus 158 table bytes). `ula_periph` consolidates the peripheral station onto one mid-1980s 40-pin ULA and executes 16-bit cells 4 bits per clock at 19.48 clocks per instruction across the differential cases (`verilog-cases-ula-periph`) and 25.39 clocks per instruction across the nucleus session (`verilog-session-ula-periph`) from a universal 1,890-byte Forth ROM (`forth/periph.fs`, `periph-rom`, `verilog-rom-ula-periph`).
 
 ### Drawing speed against QuickDraw (`bench-draw`, `bench-m68k`)
 
@@ -194,6 +205,24 @@ The second table reports wall-clock time in seconds with every CPU clocked at 8 
 | draw scrolls | 3.09 | 0.39 | 0.39 | 3.49 | 0.80 | 0.94 | 2.91 | 2.42 |
 | draw total | 18.37 | 2.68 | 2.30 | 20.37 | 4.73 | 5.51 | 17.08 | 14.23 |
 | view colour own | 38.83 | 5.41 | 4.85 | 43.12 | 10.03 | 11.65 | 36.39 | 30.32 |
+
+### 1979 40-pin bit-sliced ULA board (`bench-ula`, `ula-boot-time`, `board`)
+
+`bench-ula` runs the same pixel-checked `bench/draw.fs` and `bench/view.fs` workloads on the under-1,000-gate 40-pin ULA chipset (`rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ula_video.v`, `rtl/ula_ring_host.v`, `rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v`, `rtl/ttl_parts.v` and `rtl/soc_ula.v`). Four `ula_slice4` DIPs, one `ula_ctrl` DIP, eight `2148` stack SRAMs, four `74LS193` stack counters, `74S373` address latches, `rtl/ula_video.v` and `rtl/ula_ring_host.v` (backed by one discrete `2114A` event FIFO) share one 16-bit multiplexed `AD[15:0]` bus with 1-bit neighbour-pin shifts, shift-and-add multiplies (`0` hardware `$mul` blocks) and three Forth-programmed `ula_station8` boards (`forth/periph8.fs`) on the 10-pin 2-bit parcel ring. The target `board` generates `doc/ula-board.svg` from Yosys's gate counts for all seven ULA masks:
+
+![The 1979 16-bit 40-pin ULA workstation main board and three strapped 2-bit parcel ring peripheral cards](doc/ula-board.svg)
+
+- **Uncontended bit-sliced CPUs (`rtl/tb_ula.cpp`):** Four 4-bit slices complete `bench/draw.fs` in **21.11M clocks** (`11.10M` text, `6.28M` fills and `3.73M` scrolls). Eight copies of the identical `ula_slice4` DIP (32-bit cells) complete `bench/draw.fs` in **20.23M clocks** (`12.56M` text, `4.74M` fills and `2.93M` scrolls).
+- **Cold ROM boot and self-hosted compilation (`ula-boot-time`):** `rtl/soc_ula.v` boots at `3.9168 MHz` from only the 4KB ROM, reads 58 binary sectors and compiles 25 Forth source sectors over the Shugart SA850 MFM floppy station to reach the graphical desktop in **42.84M clocks** (10.94 seconds, 1.99M host instructions). Picking `Forth` from the desktop menu reads and compiles 33 source blocks (`forth/term.fs`, `forth/text.fs` and `forth/winplace.fs`) through the resident symbolic peephole optimizer in **26.28M clocks** (6.71 seconds, 2.62M host instructions).
+- **Whole-board 16-bit ULA timings (`rtl/soc_ula.v`):** `DIV=4` with `PIX_DIV=2` runs the board at `7.8336 MHz` (`100 ns` `HM6264-10` SRAM from a `31.3344 MHz` crystal). `DIV=4` with `PIX_DIV=1` runs at `3.9168 MHz` (`150 ns` `4164-15` DRAM from a `15.6672 MHz` crystal). `DIV=13` runs two memory phases per `1.2052 MHz` clock with zero video-scanout stalls. `view colour own` also times all 803 serial MFM sector reads and writes (`14` `sys_clk` cycles per flux bit and 8-sector rotational waits) through the Forth-programmed Shugart SA850 floppy station (`forth/periph8.fs`).
+
+| Work | 7.83MHz (M clk) | 7.83MHz (s) | 3.92MHz (M clk) | 3.92MHz (s) | 1.21MHz (M clk) | 1.21MHz (s) |
+|---|---|---|---|---|---|---|
+| draw text | 11.93 | 1.52 | 13.04 | 3.33 | 11.10 | 9.21 |
+| draw fills | 6.71 | 0.86 | 7.31 | 1.87 | 6.28 | 5.21 |
+| draw scrolls | 4.01 | 0.51 | 4.26 | 1.09 | 3.73 | 3.10 |
+| draw total | 22.65 | 2.89 | 24.62 | 6.28 | 21.11 | 17.52 |
+| view colour own | 308.57 | 39.39 | 308.57 | 78.78 | 308.57 | 256.04 |
 
 ### TIFF loading and disk block writes (`bench-io`)
 
@@ -298,27 +327,30 @@ Building needs CMake and either Homebrew or apt. The CMake configure step runs `
     cmake --build build/cmake --target demo                 # the desktop, on QEMU
     cmake --build build/cmake --target demo-boot            # from ROM and disk: compiles each application when picked
     cmake --build build/cmake --target demo-boot-16         # the same, on the 16-bit machine
-    cmake --build build/cmake --target verilog-demo         # the desktop on rtl/soc.v in an SDL2 window
-    cmake --build build/cmake --target verilog-demo-boot-16 # the 16-bit ROM cold boot on rtl/soc.v in SDL2
-    cmake --build build/cmake --target quick                # tests on the reference VM alone (also the default target)
-    cmake --build build/cmake --target check                # every test
-    cmake --build build/cmake --target bench                # the benchmarks, on the Verilog CPU
-    cmake --build build/cmake --target gates                # the gate counts
+    cmake --build build/cmake --target verilog-demo             # the desktop on rtl/soc.v in an SDL2 window
+    cmake --build build/cmake --target verilog-demo-boot-16     # the 16-bit ROM cold boot on rtl/soc.v in SDL2
+    cmake --build build/cmake --target verilog-ula-demo-boot-16 # the 16-bit ROM cold boot on the 40-pin ULA board in SDL2
+    cmake --build build/cmake --target quick                    # tests on the reference VM alone (also the default target)
+    cmake --build build/cmake --target check                    # every test
+    cmake --build build/cmake --target bench                    # the benchmarks, on the Verilog CPU
+    cmake --build build/cmake --target gates                    # the gate counts
+    cmake --build build/cmake --target board                    # remakes doc/ula-board.svg from the gate counts
 
-`demo` throttles QEMU to one million instructions a second (~1.2 MHz) and a 40 KB/s 8-inch floppy, and draws each pixel at twice actual size. `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16` and `verilog-demo-boot-16` open an SDL2 window connected directly to `rtl/soc.v`'s raster video scanout, PS/2 Set-2 keyboard, 5-wire quadrature mouse, ring block disks and stdio UART console (`rtl/tb_sdl.cpp`). `F12` and `--raw-crt` switch the SDL2 window between tear-free `key`/`key?` frame latching and the raw 60.15 Hz CRT scanout beam. CMake stores these configure-time settings until reconfigured:
+`demo` throttles QEMU to one million instructions a second (~1.2 MHz) and a 40 KB/s 8-inch floppy, and draws each pixel at twice actual size. `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16` and `verilog-demo-boot-16` open an SDL2 window connected directly to `rtl/soc.v`'s raster video scanout, PS/2 Set-2 keyboard, 5-wire quadrature mouse, ring block disks and stdio UART console (`rtl/tb_sdl.cpp`). `verilog-ula-demo-16` and `verilog-ula-demo-boot-16` run the same SDL2 harness against the 16-bit multiplexed-bus board (`rtl/soc_ula.v`) at its native `3.9168 MHz` DRAM clock (`15.6672 MHz ÷ 4`) with hardware MFM floppy pacing and reconstruct the display directly from the external `vde`, `vid_px` and `vsync` pins of the 40-pin video ULA (`rtl/ula_video.v`). `F12` and `--raw-crt` switch the SDL2 window between tear-free `key`/`key?` frame latching and the raw 60.15 Hz CRT scanout beam. CMake stores these configure-time settings until reconfigured:
 
 | Setting | Meaning | Default |
 |---|---|---|
 | `MIPS` | QEMU millions of instructions per second (empty runs as fast as the host) | 1 |
 | `RTL_MHZ` | `verilog-demo*` clock rate in MHz (empty runs as fast as the host) | 1.2 |
-| `DISK` | disk throughput in KB/s (empty runs at full host speed) | 40 |
+| `ULA_MHZ` | `verilog-ula-demo*` clock rate in MHz (empty runs as fast as the host) | 3.9168 |
+| `DISK` | `demo*` and `verilog-demo*` disk throughput in KB/s (empty runs at full host speed) | 40 |
 | `SCALE` | QEMU `ramfb` pixel scale factor | 2 |
 | `RTL_SCALE` | `verilog-demo*` SDL2 window scale factor in logical points | 1 |
 | `KERNEL` | QEMU assembly kernel (`hexaforth` or `hexaforth-fast`) | `hexaforth` |
 | `STRICT` | halt the kernel on an out-of-range memory fetch or store | `OFF` |
 
-    cmake -DMIPS= -DRTL_MHZ= -DDISK= -DSCALE=1 build/cmake         # as fast as the host, at actual size
-    cmake -USCALE -URTL_SCALE -UMIPS -URTL_MHZ -UDISK build/cmake  # back to the defaults
+    cmake -DMIPS= -DRTL_MHZ= -DULA_MHZ= -DDISK= -DSCALE=1 build/cmake         # as fast as the host, at actual size
+    cmake -USCALE -URTL_SCALE -UMIPS -URTL_MHZ -UULA_MHZ -UDISK build/cmake   # back to the defaults
     cmake --build build/cmake --target demo
 
 `cmake --build` ignores `-D` flags passed after `--target demo`. Those settings belong to the configure step. `check` chooses its own settings for each test.
@@ -348,7 +380,7 @@ The repository has three implementations of the machine. The test suite checks t
 |---|---|
 | `vm.c` | reference virtual machine in C |
 | `baremetal/` | assembly machines for QEMU, where the desktop runs: two 64-bit AArch64 kernels (the 864-byte one and `hexaforth-fast`, which decodes by table) and one 16-bit Thumb-2 kernel |
-| `rtl/` | synthesizable Verilog system (`rtl/soc.v`: CPU, memory, monochrome raster video scanout, and the 16-bit parcel ring with UART terminal, block disk, PS/2 keyboard and quadrature mouse stations), tested in Verilator and placed and routed for an ECP5 FPGA by `synth` |
+| `rtl/` | synthesizable Verilog systems (`rtl/soc.v` for FPGAs and `rtl/soc_ula.v` for the 1979 40-pin ULA board with `rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ula_video.v`, `rtl/ula_ring_host.v`, `rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v` and `rtl/ttl_parts.v`), tested in Verilator and placed and routed for an ECP5 FPGA by `synth` |
 
 Build options such as `KERNEL`, `kernel_size` and `build/kernel/` call those three assembly programs kernels because QEMU boots them. "The kernel" means the first 4KB of the Forth image everywhere else in the tree.
 
@@ -365,11 +397,12 @@ gforth runs `forth/cross.fs` to build the nucleus image:
 
 ### The nucleus
 
-The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, a flat typed file system across floppies (`forth/files.fs`, `doc/disk.md`), five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. `forth/files.fs` scopes private definitions to each loaded source file and writes their names to disk for the decompiler. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
+The nucleus provides an interactive Forth prompt, an interpreter and compiler, `create` and `does>`, `catch` and `throw`, comments, a flat typed file system across floppies (`forth/files.fs`, `doc/disk.md`), five-bit-per-character dictionary names, and cooperative tasks that each own a slice of both stacks. `forth/files.fs` scopes private definitions to each loaded source file and writes their names to disk for the decompiler. Compiled definitions run directly on the hardware program counter without a virtual instruction pointer or a software `NEXT` loop (`UNDERSTANDING.md`). Page-local and page-0 calls compile to one two-byte instruction and match 16-bit direct-threaded cell density at native hardware speed. Code compiled on the machine at boot, from the menu or at the prompt runs through the nucleus's own peephole optimizer (`forth/join.fs`, `forth/compose.fs`):
 
-- The optimizer steps two or three instructions on a symbolic model of the machine to combine them into one instruction.
+- The optimizer steps two or three instructions on a symbolic model of the machine to combine them into one two-byte control word.
 - The optimizer folds constant arithmetic by running the operation and applies generated rules from `forth/folds.fs`.
 - The optimizer compiles single-instruction variable accesses and inlines small words.
+- The optimizer folds `;` returns into bit 12 of a preceding ALU instruction in zero extra bytes.
 
 ### The desktop
 
@@ -377,7 +410,7 @@ The desktop draws in the style of QuickDraw onto a one-bit-per-pixel display in 
 
 - **Forth** runs an interactive prompt in the compiler task while the rest of the desktop runs.
 - **Editor** edits 16-by-64-character disk blocks, saves them to disk and loads them as Forth.
-- **Words** browses and decompiles every word in the dictionary, follows clicked word calls with a `Backspace` history stack, and decodes each instruction's hardware fields in a live overlay under the pointer.
+- **Words** browses and decompiles every dictionary word in two passes over live RAM (`forth/see.fs`). The decompiler reconstructs `if`/`else`/`then` and loops and formats single-instruction variable accesses as `name @` or `name !`. The decompiler also expands fused control words into bold Forth phrases (`forth/fused.fs`) and loads file-private names from disk one block at a time. Clicking an underlined call opens that target word with a `Backspace` history stack. Pointing at any decompiled token decodes the instruction's 16-bit hardware fields in a live overlay.
 - **Mandrill** streams a TIFF from disk in a background task one 1KB block at a time and switches via the `Picture` menu between Atkinson dithering and 16-level gray through Bayer or blue-noise masks.
 - **Calculator** evaluates stack arithmetic from keys or pointer clicks.
 - **HexaPaint** implements an eight-tool, eight-pattern bitmap editor in 2,292 bytes (`forth/paint.fs`, 54 words, 1,146 instructions):
@@ -396,22 +429,24 @@ The Verilog CPU follows the J1a organization with top-of-stack cells in flip-flo
 - The two-cycle memory mode registers the fetched instruction and 28 predecoded mux-select bits in `ir` before the datapath and gives RAM the full clock period (`LAT=2`).
 - `HF_KROM` maps the kernel to a zero-wait ROM that saves jumps the extra cycle of two-cycle memory.
 
-### The parcel ring (`rtl/hf_ring_host.v`, `rtl/hf_ring_tap.v`)
+### The parcel ring (`rtl/hf_ring_host.v`, `rtl/hf_ring_tap.v`, `rtl/ula_ring_host.v`, `rtl/ula_ring_tap2.v`, `rtl/ula_ring_io.v`)
 
 `rtl/soc.v` connects peripheral stations in a unidirectional point-to-point parcel loop (`host -> term -> disk -> kbd -> mouse -> host`, `doc/hardware.md`):
 
-- **Point-to-point links:** Each hop has 16 parcel data lines, an end-of-frame `last` bit, `valid` and `ready`. Every link has one sender and one receiver. No station shares a tri-state bus or decodes global address lines.
-- **Cut-through tap and switchless enumeration:** Every station wraps `rtl/hf_ring_tap.v`. The tap forwards frames addressed to other stations in one clock cycle and injects local frames between passing frames. `rtl/hf_ring_host.v` sends an `OP_ENUM` frame with payload `1` on reset. Each tap latches its station ID from that payload and forwards `ID + 1` to the next station without DIP switches or fixed slot wiring.
-- **Hardware console bridge and device cells:** `rtl/hf_ring_host.v` bridges the CPU console ports (`0xf1`, `0xe0` and `0xe1`) directly to station 1 (`rtl/hf_ring_term.v`) with 16-byte credit flow control. The 4KB ROM console and serial `ipl` loader run unchanged before any ring driver loads. Forth drivers reach the ring through device cells `$5f0` through `$5f7` (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`).
-- **Peripheral stations:** `rtl/hf_ring_disk.v` serves 512-parcel (1KB) block reads and writes on `disk_*`. `rtl/hf_ring_kbd.v` decodes 11-bit PS/2 Set-2 waveforms on `ps2_clk` and `ps2_data` into key events. `rtl/hf_ring_mouse.v` tracks 5-wire quadrature Gray-code phases on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn`. Every station answers `OP_INFO` through the same tap interface. A serial bridge or a 16-bit Hexaforth controller CPU can replace any hardwired RTL station without changes to the host CPU, other stations or the Forth drivers (`doc/hardware.md`).
+- **Point-to-point links:** Each hop in `rtl/soc.v` has 16 parcel data lines, an end-of-frame `last` bit, `valid` and `ready`. `rtl/soc_ula.v` serializes the identical 16-bit parcel protocol across a 10-pin 2-bit link (`2` data lines, `last`, `valid` and `ready` each way, 8 clocks per parcel) through `rtl/ula_ring_host.v` and `rtl/ula_ring_io.v` without changing any Forth driver. Every link has one sender and one receiver. No station shares a tri-state bus or decodes global address lines.
+- **Cut-through tap and switchless enumeration:** Every station in `rtl/soc.v` wraps `rtl/hf_ring_tap.v`. Every station in `rtl/soc_ula.v` runs `rtl/ula_ring_io.v`. Each tap forwards frames addressed to other stations in one hop and injects local frames between passing frames. The host sends an `OP_ENUM` frame with payload `1` on reset. Each tap latches its station ID from that payload and forwards `ID + 1` to the next station without DIP switches or fixed slot wiring.
+- **Hardware console bridge and device cells:** `rtl/hf_ring_host.v` and `rtl/ula_ring_host.v` bridge the CPU console ports (`0xf1`, `0xe0` and `0xe1`) directly to station 1 with credit flow control (`16` bytes on `rtl/hf_ring_host.v` and `2` bytes on `rtl/ula_ring_host.v`). The 4KB ROM console and serial `ipl` loader run unchanged before any ring driver loads. Forth drivers reach the ring through device cells `$5f0` through `$5f7` (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`).
+- **Peripheral stations:** `rtl/soc.v` uses hardwired RTL stations (`rtl/hf_ring_term.v`, `rtl/hf_ring_disk.v`, `rtl/hf_ring_kbd.v` and `rtl/hf_ring_mouse.v`). `rtl/soc_ula.v` replaces every peripheral station with three identical Forth-programmed `ula_station8` boards (`rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v` and `forth/periph8.fs`, consolidated onto one chip in `rtl/ula_periph.v` and `forth/periph.fs`) without changes to the host CPU or the Forth drivers (`doc/hardware.md`).
 
-### Whole-machine Verilator simulation (`rtl/soc.v`, `rtl/tb_sdl.cpp`, `rtl/tb_soc.cpp`)
+### Whole-machine Verilator simulation (`rtl/soc.v`, `rtl/soc_ula.v`, `rtl/tb_sdl.cpp`, `rtl/tb_soc.cpp`)
 
-Verilator compiles `rtl/soc.v` into cycle-accurate whole-machine executables for automated tests (`rtl/tb_soc.cpp`), contended benchmarks (`bench-scanout`) and interactive SDL2 desktop sessions (`rtl/tb_sdl.cpp`):
+Verilator compiles `rtl/soc.v` and `rtl/soc_ula.v` into cycle-accurate whole-machine executables for automated tests (`rtl/tb_soc.cpp`), contended benchmarks (`bench-scanout`, `bench-ula`) and interactive SDL2 desktop sessions (`rtl/tb_sdl.cpp`):
 
-- **Pin-level I/O:** `rtl/tb_sdl.cpp` and `rtl/tb_soc.cpp` drive `rtl/soc.v` through its top-level pins. The harnesses clock 11-bit PS/2 Set-2 frames with odd parity onto `ps2_clk` and `ps2_data`, step two-axis Gray-code quadrature pulses on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn`, throttle 16-bit floppy words on `disk_*`, and bridge terminal bytes on `tx_*` and `rx_*`. `rtl/tb_sdl.cpp` writes dirty drive-0 blocks back to the disk image on exit.
-- **Interactive desktop and cold ROM boot:** `verilog-demo-16` and `verilog-demo-boot-16` run the 16-bit single-port `rtl/soc.v` machine (128KB RAM, 512 by 342 @ 60.15 Hz `rtl/hf_video.v` scanout) at 1.2 MHz and a 40 KB/s floppy rate. `verilog-demo-boot-16` starts with only the 4KB `forth/ring-disk.fs` ROM in memory and compiles the desktop and menu applications over the parcel ring from floppy blocks. `verilog-demo` and `verilog-demo-boot` run the 64-bit 768 by 576 `rtl/soc.v` machine the same way.
-- **Raster scanout and SDL2 presentation:** `rtl/hf_video.v` runs full raster scanout and memory cycle-stealing on every clock and double-buffers completed frames on `vsync`. `rtl/tb_sdl.cpp` latches coherent frames on dirty `key` and `key?` polls (`0xe0` and `0xe1`, matching QEMU's `ramfb` bridge) by default to avoid mid-refresh strobe across 40 KB/s floppy reads. `F12` and `--raw-crt` switch the window live to the raw 60.15 Hz `rtl/hf_video.v` scanout buffer.
+- **Pin-level I/O:** `rtl/tb_sdl.cpp` and `rtl/tb_soc.cpp` drive `rtl/soc.v` and `rtl/soc_ula.v` through their top-level pins. The harnesses clock 11-bit PS/2 Set-2 frames with odd parity onto `ps2_clk` and `ps2_data`, step two-axis Gray-code quadrature pulses on `mx_a`, `mx_b`, `my_a`, `my_b` and `m_btn`, throttle 16-bit floppy words on `disk_*`, and bridge terminal bytes on `tx_*` and `rx_*`. `rtl/tb_sdl.cpp` writes dirty drive-0 blocks back to the disk image on exit.
+- **1979 40-pin ULA workstation board (`rtl/soc_ula.v`, `rtl/ula_slice4.v`, `rtl/ula_ctrl.v`, `rtl/ula_video.v`, `rtl/ula_ring_host.v`, `rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v`, `rtl/ttl_parts.v`):** `rtl/soc_ula.v` wires four 40-pin 4-bit Datapath Slice ULAs, one 40-pin Control ULA, eight `2148` `1K×4` stack SRAMs, four `74LS193` stack counters, `74S373` transparent address latches, single-port 128KB memory, `rtl/ula_video.v` and `rtl/ula_ring_host.v` (paired with one discrete `2114A` and `74LS393` event FIFO) across one shared 16-bit multiplexed `AD[15:0]` bus, plus three `ula_station8` peripheral boards running `forth/periph8.fs` on the 10-pin 2-bit ring (8N1 RS-232 UART, 19-wire Shugart SA850 MFM floppy with 3:1 sector interleave, and PS/2 keyboard plus 5-wire quadrature mouse). The identical unparameterized `rtl/ula_slice4.v` and `rtl/ula_ctrl.v` modules also build 8-slice 32-bit and 16-slice 64-bit CPUs (`rtl/tb_ula.cpp`). `rtl/ula_video.v` divides the crystal onto `clk_out` (`DIV=4` or `DIV=13`) and scans out 512 by 342 video at 60.15 Hz. `rtl/ula_ring_host.v` hosts the 10-pin 2-bit parcel ring and streams input events through the external `2114A` SRAM. `gates` verifies under-1,000-gate counts, zero internal RAM blocks, zero hardware multipliers, zero transparent latches and at most 38 signal pins plus `VCC` and `GND` on all seven 1979 40-pin workstation and station ULA designs.
+- **Interactive desktop and cold ROM boot:** `verilog-ula-demo-16` and `verilog-ula-demo-boot-16` run the 16-bit 40-pin ULA board (`rtl/soc_ula.v`) at 3.92 MHz with physical MFM floppy pacing. `verilog-demo-16` and `verilog-demo-boot-16` run the 16-bit single-port `rtl/soc.v` machine (128KB RAM, 512 by 342 @ 60.15 Hz `rtl/hf_video.v` scanout) at 1.2 MHz and a 40 KB/s floppy rate. Both `-boot-16` targets start with only the 4KB `forth/ring-disk.fs` ROM in memory and compile the desktop and menu applications over the parcel ring from floppy blocks. `verilog-demo` and `verilog-demo-boot` run the 64-bit 768 by 576 `rtl/soc.v` machine the same way.
+- **Raster scanout and SDL2 presentation:** `rtl/hf_video.v` and `rtl/ula_video.v` run full raster scanout and memory cycle-stealing on every clock and double-buffer completed frames on `vsync`. `rtl/tb_sdl.cpp` latches coherent frames on dirty `key` and `key?` polls (`0xe0` and `0xe1`, matching QEMU's `ramfb` bridge) by default to avoid mid-refresh strobe across floppy reads. `F12` and `--raw-crt` switch the window live to the raw 60.15 Hz CRT scanout buffer.
+- **Physical hardware target:** A physical FPGA, TTL or ULA build requires board pin constraints (`.lpf` on ECP5) and a carrier PCB to wire `rtl/soc.v` or `rtl/soc_ula.v` to physical memory, a monitor, storage media, a PS/2 keyboard and a quadrature mouse.
 
 ## How it is tested
 
@@ -422,16 +457,11 @@ Verilator compiles `rtl/soc.v` into cycle-accurate whole-machine executables for
 - The 64-bit, 32-bit and 16-bit suites check the nucleus prompt, comments and disk blocks loaded as source, clipping regions, every drawing primitive, the TIFF reader and the Atkinson dither against pixel-exact C models.
 - Desktop tests drive scripted keyboard and pointer sessions against expected screen bitmaps and check Shufflepuck Cantina frame by frame against a pixel-exact C model (`test/game_test.c`).
 - Each of the three assembly kernels runs 8,000 differential test cases against `vm.c`, boots the prebuilt desktop on QEMU for screen checks, and boots again from only its 4KB ROM and a floppy to verify self-hosted compilation of the desktop and menu applications.
-- The Verilog CPU and `rtl/soc.v` run the differential test cases, a typed Forth session, millisecond clock checks, wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`), full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`), and an SDL2 raster, mouse and PS/2 keyboard desktop self-test (`verilog-sdl-64`, `verilog-sdl-16`).
+- The 40-pin peripheral station ULAs (`rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v`, `rtl/ula_ring_io.v` and `rtl/ula_periph.v`) verify differential cases, nucleus sessions and universal 2KB Forth ROM operation across RS-232 UART, 19-wire Shugart SA850 MFM floppy, PS/2 keyboard, 5-wire quadrature mouse and live `OP_POKE`/`OP_CALL` `2114A` RAM hot-patching (`verilog-rom-ula-hf8`, `verilog-cases-ula-periph`, `verilog-session-ula-periph`, `verilog-rom-ula-periph`).
+- The Verilog CPU, the 4-, 8- and 16-slice 40-pin ULA CPUs (`verilog-cases-ula-c16`, `verilog-cases-ula-c32`, `verilog-cases-ula-c64`), `rtl/soc.v` and `rtl/soc_ula.v` run the differential test cases, typed Forth sessions (`verilog-session-ula-c16`, `verilog-session-ula-c32`, `verilog-session-ula-c64`), millisecond clock checks (`verilog-ula-clock-16`), wire-level raster scanout comparisons against `vm.c` (`verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`, `verilog-ula-video-16`, `verilog-ula-video-16-div13`), diskless bare-ROM serial loading over the ring (`verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-ula-ipl-16`), full bare-ROM cold boot of the desktop over the ring disk with PS/2 keyboard typing, block writeback and 5-wire quadrature mouse window dragging (`verilog-desktop-ring`, `verilog-desktop-ring-16`, `verilog-ula-desktop-16`), and an SDL2 raster, mouse and PS/2 keyboard desktop self-test (`verilog-sdl-64`, `verilog-sdl-16`, `verilog-ula-sdl-16`).
 - `kernel_test` verifies that every word in the kernel ROM is reachable.
 
 `MODEL.md` specifies the machine. Every test checks the assembly kernels and the Verilog against `vm.c`. `CLAUDE.md` documents the profiling and code-size report targets (`profile`, `peephole`, `pairs`, `phrases`, `subtracts` and `examine`).
-
-## Status
-
-`rtl/soc.v` wraps the CPU, memory, millisecond clock, monochrome raster video scanout (`hsync`, `vsync`, `vde` and `vid_px`), and the 16-bit parcel ring with UART terminal, block disk, PS/2 Set-2 keyboard and 5-wire quadrature mouse stations (`forth/ring.fs`, `forth/ring-disk.fs`, `forth/virtio-input.fs`). Parameters select the cell width, memory size, memory latency, `SINGLE_PORT` contention and `HF_KROM`. `verilog-demo` and `verilog-demo-boot-16` run `rtl/soc.v` interactively in Verilator with SDL2 video, keyboard, mouse and disk I/O. `synth` places and routes `rtl/soc.v` for an ECP5 FPGA and reports the achieved clock frequency.
-
-A physical build still requires pin constraints and a board (or FPGA carrier, level shifters and drive interface) to wire `rtl/soc.v` to physical memory, a monitor, storage media, a PS/2 keyboard and a quadrature mouse.
 
 ## History
 
@@ -446,7 +476,8 @@ Hexaforth started in 2020 to test whether a virtual machine with unencoded contr
 | `DESKTOP.md` | user guide and programming guide for the desktop |
 | `doc/boot.md` | how the machine starts from its 4KB ROM and compiles the desktop and applications from disk |
 | `doc/disk.md` | block 0's labelled file index across multiple 8-inch floppies |
-| `doc/hardware.md` | 1980-era hardware realization: stack RAMs, pin counts, bit-slices, gate arrays vs TTL, and device controllers |
+| `doc/hardware.md` | 1979 to 1985 hardware realization: stack SRAMs, 40-pin package limits, under-1,000-gate bit-slice and peripheral ULAs, component and mask costs, and the 2-bit parcel ring |
+| `doc/counterfactual_history.md` | 1978 to 1985 historical and economic context: CISC and microcode traps, Alto and Forth control-word roots, live RAM decompilation, the three-stage TTL-to-ULA-to-CMOS path, and width-free software migration |
 | `doc/superoptimizations.md` | instruction sequences shortened by hand and by `bench/shorter.c` |
 | `CLAUDE.md` | build, test and measurement targets, repository layout, and development rules |
 | commit history | what each commit changed, why, and its measured cost or saving |

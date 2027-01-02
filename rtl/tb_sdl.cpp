@@ -13,8 +13,20 @@
 
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
+#ifdef TOP_ULA
+#include "Vsoc_ula.h"
+#include "Vsoc_ula___024root.h"
+typedef Vsoc_ula TopSoc;
+#define SOC_SYM(field) soc_ula__DOT__##field
+#else
 #include "Vsoc.h"
 #include "Vsoc___024root.h"
+typedef Vsoc TopSoc;
+#define SOC_SYM(field) soc__DOT__##field
+#endif
+#ifndef CLK_DIV
+#define CLK_DIV 1
+#endif
 
 #include <csignal>
 #include <cstdint>
@@ -180,7 +192,7 @@ struct MouseBtn {
 };
 
 struct SdlMachine {
-    Vsoc top;
+    TopSoc top;
     uint64_t cycles = 0;
 
     std::deque<uint8_t> uart_rx;
@@ -191,8 +203,11 @@ struct SdlMachine {
     std::vector<std::vector<uint8_t>> disks;
     std::vector<std::string> disk_paths;
     bool disk0_dirty = false;
+    uint32_t cached_disk_key = 0xFFFFFFFFu;
+    uint16_t cached_disk_blocks = 0;
+    uint16_t cached_disk_rdata = 0;
 
-    uint64_t sim_hz = (uint64_t)MSEC * 1000ull;
+    uint64_t sim_hz = (uint64_t)MSEC * 1000ull * (uint64_t)CLK_DIV;
     uint64_t disk_word_rate = 0;
     uint64_t disk_acc = 0;
     bool disk_word_ready = false;
@@ -212,7 +227,7 @@ struct SdlMachine {
     int hw_x = 0, hw_y = 0;
     int live_tx = 0, live_ty = 0;
     int mouse_div = 0;
-    int mouse_quiet = 32;
+    int mouse_quiet = 32 * CLK_DIV;
     int step_burst = 0;
     int btn_hold = 0;
     std::deque<MouseBtn> btn_q;
@@ -234,6 +249,9 @@ struct SdlMachine {
     uint64_t frames_scanned = 0;
     uint64_t scanned_words = 0;
     uint64_t scan_mismatches = 0;
+    int crt_row = 0;
+    int crt_col = 0;
+    bool crt_in_row = false;
 
     SdlMachine()
         : scan_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu),
@@ -278,8 +296,8 @@ struct SdlMachine {
             uint64_t cell = 0;
             for (size_t b = 0; b < cb; b++)
                 cell |= (uint64_t)bytes[i * cb + b] << (8 * b);
-            top.rootp->soc__DOT__mem__DOT__m[i] =
-                (decltype(top.rootp->soc__DOT__mem__DOT__m[0]))cell;
+            top.rootp->SOC_SYM(mem__DOT__m)[i] =
+                (decltype(top.rootp->SOC_SYM(mem__DOT__m)[0]))cell;
         }
         return true;
     }
@@ -304,6 +322,7 @@ struct SdlMachine {
             disks.push_back(std::move(img));
             disk_paths.push_back(path);
         }
+        cached_disk_key = 0xFFFFFFFFu;
         return true;
     }
 
@@ -319,18 +338,29 @@ struct SdlMachine {
 
     void reset() {
         top.rst = 1;
-        top.clk = 0;  top.eval();
-        top.clk = 1;  top.eval();
+        for (int i = 0; i < CLK_DIV + 1; i++) {
+            top.clk = 0;  top.eval();
+            top.clk = 1;  top.eval();
+        }
         top.rst = 0;
         cycles = 0;
+        crt_row = 0;
+        crt_col = 0;
+        crt_in_row = false;
     }
+
+#ifdef TOP_ULA
+    static const int MOUSE_STEP = 64;
+#else
+    static const int MOUSE_STEP = 16;
+#endif
 
     static int to_hw_axis(int p, int span) {
         if (p < 0) p = 0;
         if (p >= span) p = span - 1;
-        int t = ((p * 32768 + span - 1) / span + 15) & ~15;
+        int t = ((p * 32768 + span - 1) / span + (MOUSE_STEP - 1)) & ~(MOUSE_STEP - 1);
         if (t < 0) t = 0;
-        if (t > 32752) t = 32752;
+        if (t > 32768 - MOUSE_STEP) t = 32768 - MOUSE_STEP;
         return t;
     }
 
@@ -360,7 +390,7 @@ struct SdlMachine {
             ps2_bits[10] = 1;
             ps2_bit_idx = 0;
             ps2_phase = 0;
-            ps2_timer = 16;
+            ps2_timer = 16 * CLK_DIV;
             ps2_active = true;
             top.ps2_data = ps2_bits[0];
             top.ps2_clk = 1;
@@ -370,21 +400,21 @@ struct SdlMachine {
         ps2_phase++;
         if (ps2_phase == 1) {
             top.ps2_clk = 0;
-            ps2_timer = 16;
+            ps2_timer = 16 * CLK_DIV;
         } else if (ps2_phase == 2) {
             top.ps2_clk = 1;
-            ps2_timer = 16;
+            ps2_timer = 16 * CLK_DIV;
         } else if (ps2_phase == 3) {
             ps2_bit_idx++;
             if (ps2_bit_idx < 11) {
                 ps2_phase = 0;
                 top.ps2_data = ps2_bits[ps2_bit_idx];
-                ps2_timer = 16;
+                ps2_timer = 16 * CLK_DIV;
             } else {
                 ps2_phase = 4;
                 top.ps2_data = 1;
                 top.ps2_clk = 1;
-                ps2_timer = 48;
+                ps2_timer = 48 * CLK_DIV;
             }
         } else {
             ps2_active = false;
@@ -393,20 +423,24 @@ struct SdlMachine {
 
     void step_mouse() {
         static const int GRAY[4] = {0, 1, 3, 2};
-        if (btn_hold > 0) {
-            btn_hold--;
-            return;
-        }
+        if (btn_hold > 0) btn_hold--;
         int gx = btn_q.empty() ? live_tx : btn_q.front().tx;
         int gy = btn_q.empty() ? live_ty : btn_q.front().ty;
         if (hw_x == gx && hw_y == gy) {
             step_burst = 0;
-            if (!btn_q.empty() && mouse_quiet >= 16) {
+#ifdef TOP_ULA
+            const int quiet_want = 6000 * CLK_DIV;
+            const int hold_want  = 24000 * CLK_DIV;
+#else
+            const int quiet_want = 16 * CLK_DIV;
+            const int hold_want  = 96 * CLK_DIV;
+#endif
+            if (!btn_q.empty() && btn_hold == 0 && mouse_quiet >= quiet_want) {
                 top.m_btn = btn_q.front().down ? 1 : 0;
                 btn_q.pop_front();
-                btn_hold = 96;
+                btn_hold = hold_want;
                 mouse_quiet = 0;
-            } else if (mouse_quiet < 32) {
+            } else if (mouse_quiet < quiet_want * 2) {
                 mouse_quiet++;
             }
             return;
@@ -416,35 +450,45 @@ struct SdlMachine {
         if (hw_x != gx) {
             int dir = (gx > hw_x) ? 1 : -1;
             qx_phase = (qx_phase + dir) & 3;
-            hw_x += dir * 16;
+            hw_x += dir * MOUSE_STEP;
             top.mx_a = (GRAY[qx_phase] >> 1) & 1;
             top.mx_b = GRAY[qx_phase] & 1;
         }
         if (hw_y != gy) {
             int dir = (gy > hw_y) ? 1 : -1;
             qy_phase = (qy_phase + dir) & 3;
-            hw_y += dir * 16;
+            hw_y += dir * MOUSE_STEP;
             top.my_a = (GRAY[qy_phase] >> 1) & 1;
             top.my_b = GRAY[qy_phase] & 1;
         }
         step_burst++;
+#ifdef TOP_ULA
+        mouse_div = 1200 * CLK_DIV;
+#else
         if (step_burst >= 32) {
             step_burst = 0;
-            mouse_div = 14;
+            mouse_div = 14 * CLK_DIV;
         } else {
-            mouse_div = 6;
+            mouse_div = 6 * CLK_DIV;
         }
+#endif
     }
 
     void update_disk_inputs() {
-        size_t drv = (top.disk_blk >> 12) & 15;
-        size_t blk = top.disk_blk & 0xfff;
-        top.disk_blocks = (drv < disks.size()) ? (uint16_t)(disks[drv].size() / DISK_BLOCK) : 0;
-        size_t off = blk * DISK_BLOCK + (size_t)top.disk_word * 2;
-        uint16_t w = 0;
-        if (drv < disks.size() && off + 1 < disks[drv].size())
-            w = (uint16_t)(disks[drv][off] | (disks[drv][off + 1] << 8));
-        top.disk_rdata = w;
+        uint32_t key = ((uint32_t)top.disk_blk << 16) | (uint32_t)top.disk_word;
+        if (key != cached_disk_key) {
+            cached_disk_key = key;
+            size_t drv = (top.disk_blk >> 12) & 15;
+            size_t blk = top.disk_blk & 0xfff;
+            cached_disk_blocks = (drv < disks.size()) ? (uint16_t)(disks[drv].size() / DISK_BLOCK) : 0;
+            size_t off = blk * DISK_BLOCK + (size_t)top.disk_word * 2;
+            uint16_t w = 0;
+            if (drv < disks.size() && off + 1 < disks[drv].size())
+                w = (uint16_t)(disks[drv][off] | (disks[drv][off + 1] << 8));
+            cached_disk_rdata = w;
+        }
+        top.disk_blocks = cached_disk_blocks;
+        top.disk_rdata = cached_disk_rdata;
         if (disk_word_rate == 0 || disk_word_rate >= sim_hz) {
             top.disk_rvalid = 1;
         } else {
@@ -453,7 +497,7 @@ struct SdlMachine {
     }
 
     void step() {
-        step_ps2();
+        if (ps2_active || !ps2_q.empty()) step_ps2();
         step_mouse();
 
         top.tx_ready = 1;
@@ -461,10 +505,14 @@ struct SdlMachine {
         top.rx_data  = uart_rx.empty() ? 0 : uart_rx.front();
 
         update_disk_inputs();
+        uint16_t blk0 = top.disk_blk, word0 = top.disk_word;
+        uint8_t rd0 = top.disk_rd;
         top.clk = 0;
         top.eval();
-        update_disk_inputs();
-        top.eval();
+        if (top.disk_blk != blk0 || top.disk_word != word0 || top.disk_rd != rd0) {
+            update_disk_inputs();
+            top.eval();
+        }
 
         bool rd_now = top.disk_rd != 0;
         uint16_t word_now = top.disk_word;
@@ -479,6 +527,7 @@ struct SdlMachine {
                 disks[0][off]     = (uint8_t)(top.disk_wdata & 0xff);
                 disks[0][off + 1] = (uint8_t)((top.disk_wdata >> 8) & 0xff);
                 disk0_dirty = true;
+                cached_disk_key = 0xFFFFFFFFu;
             }
         }
 
@@ -493,24 +542,28 @@ struct SdlMachine {
         }
         if (top.rx_ready && !uart_rx.empty()) uart_rx.pop_front();
 
-        bool we_now     = top.rootp->soc__DOT__we != 0;
-        size_t waddr_now = (size_t)top.rootp->soc__DOT__waddr & (CELLS - 1);
-        bool vreq_now   = top.rootp->soc__DOT__vreq != 0;
-        int  vy_now     = top.rootp->soc__DOT__video__DOT__vy;
-        int  col_now    = top.rootp->soc__DOT__video__DOT__hx >> LOGW;
-        int  vs_prev    = top.vsync;
+        bool we_now      = top.rootp->SOC_SYM(we) != 0;
+        size_t waddr_now = (size_t)top.rootp->SOC_SYM(waddr) & (CELLS - 1);
+        int  vs_prev     = top.vsync;
+#ifdef TOP_ULA
+        bool polled      = top.rootp->soc_ula__DOT__key_polled != 0;
+#else
+        bool vreq_now    = top.rootp->soc__DOT__vreq != 0;
+        int  vy_now      = top.rootp->soc__DOT__video__DOT__vy;
+        int  col_now     = top.rootp->soc__DOT__video__DOT__hx >> LOGW;
         uint64_t expected_vword = 0;
         if (vreq_now && vy_now >= 0 && vy_now < DISP_H && col_now >= 0 && col_now < (DISP_W / W)) {
             size_t cidx = ((size_t)DISP_BASE + (size_t)vy_now * (DISP_W / W) + (size_t)col_now) & (CELLS - 1);
             expected_vword = (uint64_t)top.rootp->soc__DOT__mem__DOT__m[cidx];
         }
-        bool cpu_ready  = top.rootp->soc__DOT__cpu__DOT__ready != 0;
-        bool cpu_a_ok   = top.rootp->soc__DOT__cpu__DOT__a_ok != 0;
-        uint16_t cpu_ins = top.rootp->soc__DOT__cpu__DOT__ins;
-        uint64_t cpu_in  = (uint64_t)top.rootp->soc__DOT__cpu__DOT__in_ctl;
-        bool polled     = cpu_ready && cpu_a_ok &&
-                          ((cpu_ins & 0xe0f0u) == 0x60f0u) &&
-                          (cpu_in == 0xe0u || cpu_in == 0xe1u);
+        bool cpu_ready   = top.rootp->SOC_SYM(cpu__DOT__ready) != 0;
+        bool cpu_a_ok    = top.rootp->SOC_SYM(cpu__DOT__a_ok) != 0;
+        uint16_t cpu_ins = top.rootp->SOC_SYM(cpu__DOT__ins);
+        uint64_t cpu_in  = (uint64_t)top.rootp->SOC_SYM(cpu__DOT__in_ctl);
+        bool polled      = cpu_ready && cpu_a_ok &&
+                           ((cpu_ins & 0xe0f0u) == 0x60f0u) &&
+                           (cpu_in == 0xe0u || cpu_in == 0xe1u);
+#endif
 
         top.clk = 1;
         top.eval();
@@ -543,6 +596,30 @@ struct SdlMachine {
             (void)word_now;
         }
 
+#ifdef TOP_ULA
+        if (top.vde) {
+            if (!crt_in_row) { crt_in_row = true; crt_col = 0; }
+            if (crt_row < DISP_H && crt_col < DISP_W)
+                scan_fb[(size_t)crt_row * DISP_W + (size_t)crt_col] =
+                    top.vid_px ? 0xFF000000u : 0xFFFFFFFFu;
+            crt_col++;
+        } else if (crt_in_row) {
+            crt_in_row = false;
+            if (crt_col != DISP_W) scan_mismatches++;
+            crt_row++;
+        }
+        vsync_rose = (!vs_prev && top.vsync);
+        if (vsync_rose) {
+            if (frames_scanned > 0 && crt_row != DISP_H) scan_mismatches++;
+            crt_row = 0;
+            crt_in_row = false;
+            crt_fb = scan_fb;
+            frames_scanned++;
+            quiescent_frame_seen = !disp_written_in_frame;
+            disp_written_in_frame = false;
+            if (raw_crt) frame_ready = true;
+        }
+#else
         if (vreq_now && vy_now >= 0 && vy_now < DISP_H && col_now >= 0 && col_now < (DISP_W / W)) {
             uint64_t word = (uint64_t)top.rootp->soc__DOT__vdata;
             if (word != expected_vword) scan_mismatches++;
@@ -559,6 +636,7 @@ struct SdlMachine {
             disp_written_in_frame = false;
             if (raw_crt) frame_ready = true;
         }
+#endif
         if (!raw_crt && polled && disp_dirty && (cycles - last_latch_cycle >= sim_hz / 256)) {
             last_latch_cycle = cycles;
             disp_dirty = false;
@@ -573,7 +651,7 @@ struct SdlMachine {
             uint32_t *row = &shown_fb[(size_t)y * DISP_W];
             size_t base = (size_t)DISP_BASE + (size_t)y * stride;
             for (int col = 0; col < stride; col++) {
-                uint64_t word = (uint64_t)top.rootp->soc__DOT__mem__DOT__m[(base + col) & (CELLS - 1)];
+                uint64_t word = (uint64_t)top.rootp->SOC_SYM(mem__DOT__m)[(base + col) & (CELLS - 1)];
                 for (int b = 0; b < W; b++)
                     row[col * W + b] = ((word >> b) & 1u) ? 0xFF000000u : 0xFFFFFFFFu;
             }
@@ -608,14 +686,19 @@ static void map_window_xy(SDL_Window *win, int wx, int wy, int &lx, int &ly) {
 
 static void update_window_title(SDL_Window *win, double mhz, bool rom_only, bool raw_crt) {
     char title[160];
+#ifdef TOP_ULA
+    const char *kind = "hexaforth 1979 ULA";
+#else
+    const char *kind = "hexaforth Verilog";
+#endif
     if (mhz > 0.0)
-        snprintf(title, sizeof title, "hexaforth Verilog (%d-bit, %dx%d, %.2g MHz%s%s)",
-                 W, DISP_W, DISP_H, mhz,
+        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, %.3g MHz%s%s)",
+                 kind, W, DISP_W, DISP_H, mhz,
                  rom_only ? ", ROM boot" : "",
                  raw_crt ? ", raw CRT [F12]" : "");
     else
-        snprintf(title, sizeof title, "hexaforth Verilog (%d-bit, %dx%d, unthrottled%s%s)",
-                 W, DISP_W, DISP_H,
+        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, unthrottled%s%s)",
+                 kind, W, DISP_W, DISP_H,
                  rom_only ? ", ROM boot" : "",
                  raw_crt ? ", raw CRT [F12]" : "");
     SDL_SetWindowTitle(win, title);
@@ -749,7 +832,7 @@ int main(int argc, char **argv) {
     SdlMachine *m = new SdlMachine;
     m->raw_crt = raw_crt;
     if (selftest) m->echo_stdout = false;
-    if (mhz > 0.0) m->sim_hz = (uint64_t)(mhz * 1000000.0);
+    if (mhz > 0.0) m->sim_hz = (uint64_t)(mhz * 1000000.0 * (double)CLK_DIV);
     if (disk_kbps > 0.0) m->disk_word_rate = (uint64_t)(disk_kbps * 512.0);
     if (!m->load_hex(image_path, rom_only)) return 2;
     if (!m->load_disks(disks_spec)) return 2;
@@ -803,12 +886,16 @@ int main(int argc, char **argv) {
     if (!selftest) setup_tty();
 
     m->reset();
+#ifdef TOP_ULA
+    if (!selftest) m->top.rootp->soc_ula__DOT__boot_log = 1;
+#endif
 
     if (selftest) {
         // Boot to desktop, wait for two scanned-out vsync frames, exercise
         // SDL mouse + SDL PS/2 keyboard events through SDL_PollEvent, and
         // halt cleanly.
         int phase = 0;
+        int ctrl_q_sent = 0;
         std::vector<uint32_t> snap;
         long bar_ink = 0;
         long mismatch = 0;
@@ -816,12 +903,22 @@ int main(int argc, char **argv) {
         uint64_t phase_at = 0;
         uint64_t phase_frames = 0;
 
-        while (!g_quit && !m->top.halted && m->cycles < 120000000ull) {
-            for (int i = 0; i < 4000 && !m->top.halted; i++) {
+#ifdef TOP_ULA
+        const uint64_t max_self_cycles = 160000000ull * CLK_DIV;
+        const uint64_t ctrl_q_wait     = 1500000ull * CLK_DIV;
+        const uint64_t settle_min      = 24000000ull * CLK_DIV;
+#else
+        const uint64_t max_self_cycles = 120000000ull * CLK_DIV;
+        const uint64_t ctrl_q_wait     = 400000ull * CLK_DIV;
+        const uint64_t settle_min      = 0;
+#endif
+        while (!g_quit && !m->top.halted && m->cycles < max_self_cycles) {
+            for (int i = 0; i < 4000 * CLK_DIV && !m->top.halted; i++) {
                 m->step();
                 if (phase == 1 && m->vsync_rose &&
                     m->frames_scanned >= phase_frames + 3 &&
-                    (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull))
+                    m->cycles - phase_at >= settle_min &&
+                    (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull * CLK_DIV))
                     break;
             }
             handle_sdl_events(*m, win, mhz, rom_only);
@@ -834,13 +931,19 @@ int main(int argc, char **argv) {
                 SDL_RenderPresent(ren);
             }
 
+#ifdef TOP_ULA
+            const uint64_t click_wait = 2500000ull * CLK_DIV;
+#else
+            const uint64_t click_wait = 600000ull * CLK_DIV;
+#endif
             if (phase == 0 && m->console_log.find("desktop\r\n") != std::string::npos) {
                 phase = 1;
                 phase_at = m->cycles;
                 phase_frames = m->frames_scanned;
             } else if (phase == 1 && m->vsync_rose &&
                        m->frames_scanned >= phase_frames + 3 &&
-                       (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull)) {
+                       m->cycles - phase_at >= settle_min &&
+                       (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull * CLK_DIV)) {
                 m->latch_coherent();
                 for (int y = 0; y < DISP_H; y++) {
                     for (int x = 0; x < DISP_W; x++) {
@@ -849,7 +952,7 @@ int main(int argc, char **argv) {
                         int got = (got_crt == 0xFF000000u) ? 1 : 0;
                         if (y < 20 && got) bar_ink++;
                         size_t cidx = (size_t)DISP_BASE + (size_t)y * (DISP_W / W) + (size_t)(x / W);
-                        uint64_t cell = (uint64_t)m->top.rootp->soc__DOT__mem__DOT__m[cidx & (CELLS - 1)];
+                        uint64_t cell = (uint64_t)m->top.rootp->SOC_SYM(mem__DOT__m)[cidx & (CELLS - 1)];
                         int want = (int)((cell >> (x % W)) & 1u);
                         if (got != want || got_crt != got_coh) mismatch++;
                     }
@@ -861,24 +964,36 @@ int main(int argc, char **argv) {
                 phase = 2;
                 phase_at = m->cycles;
                 phase_frames = m->frames_scanned;
-            } else if (phase == 2 && m->cycles - phase_at >= 600000ull &&
+            } else if (phase == 2 && m->cycles - phase_at >= click_wait &&
                        m->frames_scanned >= phase_frames + 3) {
                 for (size_t i = 0; i < m->crt_fb.size(); i++)
                     if (m->crt_fb[i] != snap[i]) moved_px++;
                 push_sdl_key(SDL_SCANCODE_LCTRL, true);
-                for (int k = 0; k < 8; k++) {
-                    push_sdl_key(SDL_SCANCODE_Q, true);
-                    push_sdl_key(SDL_SCANCODE_Q, false);
-                }
-                push_sdl_key(SDL_SCANCODE_LCTRL, false);
+                ctrl_q_sent = 0;
                 phase = 3;
                 phase_at = m->cycles;
-            } else if (phase == 3 && m->cycles - phase_at >= 4000000ull) {
+            } else if (phase == 3 && m->cycles - phase_at >= ctrl_q_wait) {
+                if (ctrl_q_sent < 8) {
+                    push_sdl_key(SDL_SCANCODE_Q, true);
+                    push_sdl_key(SDL_SCANCODE_Q, false);
+                    ctrl_q_sent++;
+                    phase_at = m->cycles;
+                } else {
+                    push_sdl_key(SDL_SCANCODE_LCTRL, false);
+                    phase = 4;
+                    phase_at = m->cycles;
+                }
+            } else if (phase == 4 && m->cycles - phase_at >= 1000000ull * CLK_DIV) {
                 const char *cmd = "17 5 * .\rbye\r";
                 for (const char *p = cmd; *p; p++) m->uart_rx.push_back((uint8_t)*p);
-                phase = 4;
+                phase = 5;
             }
         }
+#ifdef TOP_ULA
+        if (m->top.halted) {
+            for (int i = 0; i < 8000 * CLK_DIV; i++) m->step();
+        }
+#endif
 
         bool ok = m->top.halted && mismatch == 0 && bar_ink > 100 && moved_px > 100 &&
                   m->console_log.find("85  ok") != std::string::npos;
@@ -900,9 +1015,9 @@ int main(int argc, char **argv) {
     // 256-cycle fine-grained governor (matching baremetal/hexaforth.S -DIPS),
     // polling events and presenting frames at most 60 times a second.
     const uint64_t perf_hz = SDL_GetPerformanceFrequency();
-    const uint64_t gov_cycles = 256;
+    const uint64_t gov_cycles = 256ull * CLK_DIV;
     const double gov_ticks_f = (mhz > 0.0)
-        ? ((double)gov_cycles * (double)perf_hz / (mhz * 1000000.0))
+        ? (256.0 * (double)perf_hz / (mhz * 1000000.0))
         : 0.0;
     double next_tick_f = (double)SDL_GetPerformanceCounter();
     uint64_t last_poll_tick = SDL_GetPerformanceCounter();

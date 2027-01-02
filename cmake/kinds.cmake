@@ -54,7 +54,7 @@ endfunction()
 # built.  test_cases.fs is made here, and only its own image needs it:
 # that image is of cross.fs, the machine and the tests, and no other file.
 file(GLOB FORTH_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/forth/*.fs)
-list(FILTER FORTH_SOURCES EXCLUDE REGEX "/test_cases\\.fs$")
+list(FILTER FORTH_SOURCES EXCLUDE REGEX "/(test_cases|periph|periph8)\\.fs$")
 
 # cross.fs asks the machine which instructions do the work of which
 # (util/fuse.h, which has vm.c in it), through gforth's C interface.  So an

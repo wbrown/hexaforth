@@ -677,4 +677,123 @@ if(16 IN_LIST MACHINES)
     get_property(SCANOUT_KEPT GLOBAL PROPERTY SCANOUT_KEPT)
     add_custom_target(scanout-figures DEPENDS ${SCANOUT_FIGURES})
     figures(bench-scanout SCANOUT)
+
+    # The 1979 40-pin bit-sliced ULA workstation board (rtl/soc_ula.v:
+    # 4 x ula_slice4, 1 x ula_ctrl, 8 x 2148 stack SRAMs, 4 x 74LS193 stack
+    # counters, 74S373 address latches, single-port 128KB memory, ula_video,
+    # ula_ring_host and 10-pin 2-bit parcel ring) plus uncontended 16-bit and
+    # 32-bit bit-sliced CPU drawing figures: bench-ula.
+    function(ula_cpu_draw_bench NAME LABEL)
+        string(REGEX MATCH "CELL_BITS=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
+        set(CELL ${CMAKE_MATCH_1})
+        string(REGEX MATCH "ADDR_BITS=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
+        set(ADDR ${CMAKE_MATCH_1})
+        set(B ${BB}/ula-cpu-${NAME})
+        set(NUC ${BUILD}/${NAME}/nuc.hex)
+        add_custom_command(
+                OUTPUT            ${B}/tb_ula
+                COMMAND           ${MKDIR} ${B}
+                COMMAND           ${VERILATED} -CFLAGS "-DW=${CELL} -DAB=${ADDR} -DMSEC=${RTL_MSEC}"
+                                    --cc ula_slice4.v ula_ctrl.v ttl_parts.v --top-module ula_test_board -GW=${CELL}
+                                    --exe ${RTL}/tb_ula.cpp --Mdir ${B}/cpu -o ../tb_ula --build -j 4 > ${B}/tb_ula.log 2>&1
+                WORKING_DIRECTORY ${RTL}
+                COMMENT           "The ${CELL}-bit 40-pin ULA CPU benchmark binary (${B}/tb_ula.log)"
+                DEPENDS           rtl/ula_slice4.v rtl/ula_ctrl.v rtl/ttl_parts.v rtl/tb_ula.cpp
+                VERBATIM)
+        set(JD ${B}/draw)
+        add_custom_command(
+                OUTPUT            ${JD}.txt
+                COMMAND           ${B}/tb_ula run ${NUC} ${BENCH_DISKS} ${JD}.mem < ${BENCH}/draw.fs > ${JD}.out 2> ${JD}.err
+                COMMAND           hexaforth ${NUC} ${BENCH_DISKS} ${JD}.vm < ${BENCH}/draw.fs > ${JD}.vm.out 2>&1
+                COMMAND           bench_check ${NUC} display ${JD}.vm ${JD}.mem ${JD}.err draw "${LABEL}" text fills scrolls
+                                    > ${JD}.txt 2> ${JD}.check
+                COMMAND           ${REMOVE} ${JD}.mem ${JD}.vm
+                DEPENDS           ${B}/tb_ula ${BENCH_DISK_FILES} bench_check
+                                  hexaforth machine-${NAME} ${NUC} bench/draw.fs
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY ULA_FIGURES ${JD}.txt)
+        set_property(GLOBAL APPEND PROPERTY ULA_KEPT
+                     COMMAND ${KEEP} ula-cpu-draw-${NAME} ${NUC} ${JD}.txt ${BENCH}/draw.fs)
+    endfunction()
+
+    function(ula_board_bench TAG LABEL DIV_VAL PIX_VAL MSEC_CLK)
+        set(B ${BB}/ula-board-${TAG})
+        set(NUC ${BUILD}/ring-16/nuc.hex)
+        set(VM_NUC ${BUILD}/16/nuc.hex)
+        set(TOLD -CFLAGS "-DTOP_ULA -DCLK_DIV=${DIV_VAL} -DW=16 -DAB=16 -DLAT=1 -DMSEC=${MSEC_CLK} -DDISP_W=512 -DDISP_H=342 -DDISP_BASE=0x8000")
+        add_custom_command(
+                OUTPUT            ${B}/tb_soc ${B}/mem.hex
+                COMMAND           ${MKDIR} ${B}
+                COMMAND           memimage ${NUC} ${B} 16
+                COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
+                                    -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GPIX_DIV=${PIX_VAL} -GMSEC=${MSEC_CLK} -GINPUT=0
+                                    "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
+                                    --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
+                WORKING_DIRECTORY ${RTL}
+                COMMENT           "The 1979 40-pin ULA board benchmark ${TAG} (${B}/tb_soc.log)"
+                DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp memimage machine-ring-16 ${NUC}
+                                  periph8-rom ${RB}/ula-hf8/rom/mem.hex
+                VERBATIM)
+
+        set(JD ${B}/draw)
+        add_custom_command(
+                OUTPUT            ${JD}.txt
+                COMMAND           ${B}/tb_soc bench ${BENCH_DISKS} ${JD}.mem < ${BENCH}/draw.fs > ${JD}.out 2> ${JD}.err
+                COMMAND           hexaforth ${VM_NUC} ${BENCH_DISKS} ${JD}.vm < ${BENCH}/draw.fs > ${JD}.vm.out 2>&1
+                COMMAND           bench_check ${NUC} display ${JD}.vm ${JD}.mem ${JD}.err draw "${LABEL}" text fills scrolls
+                                    > ${JD}.txt 2> ${JD}.check
+                COMMAND           ${REMOVE} ${JD}.mem ${JD}.vm
+                DEPENDS           ${B}/tb_soc ${B}/mem.hex ${BENCH_DISK_FILES} bench_check
+                                  hexaforth machine-16 ${VM_NUC} bench/draw.fs
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY ULA_FIGURES ${JD}.txt)
+        set_property(GLOBAL APPEND PROPERTY ULA_KEPT
+                     COMMAND ${KEEP} ula-draw-${TAG} ${NUC} ${JD}.txt ${BENCH}/draw.fs)
+
+        set(JV ${B}/view)
+        add_custom_command(
+                OUTPUT            ${JV}.txt
+                COMMAND           ${CAT} ${BENCH}/pictures.fs ${BENCH}/view.fs ${BB}/asks-view-colour-own.fs > ${JV}.fs
+                COMMAND           ${COPY} ${BB}/system.img ${JV}.img
+                COMMAND           ${B}/tb_soc bench "${JV}.img,${PICTURES},${BB}/grays.img"
+                                    < ${JV}.fs > ${JV}.out 2> ${JV}.err
+                COMMAND           bench_check ${NUC} view ${PICTURE} own ${JV}.img ${JV}.out ${JV}.err
+                                    "view colour own" "${LABEL}" > ${JV}.txt 2> ${JV}.check
+                COMMAND           ${REMOVE} ${JV}.img
+                DEPENDS           ${B}/tb_soc ${B}/mem.hex ${BENCH_DISK_FILES} bench_check
+                                  bench/pictures.fs bench/view.fs picture ${PICTURE}
+                VERBATIM)
+        set_property(GLOBAL APPEND PROPERTY ULA_FIGURES ${JV}.txt)
+        set_property(GLOBAL APPEND PROPERTY ULA_KEPT
+                     COMMAND ${KEEP} ula-view-${TAG} ${NUC} ${JV}.txt ${JV}.fs)
+    endfunction()
+
+    ula_cpu_draw_bench(16 "16b 4xULA CPU")
+    if(32 IN_LIST MACHINES)
+        ula_cpu_draw_bench(32 "32b 8xULA CPU")
+    endif()
+    ula_board_bench(7m8hz "16b ULA 7.83MHz" 4  2 7834)
+    ula_board_bench(3m9hz "16b ULA 3.92MHz" 4  1 3917)
+    ula_board_bench(1m2hz "16b ULA 1.21MHz" 13 1 1205)
+    get_property(ULA_FIGURES GLOBAL PROPERTY ULA_FIGURES)
+    get_property(ULA_KEPT GLOBAL PROPERTY ULA_KEPT)
+    add_custom_target(ula-figures DEPENDS ${ULA_FIGURES})
+    figures(bench-ula ULA)
+
+    set(JB_ULA ${BB}/ula-boot-time)
+    add_custom_command(
+            OUTPUT            ${JB_ULA}.txt
+            COMMAND           ${MKDIR} ${BB}
+            COMMAND           ${COPY} ${BUILD}/ring-16/boot/desk.img ${JB_ULA}.img
+            COMMAND           ${RB}/ula-boot-16/tb_soc --boot-log desktop "${JB_ULA}.img,${PICTURES}"
+                                > ${JB_ULA}.txt 2> ${JB_ULA}.err
+            COMMAND           ${REMOVE} ${JB_ULA}.img
+            DEPENDS           verilog-ula-boot-16 ${RB}/ula-boot-16/tb_soc
+                              boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img pictures ${PICTURES}
+            VERBATIM)
+    add_custom_target(ula-boot-time
+            COMMAND           ${CAT} ${JB_ULA}.txt ${JB_ULA}.err
+            COMMAND           ${KEEP} ula-boot-time ${BUILD}/ring-16/boot/nuc.hex ${JB_ULA}.txt
+            DEPENDS           ${JB_ULA}.txt
+            VERBATIM)
 endif()

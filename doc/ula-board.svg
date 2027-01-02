@@ -1,0 +1,926 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 860" width="896" height="602" role="img" aria-label="1979 Hexaforth 16-bit 40-pin ULA workstation board and three 2-bit ring peripheral cards">
+  <defs>
+    <linearGradient id="pcbGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#185434"/>
+      <stop offset="100%" stop-color="#0f3822"/>
+    </linearGradient>
+    <linearGradient id="ulaBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#262b33"/>
+      <stop offset="100%" stop-color="#171a20"/>
+    </linearGradient>
+    <linearGradient id="dipBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22262c"/>
+      <stop offset="100%" stop-color="#15181c"/>
+    </linearGradient>
+    <linearGradient id="xtalGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e4ebf2"/>
+      <stop offset="100%" stop-color="#9aa7b5"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="1280" height="860" rx="14" fill="#0d131a"/>
+  <rect x="4" y="4" width="1272" height="852" rx="11" fill="none" stroke="#283646" stroke-width="1.5"/>
+  <text x="26" y="30" fill="#f0f6fc" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="15.2" font-weight="700">1979 Hexaforth 40-Pin Single-Layer-Metal ULA Workstation &amp; 2-Bit Ring Peripheral Cards</text>
+  <text x="26" y="49" fill="#9fb1c4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2">7 ULA masks (&lt;1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (14,916g total) • 128KB DRAM + 4KB ROM</text>
+  <line x1="760.0" y1="26" x2="778.0" y2="26" stroke="#e6b450" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="783.0" y="30" fill="#d5e0eb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.6">AD[15:0] Mux Bus</text>
+  <line x1="888.0" y1="26" x2="906.0" y2="26" stroke="#4ec9b0" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="911.0" y="30" fill="#d5e0eb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.6">CTL[10:0] / ALE</text>
+  <line x1="1012.0" y1="26" x2="1030.0" y2="26" stroke="#e07a5f" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="1035.0" y="30" fill="#d5e0eb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.6">DS/RS Stack SRAM</text>
+  <line x1="1140.0" y1="26" x2="1158.0" y2="26" stroke="#c586c0" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="1163.0" y="30" fill="#d5e0eb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.6">10p 2-Bit Ring</text>
+  <text x="1254" y="49" text-anchor="end" fill="#8ee3c8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2">3 Identical Strapped Cards • Shared 2KB 2716 Forth EPROM</text>
+  <rect x="22.0" y="68.0" width="752.0" height="764.0" rx="10" fill="url(#pcbGrad)" stroke="#3b7d56" stroke-width="2"/>
+  <rect x="27.0" y="73.0" width="742.0" height="754.0" rx="7" fill="none" stroke="#9ecbb0" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="35.0" cy="81.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="35.0" cy="81.0" r="2.6" fill="#111820"/>
+  <circle cx="761.0" cy="81.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="761.0" cy="81.0" r="2.6" fill="#111820"/>
+  <circle cx="35.0" cy="819.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="35.0" cy="819.0" r="2.6" fill="#111820"/>
+  <circle cx="761.0" cy="819.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="761.0" cy="819.0" r="2.6" fill="#111820"/>
+  <text x="48.0" y="86.0" fill="#e8f5ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">16-BIT WORKSTATION MAIN PCB (rtl/soc_ula.v)</text>
+  <text x="748.0" y="86.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.8">7 × 40p ULAs (6,618g) • 3.92 / 7.83 MHz</text>
+  <rect x="40.0" y="102.0" width="322.0" height="422.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="48.0" y="115.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">16-BIT BIT-SLICED CPU (4 × ULA-SLICE4 + 8 × 2148)</text>
+  <rect x="40.0" y="590.0" width="322.0" height="98.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="48.0" y="603.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">STACK COUNTERS &amp; DECODE (4 × 74LS193 + 74LS)</text>
+  <rect x="40.0" y="698.0" width="322.0" height="118.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="48.0" y="711.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CONTROL ULA &amp; PORT $C0 LATCH (ULA-CTRL + 2 × 74LS374)</text>
+  <rect x="408.0" y="102.0" width="348.0" height="124.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="416.0" y="115.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">ALE LATCHES &amp; 4KB FORTH ROM (3 × 74S373 + 2 × 2716)</text>
+  <rect x="408.0" y="236.0" width="348.0" height="288.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="416.0" y="249.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">128KB SINGLE-PORT RAM &amp; 512×342 VRAM (16 × 4164-15)</text>
+  <rect x="408.0" y="534.0" width="348.0" height="134.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="416.0" y="547.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CRT VIDEO &amp; CLOCK ULA (15.6672 MHz -&gt; 60.15 Hz)</text>
+  <rect x="408.0" y="678.0" width="348.0" height="138.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="416.0" y="691.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2-BIT PARCEL RING HOST ULA &amp; 2114A FIFO (STATION 0)</text>
+  <line x1="385" y1="132" x2="385" y2="786" stroke="#e6b450" stroke-width="4.5" stroke-linecap="round"/>
+  <line x1="396" y1="156" x2="396" y2="766" stroke="#4ec9b0" stroke-width="3.0" stroke-linecap="round"/>
+  <text transform="translate(377,472) rotate(-90)" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0" font-weight="700">AD[15:0] MULTIPLEXED BUS</text>
+  <line x1="218" y1="147.0" x2="385" y2="147.0" stroke="#e6b450" stroke-width="2.0" stroke-opacity="0.75"/>
+  <line x1="218" y1="179.0" x2="396" y2="179.0" stroke="#4ec9b0" stroke-width="1.6" stroke-opacity="0.75"/>
+  <line x1="218" y1="163.0" x2="300" y2="163.0" stroke="#e07a5f" stroke-width="2.4"/>
+  <line x1="136" y1="196.0" x2="136" y2="222.0" stroke="#8ee3c8" stroke-width="1.8" stroke-dasharray="2,2"/>
+  <line x1="218" y1="239.0" x2="385" y2="239.0" stroke="#e6b450" stroke-width="2.0" stroke-opacity="0.75"/>
+  <line x1="218" y1="271.0" x2="396" y2="271.0" stroke="#4ec9b0" stroke-width="1.6" stroke-opacity="0.75"/>
+  <line x1="218" y1="255.0" x2="300" y2="255.0" stroke="#e07a5f" stroke-width="2.4"/>
+  <line x1="136" y1="288.0" x2="136" y2="314.0" stroke="#8ee3c8" stroke-width="1.8" stroke-dasharray="2,2"/>
+  <line x1="218" y1="331.0" x2="385" y2="331.0" stroke="#e6b450" stroke-width="2.0" stroke-opacity="0.75"/>
+  <line x1="218" y1="363.0" x2="396" y2="363.0" stroke="#4ec9b0" stroke-width="1.6" stroke-opacity="0.75"/>
+  <line x1="218" y1="347.0" x2="300" y2="347.0" stroke="#e07a5f" stroke-width="2.4"/>
+  <line x1="136" y1="380.0" x2="136" y2="406.0" stroke="#8ee3c8" stroke-width="1.8" stroke-dasharray="2,2"/>
+  <line x1="218" y1="423.0" x2="385" y2="423.0" stroke="#e6b450" stroke-width="2.0" stroke-opacity="0.75"/>
+  <line x1="218" y1="455.0" x2="396" y2="455.0" stroke="#4ec9b0" stroke-width="1.6" stroke-opacity="0.75"/>
+  <line x1="218" y1="439.0" x2="300" y2="439.0" stroke="#e07a5f" stroke-width="2.4"/>
+  <line x1="385" y1="175.0" x2="416" y2="175.0" stroke="#e6b450" stroke-width="2.6"/>
+  <line x1="385" y1="345.0" x2="416" y2="345.0" stroke="#e6b450" stroke-width="2.6"/>
+  <line x1="385" y1="598.0" x2="416" y2="598.0" stroke="#e6b450" stroke-width="2.6"/>
+  <line x1="385" y1="742.0" x2="416" y2="742.0" stroke="#e6b450" stroke-width="2.6"/>
+  <line x1="396" y1="604" x2="416" y2="604" stroke="#4ec9b0" stroke-width="2.0"/>
+  <line x1="362" y1="644" x2="396" y2="644" stroke="#4ec9b0" stroke-width="2.0"/>
+  <line x1="218" y1="754" x2="385" y2="754" stroke="#e6b450" stroke-width="2.6"/>
+  <line x1="218" y1="766" x2="396" y2="766" stroke="#4ec9b0" stroke-width="2.6"/>
+  <g id="MAIN_SLICE_0">
+    <path fill="#c4cfd9" d="M62.15 130.40h3.20v3.6h-3.20zM62.15 192.00h3.20v3.6h-3.20z M69.65 130.40h3.20v3.6h-3.20zM69.65 192.00h3.20v3.6h-3.20z M77.15 130.40h3.20v3.6h-3.20zM77.15 192.00h3.20v3.6h-3.20z M84.65 130.40h3.20v3.6h-3.20zM84.65 192.00h3.20v3.6h-3.20z M92.15 130.40h3.20v3.6h-3.20zM92.15 192.00h3.20v3.6h-3.20z M99.65 130.40h3.20v3.6h-3.20zM99.65 192.00h3.20v3.6h-3.20z M107.15 130.40h3.20v3.6h-3.20zM107.15 192.00h3.20v3.6h-3.20z M114.65 130.40h3.20v3.6h-3.20zM114.65 192.00h3.20v3.6h-3.20z M122.15 130.40h3.20v3.6h-3.20zM122.15 192.00h3.20v3.6h-3.20z M129.65 130.40h3.20v3.6h-3.20zM129.65 192.00h3.20v3.6h-3.20z M137.15 130.40h3.20v3.6h-3.20zM137.15 192.00h3.20v3.6h-3.20z M144.65 130.40h3.20v3.6h-3.20zM144.65 192.00h3.20v3.6h-3.20z M152.15 130.40h3.20v3.6h-3.20zM152.15 192.00h3.20v3.6h-3.20z M159.65 130.40h3.20v3.6h-3.20zM159.65 192.00h3.20v3.6h-3.20z M167.15 130.40h3.20v3.6h-3.20zM167.15 192.00h3.20v3.6h-3.20z M174.65 130.40h3.20v3.6h-3.20zM174.65 192.00h3.20v3.6h-3.20z M182.15 130.40h3.20v3.6h-3.20zM182.15 192.00h3.20v3.6h-3.20z M189.65 130.40h3.20v3.6h-3.20zM189.65 192.00h3.20v3.6h-3.20z M197.15 130.40h3.20v3.6h-3.20zM197.15 192.00h3.20v3.6h-3.20z M204.65 130.40h3.20v3.6h-3.20zM204.65 192.00h3.20v3.6h-3.20z"/>
+  <rect x="52.0" y="134.0" width="166.0" height="58.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 52.0 158.8 A 4.2 4.2 0 0 1 52.0 167.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="58.5" cy="186.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="136.5" y="151.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U1 • ULA-SLICE4 #0</text>
+  <text x="136.5" y="166.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [3:0] • T,N,R,PC,A,B</text>
+  <text x="136.5" y="181.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  </g>
+  <g id="MAIN_2148_DS_0">
+    <path fill="#c4cfd9" d="M244.21 130.40h2.24v3.6h-2.24zM244.21 192.00h2.24v3.6h-2.24z M248.88 130.40h2.24v3.6h-2.24zM248.88 192.00h2.24v3.6h-2.24z M253.55 130.40h2.24v3.6h-2.24zM253.55 192.00h2.24v3.6h-2.24z M258.21 130.40h2.24v3.6h-2.24zM258.21 192.00h2.24v3.6h-2.24z M262.88 130.40h2.24v3.6h-2.24zM262.88 192.00h2.24v3.6h-2.24z M267.55 130.40h2.24v3.6h-2.24zM267.55 192.00h2.24v3.6h-2.24z M272.21 130.40h2.24v3.6h-2.24zM272.21 192.00h2.24v3.6h-2.24z M276.88 130.40h2.24v3.6h-2.24zM276.88 192.00h2.24v3.6h-2.24z M281.55 130.40h2.24v3.6h-2.24zM281.55 192.00h2.24v3.6h-2.24z"/>
+  <rect x="238.0" y="134.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 238.0 158.8 A 4.2 4.2 0 0 1 238.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="244.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="265.5" y="151.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="265.5" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="265.5" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">DS[3:0]</text>
+  </g>
+  <g id="MAIN_2148_RS_0">
+    <path fill="#c4cfd9" d="M306.21 130.40h2.24v3.6h-2.24zM306.21 192.00h2.24v3.6h-2.24z M310.88 130.40h2.24v3.6h-2.24zM310.88 192.00h2.24v3.6h-2.24z M315.55 130.40h2.24v3.6h-2.24zM315.55 192.00h2.24v3.6h-2.24z M320.21 130.40h2.24v3.6h-2.24zM320.21 192.00h2.24v3.6h-2.24z M324.88 130.40h2.24v3.6h-2.24zM324.88 192.00h2.24v3.6h-2.24z M329.55 130.40h2.24v3.6h-2.24zM329.55 192.00h2.24v3.6h-2.24z M334.21 130.40h2.24v3.6h-2.24zM334.21 192.00h2.24v3.6h-2.24z M338.88 130.40h2.24v3.6h-2.24zM338.88 192.00h2.24v3.6h-2.24z M343.55 130.40h2.24v3.6h-2.24zM343.55 192.00h2.24v3.6h-2.24z"/>
+  <rect x="300.0" y="134.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 300.0 158.8 A 4.2 4.2 0 0 1 300.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="306.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="327.5" y="151.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="327.5" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="327.5" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">RS[3:0]</text>
+  </g>
+  <g id="MAIN_SLICE_1">
+    <path fill="#c4cfd9" d="M62.15 222.40h3.20v3.6h-3.20zM62.15 284.00h3.20v3.6h-3.20z M69.65 222.40h3.20v3.6h-3.20zM69.65 284.00h3.20v3.6h-3.20z M77.15 222.40h3.20v3.6h-3.20zM77.15 284.00h3.20v3.6h-3.20z M84.65 222.40h3.20v3.6h-3.20zM84.65 284.00h3.20v3.6h-3.20z M92.15 222.40h3.20v3.6h-3.20zM92.15 284.00h3.20v3.6h-3.20z M99.65 222.40h3.20v3.6h-3.20zM99.65 284.00h3.20v3.6h-3.20z M107.15 222.40h3.20v3.6h-3.20zM107.15 284.00h3.20v3.6h-3.20z M114.65 222.40h3.20v3.6h-3.20zM114.65 284.00h3.20v3.6h-3.20z M122.15 222.40h3.20v3.6h-3.20zM122.15 284.00h3.20v3.6h-3.20z M129.65 222.40h3.20v3.6h-3.20zM129.65 284.00h3.20v3.6h-3.20z M137.15 222.40h3.20v3.6h-3.20zM137.15 284.00h3.20v3.6h-3.20z M144.65 222.40h3.20v3.6h-3.20zM144.65 284.00h3.20v3.6h-3.20z M152.15 222.40h3.20v3.6h-3.20zM152.15 284.00h3.20v3.6h-3.20z M159.65 222.40h3.20v3.6h-3.20zM159.65 284.00h3.20v3.6h-3.20z M167.15 222.40h3.20v3.6h-3.20zM167.15 284.00h3.20v3.6h-3.20z M174.65 222.40h3.20v3.6h-3.20zM174.65 284.00h3.20v3.6h-3.20z M182.15 222.40h3.20v3.6h-3.20zM182.15 284.00h3.20v3.6h-3.20z M189.65 222.40h3.20v3.6h-3.20zM189.65 284.00h3.20v3.6h-3.20z M197.15 222.40h3.20v3.6h-3.20zM197.15 284.00h3.20v3.6h-3.20z M204.65 222.40h3.20v3.6h-3.20zM204.65 284.00h3.20v3.6h-3.20z"/>
+  <rect x="52.0" y="226.0" width="166.0" height="58.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 52.0 250.8 A 4.2 4.2 0 0 1 52.0 259.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="58.5" cy="278.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="136.5" y="243.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U2 • ULA-SLICE4 #1</text>
+  <text x="136.5" y="258.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [7:4] • T,N,R,PC,A,B</text>
+  <text x="136.5" y="273.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  </g>
+  <g id="MAIN_2148_DS_1">
+    <path fill="#c4cfd9" d="M244.21 222.40h2.24v3.6h-2.24zM244.21 284.00h2.24v3.6h-2.24z M248.88 222.40h2.24v3.6h-2.24zM248.88 284.00h2.24v3.6h-2.24z M253.55 222.40h2.24v3.6h-2.24zM253.55 284.00h2.24v3.6h-2.24z M258.21 222.40h2.24v3.6h-2.24zM258.21 284.00h2.24v3.6h-2.24z M262.88 222.40h2.24v3.6h-2.24zM262.88 284.00h2.24v3.6h-2.24z M267.55 222.40h2.24v3.6h-2.24zM267.55 284.00h2.24v3.6h-2.24z M272.21 222.40h2.24v3.6h-2.24zM272.21 284.00h2.24v3.6h-2.24z M276.88 222.40h2.24v3.6h-2.24zM276.88 284.00h2.24v3.6h-2.24z M281.55 222.40h2.24v3.6h-2.24zM281.55 284.00h2.24v3.6h-2.24z"/>
+  <rect x="238.0" y="226.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 238.0 250.8 A 4.2 4.2 0 0 1 238.0 259.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="244.5" cy="278.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="265.5" y="243.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="265.5" y="258.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="265.5" y="273.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">DS[7:4]</text>
+  </g>
+  <g id="MAIN_2148_RS_1">
+    <path fill="#c4cfd9" d="M306.21 222.40h2.24v3.6h-2.24zM306.21 284.00h2.24v3.6h-2.24z M310.88 222.40h2.24v3.6h-2.24zM310.88 284.00h2.24v3.6h-2.24z M315.55 222.40h2.24v3.6h-2.24zM315.55 284.00h2.24v3.6h-2.24z M320.21 222.40h2.24v3.6h-2.24zM320.21 284.00h2.24v3.6h-2.24z M324.88 222.40h2.24v3.6h-2.24zM324.88 284.00h2.24v3.6h-2.24z M329.55 222.40h2.24v3.6h-2.24zM329.55 284.00h2.24v3.6h-2.24z M334.21 222.40h2.24v3.6h-2.24zM334.21 284.00h2.24v3.6h-2.24z M338.88 222.40h2.24v3.6h-2.24zM338.88 284.00h2.24v3.6h-2.24z M343.55 222.40h2.24v3.6h-2.24zM343.55 284.00h2.24v3.6h-2.24z"/>
+  <rect x="300.0" y="226.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 300.0 250.8 A 4.2 4.2 0 0 1 300.0 259.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="306.5" cy="278.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="327.5" y="243.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="327.5" y="258.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="327.5" y="273.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">RS[7:4]</text>
+  </g>
+  <g id="MAIN_SLICE_2">
+    <path fill="#c4cfd9" d="M62.15 314.40h3.20v3.6h-3.20zM62.15 376.00h3.20v3.6h-3.20z M69.65 314.40h3.20v3.6h-3.20zM69.65 376.00h3.20v3.6h-3.20z M77.15 314.40h3.20v3.6h-3.20zM77.15 376.00h3.20v3.6h-3.20z M84.65 314.40h3.20v3.6h-3.20zM84.65 376.00h3.20v3.6h-3.20z M92.15 314.40h3.20v3.6h-3.20zM92.15 376.00h3.20v3.6h-3.20z M99.65 314.40h3.20v3.6h-3.20zM99.65 376.00h3.20v3.6h-3.20z M107.15 314.40h3.20v3.6h-3.20zM107.15 376.00h3.20v3.6h-3.20z M114.65 314.40h3.20v3.6h-3.20zM114.65 376.00h3.20v3.6h-3.20z M122.15 314.40h3.20v3.6h-3.20zM122.15 376.00h3.20v3.6h-3.20z M129.65 314.40h3.20v3.6h-3.20zM129.65 376.00h3.20v3.6h-3.20z M137.15 314.40h3.20v3.6h-3.20zM137.15 376.00h3.20v3.6h-3.20z M144.65 314.40h3.20v3.6h-3.20zM144.65 376.00h3.20v3.6h-3.20z M152.15 314.40h3.20v3.6h-3.20zM152.15 376.00h3.20v3.6h-3.20z M159.65 314.40h3.20v3.6h-3.20zM159.65 376.00h3.20v3.6h-3.20z M167.15 314.40h3.20v3.6h-3.20zM167.15 376.00h3.20v3.6h-3.20z M174.65 314.40h3.20v3.6h-3.20zM174.65 376.00h3.20v3.6h-3.20z M182.15 314.40h3.20v3.6h-3.20zM182.15 376.00h3.20v3.6h-3.20z M189.65 314.40h3.20v3.6h-3.20zM189.65 376.00h3.20v3.6h-3.20z M197.15 314.40h3.20v3.6h-3.20zM197.15 376.00h3.20v3.6h-3.20z M204.65 314.40h3.20v3.6h-3.20zM204.65 376.00h3.20v3.6h-3.20z"/>
+  <rect x="52.0" y="318.0" width="166.0" height="58.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 52.0 342.8 A 4.2 4.2 0 0 1 52.0 351.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="58.5" cy="370.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="136.5" y="335.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U3 • ULA-SLICE4 #2</text>
+  <text x="136.5" y="350.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [11:8] • T,N,R,PC,A,B</text>
+  <text x="136.5" y="365.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  </g>
+  <g id="MAIN_2148_DS_2">
+    <path fill="#c4cfd9" d="M244.21 314.40h2.24v3.6h-2.24zM244.21 376.00h2.24v3.6h-2.24z M248.88 314.40h2.24v3.6h-2.24zM248.88 376.00h2.24v3.6h-2.24z M253.55 314.40h2.24v3.6h-2.24zM253.55 376.00h2.24v3.6h-2.24z M258.21 314.40h2.24v3.6h-2.24zM258.21 376.00h2.24v3.6h-2.24z M262.88 314.40h2.24v3.6h-2.24zM262.88 376.00h2.24v3.6h-2.24z M267.55 314.40h2.24v3.6h-2.24zM267.55 376.00h2.24v3.6h-2.24z M272.21 314.40h2.24v3.6h-2.24zM272.21 376.00h2.24v3.6h-2.24z M276.88 314.40h2.24v3.6h-2.24zM276.88 376.00h2.24v3.6h-2.24z M281.55 314.40h2.24v3.6h-2.24zM281.55 376.00h2.24v3.6h-2.24z"/>
+  <rect x="238.0" y="318.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 238.0 342.8 A 4.2 4.2 0 0 1 238.0 351.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="244.5" cy="370.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="265.5" y="335.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="265.5" y="350.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="265.5" y="365.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">DS[11:8]</text>
+  </g>
+  <g id="MAIN_2148_RS_2">
+    <path fill="#c4cfd9" d="M306.21 314.40h2.24v3.6h-2.24zM306.21 376.00h2.24v3.6h-2.24z M310.88 314.40h2.24v3.6h-2.24zM310.88 376.00h2.24v3.6h-2.24z M315.55 314.40h2.24v3.6h-2.24zM315.55 376.00h2.24v3.6h-2.24z M320.21 314.40h2.24v3.6h-2.24zM320.21 376.00h2.24v3.6h-2.24z M324.88 314.40h2.24v3.6h-2.24zM324.88 376.00h2.24v3.6h-2.24z M329.55 314.40h2.24v3.6h-2.24zM329.55 376.00h2.24v3.6h-2.24z M334.21 314.40h2.24v3.6h-2.24zM334.21 376.00h2.24v3.6h-2.24z M338.88 314.40h2.24v3.6h-2.24zM338.88 376.00h2.24v3.6h-2.24z M343.55 314.40h2.24v3.6h-2.24zM343.55 376.00h2.24v3.6h-2.24z"/>
+  <rect x="300.0" y="318.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 300.0 342.8 A 4.2 4.2 0 0 1 300.0 351.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="306.5" cy="370.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="327.5" y="335.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="327.5" y="350.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="327.5" y="365.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">RS[11:8]</text>
+  </g>
+  <g id="MAIN_SLICE_3">
+    <path fill="#c4cfd9" d="M62.15 406.40h3.20v3.6h-3.20zM62.15 468.00h3.20v3.6h-3.20z M69.65 406.40h3.20v3.6h-3.20zM69.65 468.00h3.20v3.6h-3.20z M77.15 406.40h3.20v3.6h-3.20zM77.15 468.00h3.20v3.6h-3.20z M84.65 406.40h3.20v3.6h-3.20zM84.65 468.00h3.20v3.6h-3.20z M92.15 406.40h3.20v3.6h-3.20zM92.15 468.00h3.20v3.6h-3.20z M99.65 406.40h3.20v3.6h-3.20zM99.65 468.00h3.20v3.6h-3.20z M107.15 406.40h3.20v3.6h-3.20zM107.15 468.00h3.20v3.6h-3.20z M114.65 406.40h3.20v3.6h-3.20zM114.65 468.00h3.20v3.6h-3.20z M122.15 406.40h3.20v3.6h-3.20zM122.15 468.00h3.20v3.6h-3.20z M129.65 406.40h3.20v3.6h-3.20zM129.65 468.00h3.20v3.6h-3.20z M137.15 406.40h3.20v3.6h-3.20zM137.15 468.00h3.20v3.6h-3.20z M144.65 406.40h3.20v3.6h-3.20zM144.65 468.00h3.20v3.6h-3.20z M152.15 406.40h3.20v3.6h-3.20zM152.15 468.00h3.20v3.6h-3.20z M159.65 406.40h3.20v3.6h-3.20zM159.65 468.00h3.20v3.6h-3.20z M167.15 406.40h3.20v3.6h-3.20zM167.15 468.00h3.20v3.6h-3.20z M174.65 406.40h3.20v3.6h-3.20zM174.65 468.00h3.20v3.6h-3.20z M182.15 406.40h3.20v3.6h-3.20zM182.15 468.00h3.20v3.6h-3.20z M189.65 406.40h3.20v3.6h-3.20zM189.65 468.00h3.20v3.6h-3.20z M197.15 406.40h3.20v3.6h-3.20zM197.15 468.00h3.20v3.6h-3.20z M204.65 406.40h3.20v3.6h-3.20zM204.65 468.00h3.20v3.6h-3.20z"/>
+  <rect x="52.0" y="410.0" width="166.0" height="58.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 52.0 434.8 A 4.2 4.2 0 0 1 52.0 443.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="58.5" cy="462.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="136.5" y="427.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U4 • ULA-SLICE4 #3</text>
+  <text x="136.5" y="442.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [15:12] • T,N,R,PC,A,B</text>
+  <text x="136.5" y="457.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  </g>
+  <g id="MAIN_2148_DS_3">
+    <path fill="#c4cfd9" d="M244.21 406.40h2.24v3.6h-2.24zM244.21 468.00h2.24v3.6h-2.24z M248.88 406.40h2.24v3.6h-2.24zM248.88 468.00h2.24v3.6h-2.24z M253.55 406.40h2.24v3.6h-2.24zM253.55 468.00h2.24v3.6h-2.24z M258.21 406.40h2.24v3.6h-2.24zM258.21 468.00h2.24v3.6h-2.24z M262.88 406.40h2.24v3.6h-2.24zM262.88 468.00h2.24v3.6h-2.24z M267.55 406.40h2.24v3.6h-2.24zM267.55 468.00h2.24v3.6h-2.24z M272.21 406.40h2.24v3.6h-2.24zM272.21 468.00h2.24v3.6h-2.24z M276.88 406.40h2.24v3.6h-2.24zM276.88 468.00h2.24v3.6h-2.24z M281.55 406.40h2.24v3.6h-2.24zM281.55 468.00h2.24v3.6h-2.24z"/>
+  <rect x="238.0" y="410.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 238.0 434.8 A 4.2 4.2 0 0 1 238.0 443.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="244.5" cy="462.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="265.5" y="427.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="265.5" y="442.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="265.5" y="457.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">DS[15:12]</text>
+  </g>
+  <g id="MAIN_2148_RS_3">
+    <path fill="#c4cfd9" d="M306.21 406.40h2.24v3.6h-2.24zM306.21 468.00h2.24v3.6h-2.24z M310.88 406.40h2.24v3.6h-2.24zM310.88 468.00h2.24v3.6h-2.24z M315.55 406.40h2.24v3.6h-2.24zM315.55 468.00h2.24v3.6h-2.24z M320.21 406.40h2.24v3.6h-2.24zM320.21 468.00h2.24v3.6h-2.24z M324.88 406.40h2.24v3.6h-2.24zM324.88 468.00h2.24v3.6h-2.24z M329.55 406.40h2.24v3.6h-2.24zM329.55 468.00h2.24v3.6h-2.24z M334.21 406.40h2.24v3.6h-2.24zM334.21 468.00h2.24v3.6h-2.24z M338.88 406.40h2.24v3.6h-2.24zM338.88 468.00h2.24v3.6h-2.24z M343.55 406.40h2.24v3.6h-2.24zM343.55 468.00h2.24v3.6h-2.24z"/>
+  <rect x="300.0" y="410.0" width="52.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 300.0 434.8 A 4.2 4.2 0 0 1 300.0 443.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="306.5" cy="462.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="327.5" y="427.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2148</text>
+  <text x="327.5" y="442.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
+  <text x="327.5" y="457.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">RS[15:12]</text>
+  </g>
+  <text x="201.0" y="513.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">Carry, PC-carry, zero &amp; 1-bit shift/mul slice chains</text>
+  <rect x="40" y="532" width="322" height="50" rx="5" fill="#10281d" stroke="#ffd97d" stroke-opacity="0.65" stroke-dasharray="5,3" stroke-width="1.2"/>
+  <text x="201" y="552" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">32-BIT EXPANSION ($0 NEW MASK NRE)</text>
+  <text x="201" y="570" text-anchor="middle" fill="#c8e6d4" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.1">Gang 8 × ULA-SLICE4 + 16 × 2148 SRAM (20.23M QuickDraw clks)</text>
+  <g id="MAIN_LS193_0">
+    <path fill="#c4cfd9" d="M56.30 612.40h2.40v3.6h-2.40zM56.30 670.00h2.40v3.6h-2.40z M61.30 612.40h2.40v3.6h-2.40zM61.30 670.00h2.40v3.6h-2.40z M66.30 612.40h2.40v3.6h-2.40zM66.30 670.00h2.40v3.6h-2.40z M71.30 612.40h2.40v3.6h-2.40zM71.30 670.00h2.40v3.6h-2.40z M76.30 612.40h2.40v3.6h-2.40zM76.30 670.00h2.40v3.6h-2.40z M81.30 612.40h2.40v3.6h-2.40zM81.30 670.00h2.40v3.6h-2.40z M86.30 612.40h2.40v3.6h-2.40zM86.30 670.00h2.40v3.6h-2.40z M91.30 612.40h2.40v3.6h-2.40zM91.30 670.00h2.40v3.6h-2.40z"/>
+  <rect x="50.0" y="616.0" width="50.0" height="54.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 50.0 638.8 A 4.2 4.2 0 0 1 50.0 647.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="56.5" cy="664.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="76.5" y="638.7" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="76.5" y="656.0" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">DA[3:0]</text>
+  </g>
+  <g id="MAIN_LS193_1">
+    <path fill="#c4cfd9" d="M114.30 612.40h2.40v3.6h-2.40zM114.30 670.00h2.40v3.6h-2.40z M119.30 612.40h2.40v3.6h-2.40zM119.30 670.00h2.40v3.6h-2.40z M124.30 612.40h2.40v3.6h-2.40zM124.30 670.00h2.40v3.6h-2.40z M129.30 612.40h2.40v3.6h-2.40zM129.30 670.00h2.40v3.6h-2.40z M134.30 612.40h2.40v3.6h-2.40zM134.30 670.00h2.40v3.6h-2.40z M139.30 612.40h2.40v3.6h-2.40zM139.30 670.00h2.40v3.6h-2.40z M144.30 612.40h2.40v3.6h-2.40zM144.30 670.00h2.40v3.6h-2.40z M149.30 612.40h2.40v3.6h-2.40zM149.30 670.00h2.40v3.6h-2.40z"/>
+  <rect x="108.0" y="616.0" width="50.0" height="54.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 108.0 638.8 A 4.2 4.2 0 0 1 108.0 647.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="114.5" cy="664.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="134.5" y="638.7" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="134.5" y="656.0" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">DA[7:4]</text>
+  </g>
+  <g id="MAIN_LS193_2">
+    <path fill="#c4cfd9" d="M172.30 612.40h2.40v3.6h-2.40zM172.30 670.00h2.40v3.6h-2.40z M177.30 612.40h2.40v3.6h-2.40zM177.30 670.00h2.40v3.6h-2.40z M182.30 612.40h2.40v3.6h-2.40zM182.30 670.00h2.40v3.6h-2.40z M187.30 612.40h2.40v3.6h-2.40zM187.30 670.00h2.40v3.6h-2.40z M192.30 612.40h2.40v3.6h-2.40zM192.30 670.00h2.40v3.6h-2.40z M197.30 612.40h2.40v3.6h-2.40zM197.30 670.00h2.40v3.6h-2.40z M202.30 612.40h2.40v3.6h-2.40zM202.30 670.00h2.40v3.6h-2.40z M207.30 612.40h2.40v3.6h-2.40zM207.30 670.00h2.40v3.6h-2.40z"/>
+  <rect x="166.0" y="616.0" width="50.0" height="54.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 166.0 638.8 A 4.2 4.2 0 0 1 166.0 647.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="172.5" cy="664.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="192.5" y="638.7" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="192.5" y="656.0" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">RA[3:0]</text>
+  </g>
+  <g id="MAIN_LS193_3">
+    <path fill="#c4cfd9" d="M230.30 612.40h2.40v3.6h-2.40zM230.30 670.00h2.40v3.6h-2.40z M235.30 612.40h2.40v3.6h-2.40zM235.30 670.00h2.40v3.6h-2.40z M240.30 612.40h2.40v3.6h-2.40zM240.30 670.00h2.40v3.6h-2.40z M245.30 612.40h2.40v3.6h-2.40zM245.30 670.00h2.40v3.6h-2.40z M250.30 612.40h2.40v3.6h-2.40zM250.30 670.00h2.40v3.6h-2.40z M255.30 612.40h2.40v3.6h-2.40zM255.30 670.00h2.40v3.6h-2.40z M260.30 612.40h2.40v3.6h-2.40zM260.30 670.00h2.40v3.6h-2.40z M265.30 612.40h2.40v3.6h-2.40zM265.30 670.00h2.40v3.6h-2.40z"/>
+  <rect x="224.0" y="616.0" width="50.0" height="54.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 224.0 638.8 A 4.2 4.2 0 0 1 224.0 647.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="230.5" cy="664.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="250.5" y="638.7" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="250.5" y="656.0" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">RA[7:4]</text>
+  </g>
+  <g id="MAIN_STK_DEC">
+    <path fill="#c4cfd9" d="M291.54 612.40h3.20v3.6h-3.20zM291.54 670.00h3.20v3.6h-3.20z M299.83 612.40h3.20v3.6h-3.20zM299.83 670.00h3.20v3.6h-3.20z M308.11 612.40h3.20v3.6h-3.20zM308.11 670.00h3.20v3.6h-3.20z M316.40 612.40h3.20v3.6h-3.20zM316.40 670.00h3.20v3.6h-3.20z M324.69 612.40h3.20v3.6h-3.20zM324.69 670.00h3.20v3.6h-3.20z M332.97 612.40h3.20v3.6h-3.20zM332.97 670.00h3.20v3.6h-3.20z M341.26 612.40h3.20v3.6h-3.20zM341.26 670.00h3.20v3.6h-3.20z"/>
+  <rect x="284.0" y="616.0" width="68.0" height="54.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 284.0 638.8 A 4.2 4.2 0 0 1 284.0 647.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="290.5" cy="664.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="319.5" y="638.7" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS DEC</text>
+  <text x="319.5" y="656.0" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">STK WE#</text>
+  </g>
+  <g id="MAIN_ULA_CTRL">
+    <path fill="#c4cfd9" d="M62.15 724.40h3.20v3.6h-3.20zM62.15 790.00h3.20v3.6h-3.20z M69.65 724.40h3.20v3.6h-3.20zM69.65 790.00h3.20v3.6h-3.20z M77.15 724.40h3.20v3.6h-3.20zM77.15 790.00h3.20v3.6h-3.20z M84.65 724.40h3.20v3.6h-3.20zM84.65 790.00h3.20v3.6h-3.20z M92.15 724.40h3.20v3.6h-3.20zM92.15 790.00h3.20v3.6h-3.20z M99.65 724.40h3.20v3.6h-3.20zM99.65 790.00h3.20v3.6h-3.20z M107.15 724.40h3.20v3.6h-3.20zM107.15 790.00h3.20v3.6h-3.20z M114.65 724.40h3.20v3.6h-3.20zM114.65 790.00h3.20v3.6h-3.20z M122.15 724.40h3.20v3.6h-3.20zM122.15 790.00h3.20v3.6h-3.20z M129.65 724.40h3.20v3.6h-3.20zM129.65 790.00h3.20v3.6h-3.20z M137.15 724.40h3.20v3.6h-3.20zM137.15 790.00h3.20v3.6h-3.20z M144.65 724.40h3.20v3.6h-3.20zM144.65 790.00h3.20v3.6h-3.20z M152.15 724.40h3.20v3.6h-3.20zM152.15 790.00h3.20v3.6h-3.20z M159.65 724.40h3.20v3.6h-3.20zM159.65 790.00h3.20v3.6h-3.20z M167.15 724.40h3.20v3.6h-3.20zM167.15 790.00h3.20v3.6h-3.20z M174.65 724.40h3.20v3.6h-3.20zM174.65 790.00h3.20v3.6h-3.20z M182.15 724.40h3.20v3.6h-3.20zM182.15 790.00h3.20v3.6h-3.20z M189.65 724.40h3.20v3.6h-3.20zM189.65 790.00h3.20v3.6h-3.20z M197.15 724.40h3.20v3.6h-3.20zM197.15 790.00h3.20v3.6h-3.20z M204.65 724.40h3.20v3.6h-3.20zM204.65 790.00h3.20v3.6h-3.20z"/>
+  <rect x="52.0" y="728.0" width="166.0" height="62.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 52.0 754.8 A 4.2 4.2 0 0 1 52.0 763.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="58.5" cy="784.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="136.5" y="746.6" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U5 • ULA-CTRL</text>
+  <text x="136.5" y="762.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">IR, CTL[10:0], DEV#, WE#</text>
+  <text x="136.5" y="778.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">855 gates • 33 FFs • 39p</text>
+  </g>
+  <g id="MAIN_IOA_LO">
+    <path fill="#c4cfd9" d="M240.14 724.40h2.11v3.6h-2.11zM240.14 790.00h2.11v3.6h-2.11z M244.54 724.40h2.11v3.6h-2.11zM244.54 790.00h2.11v3.6h-2.11z M248.94 724.40h2.11v3.6h-2.11zM248.94 790.00h2.11v3.6h-2.11z M253.34 724.40h2.11v3.6h-2.11zM253.34 790.00h2.11v3.6h-2.11z M257.74 724.40h2.11v3.6h-2.11zM257.74 790.00h2.11v3.6h-2.11z M262.14 724.40h2.11v3.6h-2.11zM262.14 790.00h2.11v3.6h-2.11z M266.54 724.40h2.11v3.6h-2.11zM266.54 790.00h2.11v3.6h-2.11z M270.94 724.40h2.11v3.6h-2.11zM270.94 790.00h2.11v3.6h-2.11z M275.34 724.40h2.11v3.6h-2.11zM275.34 790.00h2.11v3.6h-2.11z M279.74 724.40h2.11v3.6h-2.11zM279.74 790.00h2.11v3.6h-2.11z"/>
+  <rect x="234.0" y="728.0" width="54.0" height="62.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 234.0 754.8 A 4.2 4.2 0 0 1 234.0 763.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="240.5" cy="784.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="262.5" y="746.6" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS374</text>
+  <text x="262.5" y="762.7" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">IOA LO</text>
+  <text x="262.5" y="778.8" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">Port $C0</text>
+  </g>
+  <g id="MAIN_IOA_HI">
+    <path fill="#c4cfd9" d="M304.14 724.40h2.11v3.6h-2.11zM304.14 790.00h2.11v3.6h-2.11z M308.54 724.40h2.11v3.6h-2.11zM308.54 790.00h2.11v3.6h-2.11z M312.94 724.40h2.11v3.6h-2.11zM312.94 790.00h2.11v3.6h-2.11z M317.34 724.40h2.11v3.6h-2.11zM317.34 790.00h2.11v3.6h-2.11z M321.74 724.40h2.11v3.6h-2.11zM321.74 790.00h2.11v3.6h-2.11z M326.14 724.40h2.11v3.6h-2.11zM326.14 790.00h2.11v3.6h-2.11z M330.54 724.40h2.11v3.6h-2.11zM330.54 790.00h2.11v3.6h-2.11z M334.94 724.40h2.11v3.6h-2.11zM334.94 790.00h2.11v3.6h-2.11z M339.34 724.40h2.11v3.6h-2.11zM339.34 790.00h2.11v3.6h-2.11z M343.74 724.40h2.11v3.6h-2.11zM343.74 790.00h2.11v3.6h-2.11z"/>
+  <rect x="298.0" y="728.0" width="54.0" height="62.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 298.0 754.8 A 4.2 4.2 0 0 1 298.0 763.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="304.5" cy="784.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="326.5" y="746.6" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS374</text>
+  <text x="326.5" y="762.7" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">IOA HI</text>
+  <text x="326.5" y="778.8" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">Port $C0</text>
+  </g>
+  <g id="MAIN_373_LO">
+    <path fill="#c4cfd9" d="M421.99 130.40h1.82v3.6h-1.82zM421.99 192.00h1.82v3.6h-1.82z M425.79 130.40h1.82v3.6h-1.82zM425.79 192.00h1.82v3.6h-1.82z M429.59 130.40h1.82v3.6h-1.82zM429.59 192.00h1.82v3.6h-1.82z M433.39 130.40h1.82v3.6h-1.82zM433.39 192.00h1.82v3.6h-1.82z M437.19 130.40h1.82v3.6h-1.82zM437.19 192.00h1.82v3.6h-1.82z M440.99 130.40h1.82v3.6h-1.82zM440.99 192.00h1.82v3.6h-1.82z M444.79 130.40h1.82v3.6h-1.82zM444.79 192.00h1.82v3.6h-1.82z M448.59 130.40h1.82v3.6h-1.82zM448.59 192.00h1.82v3.6h-1.82z M452.39 130.40h1.82v3.6h-1.82zM452.39 192.00h1.82v3.6h-1.82z M456.19 130.40h1.82v3.6h-1.82zM456.19 192.00h1.82v3.6h-1.82z"/>
+  <rect x="416.0" y="134.0" width="48.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 416.0 158.8 A 4.2 4.2 0 0 1 416.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="422.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="441.5" y="151.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74S373</text>
+  <text x="441.5" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">MA_LO</text>
+  <text x="441.5" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">G=ALE</text>
+  </g>
+  <g id="MAIN_373_HI">
+    <path fill="#c4cfd9" d="M477.99 130.40h1.82v3.6h-1.82zM477.99 192.00h1.82v3.6h-1.82z M481.79 130.40h1.82v3.6h-1.82zM481.79 192.00h1.82v3.6h-1.82z M485.59 130.40h1.82v3.6h-1.82zM485.59 192.00h1.82v3.6h-1.82z M489.39 130.40h1.82v3.6h-1.82zM489.39 192.00h1.82v3.6h-1.82z M493.19 130.40h1.82v3.6h-1.82zM493.19 192.00h1.82v3.6h-1.82z M496.99 130.40h1.82v3.6h-1.82zM496.99 192.00h1.82v3.6h-1.82z M500.79 130.40h1.82v3.6h-1.82zM500.79 192.00h1.82v3.6h-1.82z M504.59 130.40h1.82v3.6h-1.82zM504.59 192.00h1.82v3.6h-1.82z M508.39 130.40h1.82v3.6h-1.82zM508.39 192.00h1.82v3.6h-1.82z M512.19 130.40h1.82v3.6h-1.82zM512.19 192.00h1.82v3.6h-1.82z"/>
+  <rect x="472.0" y="134.0" width="48.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 472.0 158.8 A 4.2 4.2 0 0 1 472.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="478.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="497.5" y="151.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74S373</text>
+  <text x="497.5" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">MA_HI</text>
+  <text x="497.5" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">G=ALE</text>
+  </g>
+  <g id="MAIN_373_CTL">
+    <path fill="#c4cfd9" d="M533.99 130.40h1.82v3.6h-1.82zM533.99 192.00h1.82v3.6h-1.82z M537.79 130.40h1.82v3.6h-1.82zM537.79 192.00h1.82v3.6h-1.82z M541.59 130.40h1.82v3.6h-1.82zM541.59 192.00h1.82v3.6h-1.82z M545.39 130.40h1.82v3.6h-1.82zM545.39 192.00h1.82v3.6h-1.82z M549.19 130.40h1.82v3.6h-1.82zM549.19 192.00h1.82v3.6h-1.82z M552.99 130.40h1.82v3.6h-1.82zM552.99 192.00h1.82v3.6h-1.82z M556.79 130.40h1.82v3.6h-1.82zM556.79 192.00h1.82v3.6h-1.82z M560.59 130.40h1.82v3.6h-1.82zM560.59 192.00h1.82v3.6h-1.82z M564.39 130.40h1.82v3.6h-1.82zM564.39 192.00h1.82v3.6h-1.82z M568.19 130.40h1.82v3.6h-1.82zM568.19 192.00h1.82v3.6h-1.82z"/>
+  <rect x="528.0" y="134.0" width="48.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 528.0 158.8 A 4.2 4.2 0 0 1 528.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="534.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="553.5" y="151.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74S373</text>
+  <text x="553.5" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">BUS</text>
+  <text x="553.5" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">DEV/WE</text>
+  </g>
+  <g id="MAIN_2716_LO">
+    <path fill="#c4cfd9" d="M594.43 130.40h2.64v3.6h-2.64zM594.43 192.00h2.64v3.6h-2.64z M599.93 130.40h2.64v3.6h-2.64zM599.93 192.00h2.64v3.6h-2.64z M605.43 130.40h2.64v3.6h-2.64zM605.43 192.00h2.64v3.6h-2.64z M610.93 130.40h2.64v3.6h-2.64zM610.93 192.00h2.64v3.6h-2.64z M616.43 130.40h2.64v3.6h-2.64zM616.43 192.00h2.64v3.6h-2.64z M621.93 130.40h2.64v3.6h-2.64zM621.93 192.00h2.64v3.6h-2.64z M627.43 130.40h2.64v3.6h-2.64zM627.43 192.00h2.64v3.6h-2.64z M632.93 130.40h2.64v3.6h-2.64zM632.93 192.00h2.64v3.6h-2.64z M638.43 130.40h2.64v3.6h-2.64zM638.43 192.00h2.64v3.6h-2.64z M643.93 130.40h2.64v3.6h-2.64zM643.93 192.00h2.64v3.6h-2.64z M649.43 130.40h2.64v3.6h-2.64zM649.43 192.00h2.64v3.6h-2.64z M654.93 130.40h2.64v3.6h-2.64zM654.93 192.00h2.64v3.6h-2.64z"/>
+  <rect x="588.0" y="134.0" width="76.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 588.0 158.8 A 4.2 4.2 0 0 1 588.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="594.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <circle cx="648.0" cy="163.0" r="9.5" fill="#2a1f33" stroke="#d4a843" stroke-width="1.6"/>
+  <rect x="644.0" y="159.0" width="8.0" height="8.0" rx="1" fill="#7a658e" stroke="#cbb8de" stroke-width="0.7"/>
+  <text x="616.0" y="151.4" text-anchor="middle" fill="#f3d89c" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2716</text>
+  <text x="616.0" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">ROM LO</text>
+  <text x="616.0" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">2KB</text>
+  </g>
+  <g id="MAIN_2716_HI">
+    <path fill="#c4cfd9" d="M678.43 130.40h2.64v3.6h-2.64zM678.43 192.00h2.64v3.6h-2.64z M683.93 130.40h2.64v3.6h-2.64zM683.93 192.00h2.64v3.6h-2.64z M689.43 130.40h2.64v3.6h-2.64zM689.43 192.00h2.64v3.6h-2.64z M694.93 130.40h2.64v3.6h-2.64zM694.93 192.00h2.64v3.6h-2.64z M700.43 130.40h2.64v3.6h-2.64zM700.43 192.00h2.64v3.6h-2.64z M705.93 130.40h2.64v3.6h-2.64zM705.93 192.00h2.64v3.6h-2.64z M711.43 130.40h2.64v3.6h-2.64zM711.43 192.00h2.64v3.6h-2.64z M716.93 130.40h2.64v3.6h-2.64zM716.93 192.00h2.64v3.6h-2.64z M722.43 130.40h2.64v3.6h-2.64zM722.43 192.00h2.64v3.6h-2.64z M727.93 130.40h2.64v3.6h-2.64zM727.93 192.00h2.64v3.6h-2.64z M733.43 130.40h2.64v3.6h-2.64zM733.43 192.00h2.64v3.6h-2.64z M738.93 130.40h2.64v3.6h-2.64zM738.93 192.00h2.64v3.6h-2.64z"/>
+  <rect x="672.0" y="134.0" width="76.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 672.0 158.8 A 4.2 4.2 0 0 1 672.0 167.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="678.5" cy="186.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <circle cx="732.0" cy="163.0" r="9.5" fill="#2a1f33" stroke="#d4a843" stroke-width="1.6"/>
+  <rect x="728.0" y="159.0" width="8.0" height="8.0" rx="1" fill="#7a658e" stroke="#cbb8de" stroke-width="0.7"/>
+  <text x="700.0" y="151.4" text-anchor="middle" fill="#f3d89c" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2716</text>
+  <text x="700.0" y="166.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">ROM HI</text>
+  <text x="700.0" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">2KB</text>
+  </g>
+  <text x="582.0" y="216.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">4KB ROM ($0000..$07FF): Forth, compiler, tasks &amp; ring boot</text>
+  <g id="MAIN_4164_0">
+    <path fill="#c4cfd9" d="M420.41 262.40h1.68v3.6h-1.68zM420.41 324.00h1.68v3.6h-1.68z M423.91 262.40h1.68v3.6h-1.68zM423.91 324.00h1.68v3.6h-1.68z M427.41 262.40h1.68v3.6h-1.68zM427.41 324.00h1.68v3.6h-1.68z M430.91 262.40h1.68v3.6h-1.68zM430.91 324.00h1.68v3.6h-1.68z M434.41 262.40h1.68v3.6h-1.68zM434.41 324.00h1.68v3.6h-1.68z M437.91 262.40h1.68v3.6h-1.68zM437.91 324.00h1.68v3.6h-1.68z M441.41 262.40h1.68v3.6h-1.68zM441.41 324.00h1.68v3.6h-1.68z M444.91 262.40h1.68v3.6h-1.68zM444.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="416.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 416.0 290.8 A 4.2 4.2 0 0 1 416.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="422.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="435.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="435.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D0</text>
+  </g>
+  <g id="MAIN_4164_1">
+    <path fill="#c4cfd9" d="M462.41 262.40h1.68v3.6h-1.68zM462.41 324.00h1.68v3.6h-1.68z M465.91 262.40h1.68v3.6h-1.68zM465.91 324.00h1.68v3.6h-1.68z M469.41 262.40h1.68v3.6h-1.68zM469.41 324.00h1.68v3.6h-1.68z M472.91 262.40h1.68v3.6h-1.68zM472.91 324.00h1.68v3.6h-1.68z M476.41 262.40h1.68v3.6h-1.68zM476.41 324.00h1.68v3.6h-1.68z M479.91 262.40h1.68v3.6h-1.68zM479.91 324.00h1.68v3.6h-1.68z M483.41 262.40h1.68v3.6h-1.68zM483.41 324.00h1.68v3.6h-1.68z M486.91 262.40h1.68v3.6h-1.68zM486.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="458.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 458.0 290.8 A 4.2 4.2 0 0 1 458.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="464.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="477.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="477.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D1</text>
+  </g>
+  <g id="MAIN_4164_2">
+    <path fill="#c4cfd9" d="M504.41 262.40h1.68v3.6h-1.68zM504.41 324.00h1.68v3.6h-1.68z M507.91 262.40h1.68v3.6h-1.68zM507.91 324.00h1.68v3.6h-1.68z M511.41 262.40h1.68v3.6h-1.68zM511.41 324.00h1.68v3.6h-1.68z M514.91 262.40h1.68v3.6h-1.68zM514.91 324.00h1.68v3.6h-1.68z M518.41 262.40h1.68v3.6h-1.68zM518.41 324.00h1.68v3.6h-1.68z M521.91 262.40h1.68v3.6h-1.68zM521.91 324.00h1.68v3.6h-1.68z M525.41 262.40h1.68v3.6h-1.68zM525.41 324.00h1.68v3.6h-1.68z M528.91 262.40h1.68v3.6h-1.68zM528.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="500.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 500.0 290.8 A 4.2 4.2 0 0 1 500.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="506.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="519.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="519.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D2</text>
+  </g>
+  <g id="MAIN_4164_3">
+    <path fill="#c4cfd9" d="M546.41 262.40h1.68v3.6h-1.68zM546.41 324.00h1.68v3.6h-1.68z M549.91 262.40h1.68v3.6h-1.68zM549.91 324.00h1.68v3.6h-1.68z M553.41 262.40h1.68v3.6h-1.68zM553.41 324.00h1.68v3.6h-1.68z M556.91 262.40h1.68v3.6h-1.68zM556.91 324.00h1.68v3.6h-1.68z M560.41 262.40h1.68v3.6h-1.68zM560.41 324.00h1.68v3.6h-1.68z M563.91 262.40h1.68v3.6h-1.68zM563.91 324.00h1.68v3.6h-1.68z M567.41 262.40h1.68v3.6h-1.68zM567.41 324.00h1.68v3.6h-1.68z M570.91 262.40h1.68v3.6h-1.68zM570.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="542.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 542.0 290.8 A 4.2 4.2 0 0 1 542.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="548.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="561.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="561.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D3</text>
+  </g>
+  <g id="MAIN_4164_4">
+    <path fill="#c4cfd9" d="M588.41 262.40h1.68v3.6h-1.68zM588.41 324.00h1.68v3.6h-1.68z M591.91 262.40h1.68v3.6h-1.68zM591.91 324.00h1.68v3.6h-1.68z M595.41 262.40h1.68v3.6h-1.68zM595.41 324.00h1.68v3.6h-1.68z M598.91 262.40h1.68v3.6h-1.68zM598.91 324.00h1.68v3.6h-1.68z M602.41 262.40h1.68v3.6h-1.68zM602.41 324.00h1.68v3.6h-1.68z M605.91 262.40h1.68v3.6h-1.68zM605.91 324.00h1.68v3.6h-1.68z M609.41 262.40h1.68v3.6h-1.68zM609.41 324.00h1.68v3.6h-1.68z M612.91 262.40h1.68v3.6h-1.68zM612.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="584.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 584.0 290.8 A 4.2 4.2 0 0 1 584.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="590.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="603.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="603.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D4</text>
+  </g>
+  <g id="MAIN_4164_5">
+    <path fill="#c4cfd9" d="M630.41 262.40h1.68v3.6h-1.68zM630.41 324.00h1.68v3.6h-1.68z M633.91 262.40h1.68v3.6h-1.68zM633.91 324.00h1.68v3.6h-1.68z M637.41 262.40h1.68v3.6h-1.68zM637.41 324.00h1.68v3.6h-1.68z M640.91 262.40h1.68v3.6h-1.68zM640.91 324.00h1.68v3.6h-1.68z M644.41 262.40h1.68v3.6h-1.68zM644.41 324.00h1.68v3.6h-1.68z M647.91 262.40h1.68v3.6h-1.68zM647.91 324.00h1.68v3.6h-1.68z M651.41 262.40h1.68v3.6h-1.68zM651.41 324.00h1.68v3.6h-1.68z M654.91 262.40h1.68v3.6h-1.68zM654.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="626.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 626.0 290.8 A 4.2 4.2 0 0 1 626.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="632.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="645.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="645.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D5</text>
+  </g>
+  <g id="MAIN_4164_6">
+    <path fill="#c4cfd9" d="M672.41 262.40h1.68v3.6h-1.68zM672.41 324.00h1.68v3.6h-1.68z M675.91 262.40h1.68v3.6h-1.68zM675.91 324.00h1.68v3.6h-1.68z M679.41 262.40h1.68v3.6h-1.68zM679.41 324.00h1.68v3.6h-1.68z M682.91 262.40h1.68v3.6h-1.68zM682.91 324.00h1.68v3.6h-1.68z M686.41 262.40h1.68v3.6h-1.68zM686.41 324.00h1.68v3.6h-1.68z M689.91 262.40h1.68v3.6h-1.68zM689.91 324.00h1.68v3.6h-1.68z M693.41 262.40h1.68v3.6h-1.68zM693.41 324.00h1.68v3.6h-1.68z M696.91 262.40h1.68v3.6h-1.68zM696.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="668.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 668.0 290.8 A 4.2 4.2 0 0 1 668.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="674.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="687.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="687.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D6</text>
+  </g>
+  <g id="MAIN_4164_7">
+    <path fill="#c4cfd9" d="M714.41 262.40h1.68v3.6h-1.68zM714.41 324.00h1.68v3.6h-1.68z M717.91 262.40h1.68v3.6h-1.68zM717.91 324.00h1.68v3.6h-1.68z M721.41 262.40h1.68v3.6h-1.68zM721.41 324.00h1.68v3.6h-1.68z M724.91 262.40h1.68v3.6h-1.68zM724.91 324.00h1.68v3.6h-1.68z M728.41 262.40h1.68v3.6h-1.68zM728.41 324.00h1.68v3.6h-1.68z M731.91 262.40h1.68v3.6h-1.68zM731.91 324.00h1.68v3.6h-1.68z M735.41 262.40h1.68v3.6h-1.68zM735.41 324.00h1.68v3.6h-1.68z M738.91 262.40h1.68v3.6h-1.68zM738.91 324.00h1.68v3.6h-1.68z"/>
+  <rect x="710.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 710.0 290.8 A 4.2 4.2 0 0 1 710.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="716.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="729.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="729.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D7</text>
+  </g>
+  <g id="MAIN_4164_8">
+    <path fill="#c4cfd9" d="M420.41 342.40h1.68v3.6h-1.68zM420.41 404.00h1.68v3.6h-1.68z M423.91 342.40h1.68v3.6h-1.68zM423.91 404.00h1.68v3.6h-1.68z M427.41 342.40h1.68v3.6h-1.68zM427.41 404.00h1.68v3.6h-1.68z M430.91 342.40h1.68v3.6h-1.68zM430.91 404.00h1.68v3.6h-1.68z M434.41 342.40h1.68v3.6h-1.68zM434.41 404.00h1.68v3.6h-1.68z M437.91 342.40h1.68v3.6h-1.68zM437.91 404.00h1.68v3.6h-1.68z M441.41 342.40h1.68v3.6h-1.68zM441.41 404.00h1.68v3.6h-1.68z M444.91 342.40h1.68v3.6h-1.68zM444.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="416.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 416.0 370.8 A 4.2 4.2 0 0 1 416.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="422.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="435.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="435.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D8</text>
+  </g>
+  <g id="MAIN_4164_9">
+    <path fill="#c4cfd9" d="M462.41 342.40h1.68v3.6h-1.68zM462.41 404.00h1.68v3.6h-1.68z M465.91 342.40h1.68v3.6h-1.68zM465.91 404.00h1.68v3.6h-1.68z M469.41 342.40h1.68v3.6h-1.68zM469.41 404.00h1.68v3.6h-1.68z M472.91 342.40h1.68v3.6h-1.68zM472.91 404.00h1.68v3.6h-1.68z M476.41 342.40h1.68v3.6h-1.68zM476.41 404.00h1.68v3.6h-1.68z M479.91 342.40h1.68v3.6h-1.68zM479.91 404.00h1.68v3.6h-1.68z M483.41 342.40h1.68v3.6h-1.68zM483.41 404.00h1.68v3.6h-1.68z M486.91 342.40h1.68v3.6h-1.68zM486.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="458.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 458.0 370.8 A 4.2 4.2 0 0 1 458.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="464.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="477.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="477.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D9</text>
+  </g>
+  <g id="MAIN_4164_10">
+    <path fill="#c4cfd9" d="M504.41 342.40h1.68v3.6h-1.68zM504.41 404.00h1.68v3.6h-1.68z M507.91 342.40h1.68v3.6h-1.68zM507.91 404.00h1.68v3.6h-1.68z M511.41 342.40h1.68v3.6h-1.68zM511.41 404.00h1.68v3.6h-1.68z M514.91 342.40h1.68v3.6h-1.68zM514.91 404.00h1.68v3.6h-1.68z M518.41 342.40h1.68v3.6h-1.68zM518.41 404.00h1.68v3.6h-1.68z M521.91 342.40h1.68v3.6h-1.68zM521.91 404.00h1.68v3.6h-1.68z M525.41 342.40h1.68v3.6h-1.68zM525.41 404.00h1.68v3.6h-1.68z M528.91 342.40h1.68v3.6h-1.68zM528.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="500.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 500.0 370.8 A 4.2 4.2 0 0 1 500.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="506.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="519.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="519.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D10</text>
+  </g>
+  <g id="MAIN_4164_11">
+    <path fill="#c4cfd9" d="M546.41 342.40h1.68v3.6h-1.68zM546.41 404.00h1.68v3.6h-1.68z M549.91 342.40h1.68v3.6h-1.68zM549.91 404.00h1.68v3.6h-1.68z M553.41 342.40h1.68v3.6h-1.68zM553.41 404.00h1.68v3.6h-1.68z M556.91 342.40h1.68v3.6h-1.68zM556.91 404.00h1.68v3.6h-1.68z M560.41 342.40h1.68v3.6h-1.68zM560.41 404.00h1.68v3.6h-1.68z M563.91 342.40h1.68v3.6h-1.68zM563.91 404.00h1.68v3.6h-1.68z M567.41 342.40h1.68v3.6h-1.68zM567.41 404.00h1.68v3.6h-1.68z M570.91 342.40h1.68v3.6h-1.68zM570.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="542.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 542.0 370.8 A 4.2 4.2 0 0 1 542.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="548.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="561.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="561.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D11</text>
+  </g>
+  <g id="MAIN_4164_12">
+    <path fill="#c4cfd9" d="M588.41 342.40h1.68v3.6h-1.68zM588.41 404.00h1.68v3.6h-1.68z M591.91 342.40h1.68v3.6h-1.68zM591.91 404.00h1.68v3.6h-1.68z M595.41 342.40h1.68v3.6h-1.68zM595.41 404.00h1.68v3.6h-1.68z M598.91 342.40h1.68v3.6h-1.68zM598.91 404.00h1.68v3.6h-1.68z M602.41 342.40h1.68v3.6h-1.68zM602.41 404.00h1.68v3.6h-1.68z M605.91 342.40h1.68v3.6h-1.68zM605.91 404.00h1.68v3.6h-1.68z M609.41 342.40h1.68v3.6h-1.68zM609.41 404.00h1.68v3.6h-1.68z M612.91 342.40h1.68v3.6h-1.68zM612.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="584.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 584.0 370.8 A 4.2 4.2 0 0 1 584.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="590.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="603.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="603.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D12</text>
+  </g>
+  <g id="MAIN_4164_13">
+    <path fill="#c4cfd9" d="M630.41 342.40h1.68v3.6h-1.68zM630.41 404.00h1.68v3.6h-1.68z M633.91 342.40h1.68v3.6h-1.68zM633.91 404.00h1.68v3.6h-1.68z M637.41 342.40h1.68v3.6h-1.68zM637.41 404.00h1.68v3.6h-1.68z M640.91 342.40h1.68v3.6h-1.68zM640.91 404.00h1.68v3.6h-1.68z M644.41 342.40h1.68v3.6h-1.68zM644.41 404.00h1.68v3.6h-1.68z M647.91 342.40h1.68v3.6h-1.68zM647.91 404.00h1.68v3.6h-1.68z M651.41 342.40h1.68v3.6h-1.68zM651.41 404.00h1.68v3.6h-1.68z M654.91 342.40h1.68v3.6h-1.68zM654.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="626.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 626.0 370.8 A 4.2 4.2 0 0 1 626.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="632.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="645.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="645.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D13</text>
+  </g>
+  <g id="MAIN_4164_14">
+    <path fill="#c4cfd9" d="M672.41 342.40h1.68v3.6h-1.68zM672.41 404.00h1.68v3.6h-1.68z M675.91 342.40h1.68v3.6h-1.68zM675.91 404.00h1.68v3.6h-1.68z M679.41 342.40h1.68v3.6h-1.68zM679.41 404.00h1.68v3.6h-1.68z M682.91 342.40h1.68v3.6h-1.68zM682.91 404.00h1.68v3.6h-1.68z M686.41 342.40h1.68v3.6h-1.68zM686.41 404.00h1.68v3.6h-1.68z M689.91 342.40h1.68v3.6h-1.68zM689.91 404.00h1.68v3.6h-1.68z M693.41 342.40h1.68v3.6h-1.68zM693.41 404.00h1.68v3.6h-1.68z M696.91 342.40h1.68v3.6h-1.68zM696.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="668.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 668.0 370.8 A 4.2 4.2 0 0 1 668.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="674.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="687.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="687.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D14</text>
+  </g>
+  <g id="MAIN_4164_15">
+    <path fill="#c4cfd9" d="M714.41 342.40h1.68v3.6h-1.68zM714.41 404.00h1.68v3.6h-1.68z M717.91 342.40h1.68v3.6h-1.68zM717.91 404.00h1.68v3.6h-1.68z M721.41 342.40h1.68v3.6h-1.68zM721.41 404.00h1.68v3.6h-1.68z M724.91 342.40h1.68v3.6h-1.68zM724.91 404.00h1.68v3.6h-1.68z M728.41 342.40h1.68v3.6h-1.68zM728.41 404.00h1.68v3.6h-1.68z M731.91 342.40h1.68v3.6h-1.68zM731.91 404.00h1.68v3.6h-1.68z M735.41 342.40h1.68v3.6h-1.68zM735.41 404.00h1.68v3.6h-1.68z M738.91 342.40h1.68v3.6h-1.68zM738.91 404.00h1.68v3.6h-1.68z"/>
+  <rect x="710.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 710.0 370.8 A 4.2 4.2 0 0 1 710.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="716.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="729.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
+  <text x="729.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D15</text>
+  </g>
+  <g id="MAIN_LS244_MS">
+    <path fill="#c4cfd9" d="M422.72 430.40h3.17v3.6h-3.17zM422.72 480.00h3.17v3.6h-3.17z M429.32 430.40h3.17v3.6h-3.17zM429.32 480.00h3.17v3.6h-3.17z M435.92 430.40h3.17v3.6h-3.17zM435.92 480.00h3.17v3.6h-3.17z M442.52 430.40h3.17v3.6h-3.17zM442.52 480.00h3.17v3.6h-3.17z M449.12 430.40h3.17v3.6h-3.17zM449.12 480.00h3.17v3.6h-3.17z M455.72 430.40h3.17v3.6h-3.17zM455.72 480.00h3.17v3.6h-3.17z M462.32 430.40h3.17v3.6h-3.17zM462.32 480.00h3.17v3.6h-3.17z M468.92 430.40h3.17v3.6h-3.17zM468.92 480.00h3.17v3.6h-3.17z M475.52 430.40h3.17v3.6h-3.17zM475.52 480.00h3.17v3.6h-3.17z M482.12 430.40h3.17v3.6h-3.17zM482.12 480.00h3.17v3.6h-3.17z"/>
+  <rect x="416.0" y="434.0" width="76.0" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 416.0 452.8 A 4.2 4.2 0 0 1 416.0 461.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="422.5" cy="474.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="455.5" y="447.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS244</text>
+  <text x="455.5" y="459.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">$E1/$E2</text>
+  <text x="455.5" y="471.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">key?/ms</text>
+  </g>
+  <rect x="502" y="434" width="244" height="46" rx="4" fill="#0b2617" stroke="#5fa67b" stroke-width="1"/>
+  <text x="624" y="452" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">65,536 × 16-BIT CELLS (128KB)</text>
+  <text x="624" y="469" text-anchor="middle" fill="#c8e6d4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.6">$0800 OS+Apps (43KB) • $8000 VRAM (22KB)</text>
+  <text x="582.0" y="510.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">150ns 4164 DRAM (3.92 MHz) or 100ns HM6264 SRAM (7.83 MHz)</text>
+  <g id="MAIN_ULA_VIDEO">
+    <path fill="#c4cfd9" d="M426.15 562.40h3.20v3.6h-3.20zM426.15 628.00h3.20v3.6h-3.20z M433.65 562.40h3.20v3.6h-3.20zM433.65 628.00h3.20v3.6h-3.20z M441.15 562.40h3.20v3.6h-3.20zM441.15 628.00h3.20v3.6h-3.20z M448.65 562.40h3.20v3.6h-3.20zM448.65 628.00h3.20v3.6h-3.20z M456.15 562.40h3.20v3.6h-3.20zM456.15 628.00h3.20v3.6h-3.20z M463.65 562.40h3.20v3.6h-3.20zM463.65 628.00h3.20v3.6h-3.20z M471.15 562.40h3.20v3.6h-3.20zM471.15 628.00h3.20v3.6h-3.20z M478.65 562.40h3.20v3.6h-3.20zM478.65 628.00h3.20v3.6h-3.20z M486.15 562.40h3.20v3.6h-3.20zM486.15 628.00h3.20v3.6h-3.20z M493.65 562.40h3.20v3.6h-3.20zM493.65 628.00h3.20v3.6h-3.20z M501.15 562.40h3.20v3.6h-3.20zM501.15 628.00h3.20v3.6h-3.20z M508.65 562.40h3.20v3.6h-3.20zM508.65 628.00h3.20v3.6h-3.20z M516.15 562.40h3.20v3.6h-3.20zM516.15 628.00h3.20v3.6h-3.20z M523.65 562.40h3.20v3.6h-3.20zM523.65 628.00h3.20v3.6h-3.20z M531.15 562.40h3.20v3.6h-3.20zM531.15 628.00h3.20v3.6h-3.20z M538.65 562.40h3.20v3.6h-3.20zM538.65 628.00h3.20v3.6h-3.20z M546.15 562.40h3.20v3.6h-3.20zM546.15 628.00h3.20v3.6h-3.20z M553.65 562.40h3.20v3.6h-3.20zM553.65 628.00h3.20v3.6h-3.20z M561.15 562.40h3.20v3.6h-3.20zM561.15 628.00h3.20v3.6h-3.20z M568.65 562.40h3.20v3.6h-3.20zM568.65 628.00h3.20v3.6h-3.20z"/>
+  <rect x="416.0" y="566.0" width="166.0" height="62.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 416.0 592.8 A 4.2 4.2 0 0 1 416.0 601.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="422.5" cy="622.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="500.5" y="584.6" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U6 • ULA-VIDEO</text>
+  <text x="500.5" y="600.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">CLK÷4/÷13, ALE, Scanout</text>
+  <text x="500.5" y="616.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">818 gates • 76 FFs • 27p</text>
+  </g>
+  <rect x="594" y="573" width="92" height="48" rx="12" fill="url(#xtalGrad)" stroke="#5c6975" stroke-width="1.5"/>
+  <rect x="599" y="578" width="82" height="38" rx="9" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.9"/>
+  <text x="640" y="594" text-anchor="middle" fill="#111820" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">15.6672 MHz</text>
+  <text x="640" y="608" text-anchor="middle" fill="#253240" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3" font-weight="600">Y1 CRYSTAL</text>
+  <rect x="698" y="564" width="50" height="66" rx="3" fill="#1d2228" stroke="#d4a843" stroke-width="1.3"/>
+  <text x="723" y="588" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="700">CRT</text>
+  <text x="723" y="602" text-anchor="middle" fill="#c8d4e0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">HS/VS</text>
+  <text x="723" y="615" text-anchor="middle" fill="#8ee3c8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">60.15Hz</text>
+  <text x="582.0" y="656.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">512 × 342 Monochrome Scanout from $8000 (v_wait_n DMA)</text>
+  <g id="MAIN_ULA_RING_HOST">
+    <path fill="#c4cfd9" d="M426.15 706.40h3.20v3.6h-3.20zM426.15 772.00h3.20v3.6h-3.20z M433.65 706.40h3.20v3.6h-3.20zM433.65 772.00h3.20v3.6h-3.20z M441.15 706.40h3.20v3.6h-3.20zM441.15 772.00h3.20v3.6h-3.20z M448.65 706.40h3.20v3.6h-3.20zM448.65 772.00h3.20v3.6h-3.20z M456.15 706.40h3.20v3.6h-3.20zM456.15 772.00h3.20v3.6h-3.20z M463.65 706.40h3.20v3.6h-3.20zM463.65 772.00h3.20v3.6h-3.20z M471.15 706.40h3.20v3.6h-3.20zM471.15 772.00h3.20v3.6h-3.20z M478.65 706.40h3.20v3.6h-3.20zM478.65 772.00h3.20v3.6h-3.20z M486.15 706.40h3.20v3.6h-3.20zM486.15 772.00h3.20v3.6h-3.20z M493.65 706.40h3.20v3.6h-3.20zM493.65 772.00h3.20v3.6h-3.20z M501.15 706.40h3.20v3.6h-3.20zM501.15 772.00h3.20v3.6h-3.20z M508.65 706.40h3.20v3.6h-3.20zM508.65 772.00h3.20v3.6h-3.20z M516.15 706.40h3.20v3.6h-3.20zM516.15 772.00h3.20v3.6h-3.20z M523.65 706.40h3.20v3.6h-3.20zM523.65 772.00h3.20v3.6h-3.20z M531.15 706.40h3.20v3.6h-3.20zM531.15 772.00h3.20v3.6h-3.20z M538.65 706.40h3.20v3.6h-3.20zM538.65 772.00h3.20v3.6h-3.20z M546.15 706.40h3.20v3.6h-3.20zM546.15 772.00h3.20v3.6h-3.20z M553.65 706.40h3.20v3.6h-3.20zM553.65 772.00h3.20v3.6h-3.20z M561.15 706.40h3.20v3.6h-3.20zM561.15 772.00h3.20v3.6h-3.20z M568.65 706.40h3.20v3.6h-3.20zM568.65 772.00h3.20v3.6h-3.20z"/>
+  <rect x="416.0" y="710.0" width="166.0" height="62.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 416.0 736.8 A 4.2 4.2 0 0 1 416.0 745.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="422.5" cy="766.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="500.5" y="728.6" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U7 • ULA-RING-HOST</text>
+  <text x="500.5" y="744.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">2b Ring + Console + $5F0</text>
+  <text x="500.5" y="760.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">981 gates • 77 FFs • 40p</text>
+  </g>
+  <g id="MAIN_2114_EV">
+    <path fill="#c4cfd9" d="M596.10 706.40h2.03v3.6h-2.03zM596.10 772.00h2.03v3.6h-2.03z M600.32 706.40h2.03v3.6h-2.03zM600.32 772.00h2.03v3.6h-2.03z M604.54 706.40h2.03v3.6h-2.03zM604.54 772.00h2.03v3.6h-2.03z M608.76 706.40h2.03v3.6h-2.03zM608.76 772.00h2.03v3.6h-2.03z M612.99 706.40h2.03v3.6h-2.03zM612.99 772.00h2.03v3.6h-2.03z M617.21 706.40h2.03v3.6h-2.03zM617.21 772.00h2.03v3.6h-2.03z M621.43 706.40h2.03v3.6h-2.03zM621.43 772.00h2.03v3.6h-2.03z M625.65 706.40h2.03v3.6h-2.03zM625.65 772.00h2.03v3.6h-2.03z M629.88 706.40h2.03v3.6h-2.03zM629.88 772.00h2.03v3.6h-2.03z"/>
+  <rect x="590.0" y="710.0" width="48.0" height="62.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 590.0 736.8 A 4.2 4.2 0 0 1 590.0 745.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="596.5" cy="766.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="615.5" y="728.6" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2114A</text>
+  <text x="615.5" y="744.7" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4</text>
+  <text x="615.5" y="760.8" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">EV FIFO</text>
+  </g>
+  <g id="MAIN_EV_CNT">
+    <path fill="#c4cfd9" d="M652.37 706.40h2.52v3.6h-2.52zM652.37 772.00h2.52v3.6h-2.52z M657.62 706.40h2.52v3.6h-2.52zM657.62 772.00h2.52v3.6h-2.52z M662.87 706.40h2.52v3.6h-2.52zM662.87 772.00h2.52v3.6h-2.52z M668.12 706.40h2.52v3.6h-2.52zM668.12 772.00h2.52v3.6h-2.52z M673.37 706.40h2.52v3.6h-2.52zM673.37 772.00h2.52v3.6h-2.52z M678.62 706.40h2.52v3.6h-2.52zM678.62 772.00h2.52v3.6h-2.52z M683.87 706.40h2.52v3.6h-2.52zM683.87 772.00h2.52v3.6h-2.52z M689.12 706.40h2.52v3.6h-2.52zM689.12 772.00h2.52v3.6h-2.52z"/>
+  <rect x="646.0" y="710.0" width="52.0" height="62.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 646.0 736.8 A 4.2 4.2 0 0 1 646.0 745.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="652.5" cy="766.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="673.5" y="728.6" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">LS393×2</text>
+  <text x="673.5" y="744.7" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">+LS138</text>
+  <text x="673.5" y="760.8" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">HCMD</text>
+  </g>
+  <rect x="706" y="708" width="42" height="66" rx="3" fill="#22272e" stroke="#c586c0" stroke-width="1.5"/>
+  <circle cx="719" cy="718.0" r="2.0" fill="#d4a843"/>
+  <circle cx="735" cy="718.0" r="2.0" fill="#d4a843"/>
+  <circle cx="719" cy="729.5" r="2.0" fill="#d4a843"/>
+  <circle cx="735" cy="729.5" r="2.0" fill="#d4a843"/>
+  <circle cx="719" cy="741.0" r="2.0" fill="#d4a843"/>
+  <circle cx="735" cy="741.0" r="2.0" fill="#d4a843"/>
+  <circle cx="719" cy="752.5" r="2.0" fill="#d4a843"/>
+  <circle cx="735" cy="752.5" r="2.0" fill="#d4a843"/>
+  <circle cx="719" cy="764.0" r="2.0" fill="#d4a843"/>
+  <circle cx="735" cy="764.0" r="2.0" fill="#d4a843"/>
+  <text x="582.0" y="802.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">OP_ENUM switchless IDs • 20-event FIFO • 980 KB/s ring</text>
+  <rect x="838.0" y="68.0" width="420.0" height="232.0" rx="10" fill="url(#pcbGrad)" stroke="#3b7d56" stroke-width="2"/>
+  <rect x="843.0" y="73.0" width="410.0" height="222.0" rx="7" fill="none" stroke="#9ecbb0" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="851.0" cy="81.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="851.0" cy="81.0" r="2.6" fill="#111820"/>
+  <circle cx="1245.0" cy="81.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="1245.0" cy="81.0" r="2.6" fill="#111820"/>
+  <circle cx="851.0" cy="287.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="851.0" cy="287.0" r="2.6" fill="#111820"/>
+  <circle cx="1245.0" cy="287.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="1245.0" cy="287.0" r="2.6" fill="#111820"/>
+  <text x="864.0" y="86.0" fill="#e8f5ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.4" font-weight="700">STATION 1 • STRAP 00 • RS-232 UART</text>
+  <text x="1232.0" y="86.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4">3 ULAs • 2,766g</text>
+  <rect x="846.0" y="112.0" width="20" height="88" rx="2" fill="#22272e" stroke="#c586c0" stroke-width="1.4"/>
+  <circle cx="852.5" cy="121.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="121.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="136.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="136.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="151.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="151.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="166.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="166.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="181.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="181.0" r="2.1" fill="#d4a843"/>
+  <rect x="846.0" y="214.0" width="20" height="44" rx="2" fill="#1b222c" stroke="#e6b450" stroke-width="1.2"/>
+  <text x="856.0" y="233.0" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.5" font-weight="700">00</text>
+  <text x="856.0" y="249.0" text-anchor="middle" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">JP</text>
+  <path d="M 876.0 156.0 L 1218.0 156.0 M 876.0 216.0 L 1218.0 216.0" stroke="#4ec9b0" stroke-width="2" stroke-opacity="0.65"/>
+  <line x1="866.0" y1="184.0" x2="874.0" y2="184.0" stroke="#c586c0" stroke-width="2.2"/>
+  <g id="ST1_HF8_CTL">
+    <path fill="#c4cfd9" d="M883.38 100.40h2.54v3.6h-2.54zM883.38 148.00h2.54v3.6h-2.54z M888.68 100.40h2.54v3.6h-2.54zM888.68 148.00h2.54v3.6h-2.54z M893.98 100.40h2.54v3.6h-2.54zM893.98 148.00h2.54v3.6h-2.54z M899.28 100.40h2.54v3.6h-2.54zM899.28 148.00h2.54v3.6h-2.54z M904.58 100.40h2.54v3.6h-2.54zM904.58 148.00h2.54v3.6h-2.54z M909.88 100.40h2.54v3.6h-2.54zM909.88 148.00h2.54v3.6h-2.54z M915.18 100.40h2.54v3.6h-2.54zM915.18 148.00h2.54v3.6h-2.54z M920.48 100.40h2.54v3.6h-2.54zM920.48 148.00h2.54v3.6h-2.54z M925.78 100.40h2.54v3.6h-2.54zM925.78 148.00h2.54v3.6h-2.54z M931.08 100.40h2.54v3.6h-2.54zM931.08 148.00h2.54v3.6h-2.54z M936.38 100.40h2.54v3.6h-2.54zM936.38 148.00h2.54v3.6h-2.54z M941.68 100.40h2.54v3.6h-2.54zM941.68 148.00h2.54v3.6h-2.54z M946.98 100.40h2.54v3.6h-2.54zM946.98 148.00h2.54v3.6h-2.54z M952.28 100.40h2.54v3.6h-2.54zM952.28 148.00h2.54v3.6h-2.54z M957.58 100.40h2.54v3.6h-2.54zM957.58 148.00h2.54v3.6h-2.54z M962.88 100.40h2.54v3.6h-2.54zM962.88 148.00h2.54v3.6h-2.54z M968.18 100.40h2.54v3.6h-2.54zM968.18 148.00h2.54v3.6h-2.54z M973.48 100.40h2.54v3.6h-2.54zM973.48 148.00h2.54v3.6h-2.54z M978.78 100.40h2.54v3.6h-2.54zM978.78 148.00h2.54v3.6h-2.54z M984.08 100.40h2.54v3.6h-2.54zM984.08 148.00h2.54v3.6h-2.54z"/>
+  <rect x="874.0" y="104.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 874.0 121.8 A 4.2 4.2 0 0 1 874.0 130.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="880.5" cy="142.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="936.5" y="122.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-HF8-CTL</text>
+  <text x="936.5" y="136.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">842g • 30FF • 40p</text>
+  </g>
+  <g id="ST1_HF8_DP">
+    <path fill="#c4cfd9" d="M1013.38 100.40h2.54v3.6h-2.54zM1013.38 148.00h2.54v3.6h-2.54z M1018.68 100.40h2.54v3.6h-2.54zM1018.68 148.00h2.54v3.6h-2.54z M1023.98 100.40h2.54v3.6h-2.54zM1023.98 148.00h2.54v3.6h-2.54z M1029.28 100.40h2.54v3.6h-2.54zM1029.28 148.00h2.54v3.6h-2.54z M1034.58 100.40h2.54v3.6h-2.54zM1034.58 148.00h2.54v3.6h-2.54z M1039.88 100.40h2.54v3.6h-2.54zM1039.88 148.00h2.54v3.6h-2.54z M1045.18 100.40h2.54v3.6h-2.54zM1045.18 148.00h2.54v3.6h-2.54z M1050.48 100.40h2.54v3.6h-2.54zM1050.48 148.00h2.54v3.6h-2.54z M1055.78 100.40h2.54v3.6h-2.54zM1055.78 148.00h2.54v3.6h-2.54z M1061.08 100.40h2.54v3.6h-2.54zM1061.08 148.00h2.54v3.6h-2.54z M1066.38 100.40h2.54v3.6h-2.54zM1066.38 148.00h2.54v3.6h-2.54z M1071.68 100.40h2.54v3.6h-2.54zM1071.68 148.00h2.54v3.6h-2.54z M1076.98 100.40h2.54v3.6h-2.54zM1076.98 148.00h2.54v3.6h-2.54z M1082.28 100.40h2.54v3.6h-2.54zM1082.28 148.00h2.54v3.6h-2.54z M1087.58 100.40h2.54v3.6h-2.54zM1087.58 148.00h2.54v3.6h-2.54z M1092.88 100.40h2.54v3.6h-2.54zM1092.88 148.00h2.54v3.6h-2.54z M1098.18 100.40h2.54v3.6h-2.54zM1098.18 148.00h2.54v3.6h-2.54z M1103.48 100.40h2.54v3.6h-2.54zM1103.48 148.00h2.54v3.6h-2.54z M1108.78 100.40h2.54v3.6h-2.54zM1108.78 148.00h2.54v3.6h-2.54z M1114.08 100.40h2.54v3.6h-2.54zM1114.08 148.00h2.54v3.6h-2.54z"/>
+  <rect x="1004.0" y="104.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 1004.0 121.8 A 4.2 4.2 0 0 1 1004.0 130.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="1010.5" cy="142.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="1066.5" y="122.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-HF8-DP</text>
+  <text x="1066.5" y="136.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">939g • 20FF • 40p</text>
+  </g>
+  <g id="ST1_2716">
+    <path fill="#c4cfd9" d="M1140.65 100.40h3.04v3.6h-3.04zM1140.65 148.00h3.04v3.6h-3.04z M1146.98 100.40h3.04v3.6h-3.04zM1146.98 148.00h3.04v3.6h-3.04z M1153.31 100.40h3.04v3.6h-3.04zM1153.31 148.00h3.04v3.6h-3.04z M1159.65 100.40h3.04v3.6h-3.04zM1159.65 148.00h3.04v3.6h-3.04z M1165.98 100.40h3.04v3.6h-3.04zM1165.98 148.00h3.04v3.6h-3.04z M1172.31 100.40h3.04v3.6h-3.04zM1172.31 148.00h3.04v3.6h-3.04z M1178.65 100.40h3.04v3.6h-3.04zM1178.65 148.00h3.04v3.6h-3.04z M1184.98 100.40h3.04v3.6h-3.04zM1184.98 148.00h3.04v3.6h-3.04z M1191.31 100.40h3.04v3.6h-3.04zM1191.31 148.00h3.04v3.6h-3.04z M1197.65 100.40h3.04v3.6h-3.04zM1197.65 148.00h3.04v3.6h-3.04z M1203.98 100.40h3.04v3.6h-3.04zM1203.98 148.00h3.04v3.6h-3.04z M1210.31 100.40h3.04v3.6h-3.04zM1210.31 148.00h3.04v3.6h-3.04z"/>
+  <rect x="1134.0" y="104.0" width="86.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1134.0 121.8 A 4.2 4.2 0 0 1 1134.0 130.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1140.5" cy="142.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <circle cx="1204.0" cy="126.0" r="9.5" fill="#2a1f33" stroke="#d4a843" stroke-width="1.6"/>
+  <rect x="1200.0" y="122.0" width="8.0" height="8.0" rx="1" fill="#7a658e" stroke="#cbb8de" stroke-width="0.7"/>
+  <text x="1167.0" y="122.5" text-anchor="middle" fill="#f3d89c" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2716 2KB</text>
+  <text x="1167.0" y="136.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">periph8</text>
+  </g>
+  <g id="ST1_RING_IO">
+    <path fill="#c4cfd9" d="M883.38 160.40h2.54v3.6h-2.54zM883.38 208.00h2.54v3.6h-2.54z M888.68 160.40h2.54v3.6h-2.54zM888.68 208.00h2.54v3.6h-2.54z M893.98 160.40h2.54v3.6h-2.54zM893.98 208.00h2.54v3.6h-2.54z M899.28 160.40h2.54v3.6h-2.54zM899.28 208.00h2.54v3.6h-2.54z M904.58 160.40h2.54v3.6h-2.54zM904.58 208.00h2.54v3.6h-2.54z M909.88 160.40h2.54v3.6h-2.54zM909.88 208.00h2.54v3.6h-2.54z M915.18 160.40h2.54v3.6h-2.54zM915.18 208.00h2.54v3.6h-2.54z M920.48 160.40h2.54v3.6h-2.54zM920.48 208.00h2.54v3.6h-2.54z M925.78 160.40h2.54v3.6h-2.54zM925.78 208.00h2.54v3.6h-2.54z M931.08 160.40h2.54v3.6h-2.54zM931.08 208.00h2.54v3.6h-2.54z M936.38 160.40h2.54v3.6h-2.54zM936.38 208.00h2.54v3.6h-2.54z M941.68 160.40h2.54v3.6h-2.54zM941.68 208.00h2.54v3.6h-2.54z M946.98 160.40h2.54v3.6h-2.54zM946.98 208.00h2.54v3.6h-2.54z M952.28 160.40h2.54v3.6h-2.54zM952.28 208.00h2.54v3.6h-2.54z M957.58 160.40h2.54v3.6h-2.54zM957.58 208.00h2.54v3.6h-2.54z M962.88 160.40h2.54v3.6h-2.54zM962.88 208.00h2.54v3.6h-2.54z M968.18 160.40h2.54v3.6h-2.54zM968.18 208.00h2.54v3.6h-2.54z M973.48 160.40h2.54v3.6h-2.54zM973.48 208.00h2.54v3.6h-2.54z M978.78 160.40h2.54v3.6h-2.54zM978.78 208.00h2.54v3.6h-2.54z M984.08 160.40h2.54v3.6h-2.54zM984.08 208.00h2.54v3.6h-2.54z"/>
+  <rect x="874.0" y="164.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 874.0 181.8 A 4.2 4.2 0 0 1 874.0 190.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="880.5" cy="202.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="936.5" y="182.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-RING-IO</text>
+  <text x="936.5" y="196.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">985g • 56FF • 40p</text>
+  </g>
+  <g id="ST1_2114_0">
+    <path fill="#c4cfd9" d="M1008.25 160.40h1.39v3.6h-1.39zM1008.25 208.00h1.39v3.6h-1.39z M1011.14 160.40h1.39v3.6h-1.39zM1011.14 208.00h1.39v3.6h-1.39z M1014.03 160.40h1.39v3.6h-1.39zM1014.03 208.00h1.39v3.6h-1.39z M1016.92 160.40h1.39v3.6h-1.39zM1016.92 208.00h1.39v3.6h-1.39z M1019.81 160.40h1.39v3.6h-1.39zM1019.81 208.00h1.39v3.6h-1.39z M1022.70 160.40h1.39v3.6h-1.39zM1022.70 208.00h1.39v3.6h-1.39z M1025.58 160.40h1.39v3.6h-1.39zM1025.58 208.00h1.39v3.6h-1.39z M1028.47 160.40h1.39v3.6h-1.39zM1028.47 208.00h1.39v3.6h-1.39z M1031.36 160.40h1.39v3.6h-1.39zM1031.36 208.00h1.39v3.6h-1.39z"/>
+  <rect x="1004.0" y="164.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1004.0 181.8 A 4.2 4.2 0 0 1 1004.0 190.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1010.5" cy="202.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1022.0" y="182.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1022.0" y="196.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST1_2114_1">
+    <path fill="#c4cfd9" d="M1046.25 160.40h1.39v3.6h-1.39zM1046.25 208.00h1.39v3.6h-1.39z M1049.14 160.40h1.39v3.6h-1.39zM1049.14 208.00h1.39v3.6h-1.39z M1052.03 160.40h1.39v3.6h-1.39zM1052.03 208.00h1.39v3.6h-1.39z M1054.92 160.40h1.39v3.6h-1.39zM1054.92 208.00h1.39v3.6h-1.39z M1057.81 160.40h1.39v3.6h-1.39zM1057.81 208.00h1.39v3.6h-1.39z M1060.70 160.40h1.39v3.6h-1.39zM1060.70 208.00h1.39v3.6h-1.39z M1063.58 160.40h1.39v3.6h-1.39zM1063.58 208.00h1.39v3.6h-1.39z M1066.47 160.40h1.39v3.6h-1.39zM1066.47 208.00h1.39v3.6h-1.39z M1069.36 160.40h1.39v3.6h-1.39zM1069.36 208.00h1.39v3.6h-1.39z"/>
+  <rect x="1042.0" y="164.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1042.0 181.8 A 4.2 4.2 0 0 1 1042.0 190.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1048.5" cy="202.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1060.0" y="182.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1060.0" y="196.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST1_2114_2">
+    <path fill="#c4cfd9" d="M1084.25 160.40h1.39v3.6h-1.39zM1084.25 208.00h1.39v3.6h-1.39z M1087.14 160.40h1.39v3.6h-1.39zM1087.14 208.00h1.39v3.6h-1.39z M1090.03 160.40h1.39v3.6h-1.39zM1090.03 208.00h1.39v3.6h-1.39z M1092.92 160.40h1.39v3.6h-1.39zM1092.92 208.00h1.39v3.6h-1.39z M1095.81 160.40h1.39v3.6h-1.39zM1095.81 208.00h1.39v3.6h-1.39z M1098.70 160.40h1.39v3.6h-1.39zM1098.70 208.00h1.39v3.6h-1.39z M1101.58 160.40h1.39v3.6h-1.39zM1101.58 208.00h1.39v3.6h-1.39z M1104.47 160.40h1.39v3.6h-1.39zM1104.47 208.00h1.39v3.6h-1.39z M1107.36 160.40h1.39v3.6h-1.39zM1107.36 208.00h1.39v3.6h-1.39z"/>
+  <rect x="1080.0" y="164.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1080.0 181.8 A 4.2 4.2 0 0 1 1080.0 190.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1086.5" cy="202.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1098.0" y="182.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1098.0" y="196.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST1_2114_3">
+    <path fill="#c4cfd9" d="M1122.25 160.40h1.39v3.6h-1.39zM1122.25 208.00h1.39v3.6h-1.39z M1125.14 160.40h1.39v3.6h-1.39zM1125.14 208.00h1.39v3.6h-1.39z M1128.03 160.40h1.39v3.6h-1.39zM1128.03 208.00h1.39v3.6h-1.39z M1130.92 160.40h1.39v3.6h-1.39zM1130.92 208.00h1.39v3.6h-1.39z M1133.81 160.40h1.39v3.6h-1.39zM1133.81 208.00h1.39v3.6h-1.39z M1136.70 160.40h1.39v3.6h-1.39zM1136.70 208.00h1.39v3.6h-1.39z M1139.58 160.40h1.39v3.6h-1.39zM1139.58 208.00h1.39v3.6h-1.39z M1142.47 160.40h1.39v3.6h-1.39zM1142.47 208.00h1.39v3.6h-1.39z M1145.36 160.40h1.39v3.6h-1.39zM1145.36 208.00h1.39v3.6h-1.39z"/>
+  <rect x="1118.0" y="164.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1118.0 181.8 A 4.2 4.2 0 0 1 1118.0 190.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1124.5" cy="202.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1136.0" y="182.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1136.0" y="196.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST1_LS374">
+    <path fill="#c4cfd9" d="M1166.30 160.40h2.40v3.6h-2.40zM1166.30 208.00h2.40v3.6h-2.40z M1171.30 160.40h2.40v3.6h-2.40zM1171.30 208.00h2.40v3.6h-2.40z M1176.30 160.40h2.40v3.6h-2.40zM1176.30 208.00h2.40v3.6h-2.40z M1181.30 160.40h2.40v3.6h-2.40zM1181.30 208.00h2.40v3.6h-2.40z M1186.30 160.40h2.40v3.6h-2.40zM1186.30 208.00h2.40v3.6h-2.40z M1191.30 160.40h2.40v3.6h-2.40zM1191.30 208.00h2.40v3.6h-2.40z M1196.30 160.40h2.40v3.6h-2.40zM1196.30 208.00h2.40v3.6h-2.40z M1201.30 160.40h2.40v3.6h-2.40zM1201.30 208.00h2.40v3.6h-2.40z M1206.30 160.40h2.40v3.6h-2.40zM1206.30 208.00h2.40v3.6h-2.40z M1211.30 160.40h2.40v3.6h-2.40zM1211.30 208.00h2.40v3.6h-2.40z"/>
+  <rect x="1160.0" y="164.0" width="60.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1160.0 181.8 A 4.2 4.2 0 0 1 1160.0 190.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1166.5" cy="202.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1191.5" y="182.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS374</text>
+  <text x="1191.5" y="196.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">POUT</text>
+  </g>
+  <g id="ST1_LS193_D">
+    <path fill="#c4cfd9" d="M880.50 220.40h2.76v3.6h-2.76zM880.50 260.00h2.76v3.6h-2.76z M886.25 220.40h2.76v3.6h-2.76zM886.25 260.00h2.76v3.6h-2.76z M892.00 220.40h2.76v3.6h-2.76zM892.00 260.00h2.76v3.6h-2.76z M897.75 220.40h2.76v3.6h-2.76zM897.75 260.00h2.76v3.6h-2.76z M903.50 220.40h2.76v3.6h-2.76zM903.50 260.00h2.76v3.6h-2.76z M909.25 220.40h2.76v3.6h-2.76zM909.25 260.00h2.76v3.6h-2.76z M915.00 220.40h2.76v3.6h-2.76zM915.00 260.00h2.76v3.6h-2.76z M920.75 220.40h2.76v3.6h-2.76zM920.75 260.00h2.76v3.6h-2.76z"/>
+  <rect x="874.0" y="224.0" width="56.0" height="36.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 874.0 237.8 A 4.2 4.2 0 0 1 874.0 246.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="880.5" cy="254.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="903.5" y="239.1" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="903.5" y="250.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">DS CNT</text>
+  </g>
+  <g id="ST1_LS193_R">
+    <path fill="#c4cfd9" d="M946.50 220.40h2.76v3.6h-2.76zM946.50 260.00h2.76v3.6h-2.76z M952.25 220.40h2.76v3.6h-2.76zM952.25 260.00h2.76v3.6h-2.76z M958.00 220.40h2.76v3.6h-2.76zM958.00 260.00h2.76v3.6h-2.76z M963.75 220.40h2.76v3.6h-2.76zM963.75 260.00h2.76v3.6h-2.76z M969.50 220.40h2.76v3.6h-2.76zM969.50 260.00h2.76v3.6h-2.76z M975.25 220.40h2.76v3.6h-2.76zM975.25 260.00h2.76v3.6h-2.76z M981.00 220.40h2.76v3.6h-2.76zM981.00 260.00h2.76v3.6h-2.76z M986.75 220.40h2.76v3.6h-2.76zM986.75 260.00h2.76v3.6h-2.76z"/>
+  <rect x="940.0" y="224.0" width="56.0" height="36.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 940.0 237.8 A 4.2 4.2 0 0 1 940.0 246.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="946.5" cy="254.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="969.5" y="239.1" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="969.5" y="250.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">RS CNT</text>
+  </g>
+  <rect x="1004.0" y="224.0" width="216" height="36" rx="4" fill="#0b2617" stroke="#5fa67b" stroke-width="1"/>
+  <text x="1112.0" y="239.0" text-anchor="middle" fill="#d8efe0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="600">2KB 2114A: $800 Patch • $C00 1KB Buf</text>
+  <text x="1112.0" y="252.5" text-anchor="middle" fill="#95d5ae" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.5">8b ALU • 16b Forth ISA • OP_POKE hot-patch</text>
+  <rect x="1228.0" y="106.0" width="24" height="154" rx="2" fill="#1d2228" stroke="#d4a843" stroke-width="1.4"/>
+  <rect x="1244.0" y="114.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="127.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="140.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="153.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="166.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="179.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="192.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="205.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="218.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="231.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="244.0" width="7" height="8" fill="#d4a843"/>
+  <text transform="translate(1239.0,183.0) rotate(-90)" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="700">DB-25 RS-232</text>
+  <text x="874.0" y="283.0" fill="#b7e2c6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">-&gt; 8N1 RS-232 Serial Console (TXD, RXD, RTS credit flow)</text>
+  <rect x="838.0" y="334.0" width="420.0" height="232.0" rx="10" fill="url(#pcbGrad)" stroke="#3b7d56" stroke-width="2"/>
+  <rect x="843.0" y="339.0" width="410.0" height="222.0" rx="7" fill="none" stroke="#9ecbb0" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="851.0" cy="347.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="851.0" cy="347.0" r="2.6" fill="#111820"/>
+  <circle cx="1245.0" cy="347.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="1245.0" cy="347.0" r="2.6" fill="#111820"/>
+  <circle cx="851.0" cy="553.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="851.0" cy="553.0" r="2.6" fill="#111820"/>
+  <circle cx="1245.0" cy="553.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="1245.0" cy="553.0" r="2.6" fill="#111820"/>
+  <text x="864.0" y="352.0" fill="#e8f5ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.4" font-weight="700">STATION 2 • STRAP 01 • SA850 FLOPPY</text>
+  <text x="1232.0" y="352.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4">3 ULAs • 2,766g</text>
+  <rect x="846.0" y="378.0" width="20" height="88" rx="2" fill="#22272e" stroke="#c586c0" stroke-width="1.4"/>
+  <circle cx="852.5" cy="387.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="387.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="402.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="402.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="417.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="417.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="432.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="432.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="447.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="447.0" r="2.1" fill="#d4a843"/>
+  <rect x="846.0" y="480.0" width="20" height="44" rx="2" fill="#1b222c" stroke="#e6b450" stroke-width="1.2"/>
+  <text x="856.0" y="499.0" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.5" font-weight="700">01</text>
+  <text x="856.0" y="515.0" text-anchor="middle" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">JP</text>
+  <path d="M 876.0 422.0 L 1218.0 422.0 M 876.0 482.0 L 1218.0 482.0" stroke="#4ec9b0" stroke-width="2" stroke-opacity="0.65"/>
+  <line x1="866.0" y1="450.0" x2="874.0" y2="450.0" stroke="#c586c0" stroke-width="2.2"/>
+  <g id="ST2_HF8_CTL">
+    <path fill="#c4cfd9" d="M883.38 366.40h2.54v3.6h-2.54zM883.38 414.00h2.54v3.6h-2.54z M888.68 366.40h2.54v3.6h-2.54zM888.68 414.00h2.54v3.6h-2.54z M893.98 366.40h2.54v3.6h-2.54zM893.98 414.00h2.54v3.6h-2.54z M899.28 366.40h2.54v3.6h-2.54zM899.28 414.00h2.54v3.6h-2.54z M904.58 366.40h2.54v3.6h-2.54zM904.58 414.00h2.54v3.6h-2.54z M909.88 366.40h2.54v3.6h-2.54zM909.88 414.00h2.54v3.6h-2.54z M915.18 366.40h2.54v3.6h-2.54zM915.18 414.00h2.54v3.6h-2.54z M920.48 366.40h2.54v3.6h-2.54zM920.48 414.00h2.54v3.6h-2.54z M925.78 366.40h2.54v3.6h-2.54zM925.78 414.00h2.54v3.6h-2.54z M931.08 366.40h2.54v3.6h-2.54zM931.08 414.00h2.54v3.6h-2.54z M936.38 366.40h2.54v3.6h-2.54zM936.38 414.00h2.54v3.6h-2.54z M941.68 366.40h2.54v3.6h-2.54zM941.68 414.00h2.54v3.6h-2.54z M946.98 366.40h2.54v3.6h-2.54zM946.98 414.00h2.54v3.6h-2.54z M952.28 366.40h2.54v3.6h-2.54zM952.28 414.00h2.54v3.6h-2.54z M957.58 366.40h2.54v3.6h-2.54zM957.58 414.00h2.54v3.6h-2.54z M962.88 366.40h2.54v3.6h-2.54zM962.88 414.00h2.54v3.6h-2.54z M968.18 366.40h2.54v3.6h-2.54zM968.18 414.00h2.54v3.6h-2.54z M973.48 366.40h2.54v3.6h-2.54zM973.48 414.00h2.54v3.6h-2.54z M978.78 366.40h2.54v3.6h-2.54zM978.78 414.00h2.54v3.6h-2.54z M984.08 366.40h2.54v3.6h-2.54zM984.08 414.00h2.54v3.6h-2.54z"/>
+  <rect x="874.0" y="370.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 874.0 387.8 A 4.2 4.2 0 0 1 874.0 396.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="880.5" cy="408.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="936.5" y="388.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-HF8-CTL</text>
+  <text x="936.5" y="402.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">842g • 30FF • 40p</text>
+  </g>
+  <g id="ST2_HF8_DP">
+    <path fill="#c4cfd9" d="M1013.38 366.40h2.54v3.6h-2.54zM1013.38 414.00h2.54v3.6h-2.54z M1018.68 366.40h2.54v3.6h-2.54zM1018.68 414.00h2.54v3.6h-2.54z M1023.98 366.40h2.54v3.6h-2.54zM1023.98 414.00h2.54v3.6h-2.54z M1029.28 366.40h2.54v3.6h-2.54zM1029.28 414.00h2.54v3.6h-2.54z M1034.58 366.40h2.54v3.6h-2.54zM1034.58 414.00h2.54v3.6h-2.54z M1039.88 366.40h2.54v3.6h-2.54zM1039.88 414.00h2.54v3.6h-2.54z M1045.18 366.40h2.54v3.6h-2.54zM1045.18 414.00h2.54v3.6h-2.54z M1050.48 366.40h2.54v3.6h-2.54zM1050.48 414.00h2.54v3.6h-2.54z M1055.78 366.40h2.54v3.6h-2.54zM1055.78 414.00h2.54v3.6h-2.54z M1061.08 366.40h2.54v3.6h-2.54zM1061.08 414.00h2.54v3.6h-2.54z M1066.38 366.40h2.54v3.6h-2.54zM1066.38 414.00h2.54v3.6h-2.54z M1071.68 366.40h2.54v3.6h-2.54zM1071.68 414.00h2.54v3.6h-2.54z M1076.98 366.40h2.54v3.6h-2.54zM1076.98 414.00h2.54v3.6h-2.54z M1082.28 366.40h2.54v3.6h-2.54zM1082.28 414.00h2.54v3.6h-2.54z M1087.58 366.40h2.54v3.6h-2.54zM1087.58 414.00h2.54v3.6h-2.54z M1092.88 366.40h2.54v3.6h-2.54zM1092.88 414.00h2.54v3.6h-2.54z M1098.18 366.40h2.54v3.6h-2.54zM1098.18 414.00h2.54v3.6h-2.54z M1103.48 366.40h2.54v3.6h-2.54zM1103.48 414.00h2.54v3.6h-2.54z M1108.78 366.40h2.54v3.6h-2.54zM1108.78 414.00h2.54v3.6h-2.54z M1114.08 366.40h2.54v3.6h-2.54zM1114.08 414.00h2.54v3.6h-2.54z"/>
+  <rect x="1004.0" y="370.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 1004.0 387.8 A 4.2 4.2 0 0 1 1004.0 396.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="1010.5" cy="408.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="1066.5" y="388.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-HF8-DP</text>
+  <text x="1066.5" y="402.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">939g • 20FF • 40p</text>
+  </g>
+  <g id="ST2_2716">
+    <path fill="#c4cfd9" d="M1140.65 366.40h3.04v3.6h-3.04zM1140.65 414.00h3.04v3.6h-3.04z M1146.98 366.40h3.04v3.6h-3.04zM1146.98 414.00h3.04v3.6h-3.04z M1153.31 366.40h3.04v3.6h-3.04zM1153.31 414.00h3.04v3.6h-3.04z M1159.65 366.40h3.04v3.6h-3.04zM1159.65 414.00h3.04v3.6h-3.04z M1165.98 366.40h3.04v3.6h-3.04zM1165.98 414.00h3.04v3.6h-3.04z M1172.31 366.40h3.04v3.6h-3.04zM1172.31 414.00h3.04v3.6h-3.04z M1178.65 366.40h3.04v3.6h-3.04zM1178.65 414.00h3.04v3.6h-3.04z M1184.98 366.40h3.04v3.6h-3.04zM1184.98 414.00h3.04v3.6h-3.04z M1191.31 366.40h3.04v3.6h-3.04zM1191.31 414.00h3.04v3.6h-3.04z M1197.65 366.40h3.04v3.6h-3.04zM1197.65 414.00h3.04v3.6h-3.04z M1203.98 366.40h3.04v3.6h-3.04zM1203.98 414.00h3.04v3.6h-3.04z M1210.31 366.40h3.04v3.6h-3.04zM1210.31 414.00h3.04v3.6h-3.04z"/>
+  <rect x="1134.0" y="370.0" width="86.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1134.0 387.8 A 4.2 4.2 0 0 1 1134.0 396.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1140.5" cy="408.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <circle cx="1204.0" cy="392.0" r="9.5" fill="#2a1f33" stroke="#d4a843" stroke-width="1.6"/>
+  <rect x="1200.0" y="388.0" width="8.0" height="8.0" rx="1" fill="#7a658e" stroke="#cbb8de" stroke-width="0.7"/>
+  <text x="1167.0" y="388.5" text-anchor="middle" fill="#f3d89c" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2716 2KB</text>
+  <text x="1167.0" y="402.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">periph8</text>
+  </g>
+  <g id="ST2_RING_IO">
+    <path fill="#c4cfd9" d="M883.38 426.40h2.54v3.6h-2.54zM883.38 474.00h2.54v3.6h-2.54z M888.68 426.40h2.54v3.6h-2.54zM888.68 474.00h2.54v3.6h-2.54z M893.98 426.40h2.54v3.6h-2.54zM893.98 474.00h2.54v3.6h-2.54z M899.28 426.40h2.54v3.6h-2.54zM899.28 474.00h2.54v3.6h-2.54z M904.58 426.40h2.54v3.6h-2.54zM904.58 474.00h2.54v3.6h-2.54z M909.88 426.40h2.54v3.6h-2.54zM909.88 474.00h2.54v3.6h-2.54z M915.18 426.40h2.54v3.6h-2.54zM915.18 474.00h2.54v3.6h-2.54z M920.48 426.40h2.54v3.6h-2.54zM920.48 474.00h2.54v3.6h-2.54z M925.78 426.40h2.54v3.6h-2.54zM925.78 474.00h2.54v3.6h-2.54z M931.08 426.40h2.54v3.6h-2.54zM931.08 474.00h2.54v3.6h-2.54z M936.38 426.40h2.54v3.6h-2.54zM936.38 474.00h2.54v3.6h-2.54z M941.68 426.40h2.54v3.6h-2.54zM941.68 474.00h2.54v3.6h-2.54z M946.98 426.40h2.54v3.6h-2.54zM946.98 474.00h2.54v3.6h-2.54z M952.28 426.40h2.54v3.6h-2.54zM952.28 474.00h2.54v3.6h-2.54z M957.58 426.40h2.54v3.6h-2.54zM957.58 474.00h2.54v3.6h-2.54z M962.88 426.40h2.54v3.6h-2.54zM962.88 474.00h2.54v3.6h-2.54z M968.18 426.40h2.54v3.6h-2.54zM968.18 474.00h2.54v3.6h-2.54z M973.48 426.40h2.54v3.6h-2.54zM973.48 474.00h2.54v3.6h-2.54z M978.78 426.40h2.54v3.6h-2.54zM978.78 474.00h2.54v3.6h-2.54z M984.08 426.40h2.54v3.6h-2.54zM984.08 474.00h2.54v3.6h-2.54z"/>
+  <rect x="874.0" y="430.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 874.0 447.8 A 4.2 4.2 0 0 1 874.0 456.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="880.5" cy="468.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="936.5" y="448.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-RING-IO</text>
+  <text x="936.5" y="462.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">985g • 56FF • 40p</text>
+  </g>
+  <g id="ST2_2114_0">
+    <path fill="#c4cfd9" d="M1008.25 426.40h1.39v3.6h-1.39zM1008.25 474.00h1.39v3.6h-1.39z M1011.14 426.40h1.39v3.6h-1.39zM1011.14 474.00h1.39v3.6h-1.39z M1014.03 426.40h1.39v3.6h-1.39zM1014.03 474.00h1.39v3.6h-1.39z M1016.92 426.40h1.39v3.6h-1.39zM1016.92 474.00h1.39v3.6h-1.39z M1019.81 426.40h1.39v3.6h-1.39zM1019.81 474.00h1.39v3.6h-1.39z M1022.70 426.40h1.39v3.6h-1.39zM1022.70 474.00h1.39v3.6h-1.39z M1025.58 426.40h1.39v3.6h-1.39zM1025.58 474.00h1.39v3.6h-1.39z M1028.47 426.40h1.39v3.6h-1.39zM1028.47 474.00h1.39v3.6h-1.39z M1031.36 426.40h1.39v3.6h-1.39zM1031.36 474.00h1.39v3.6h-1.39z"/>
+  <rect x="1004.0" y="430.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1004.0 447.8 A 4.2 4.2 0 0 1 1004.0 456.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1010.5" cy="468.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1022.0" y="448.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1022.0" y="462.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST2_2114_1">
+    <path fill="#c4cfd9" d="M1046.25 426.40h1.39v3.6h-1.39zM1046.25 474.00h1.39v3.6h-1.39z M1049.14 426.40h1.39v3.6h-1.39zM1049.14 474.00h1.39v3.6h-1.39z M1052.03 426.40h1.39v3.6h-1.39zM1052.03 474.00h1.39v3.6h-1.39z M1054.92 426.40h1.39v3.6h-1.39zM1054.92 474.00h1.39v3.6h-1.39z M1057.81 426.40h1.39v3.6h-1.39zM1057.81 474.00h1.39v3.6h-1.39z M1060.70 426.40h1.39v3.6h-1.39zM1060.70 474.00h1.39v3.6h-1.39z M1063.58 426.40h1.39v3.6h-1.39zM1063.58 474.00h1.39v3.6h-1.39z M1066.47 426.40h1.39v3.6h-1.39zM1066.47 474.00h1.39v3.6h-1.39z M1069.36 426.40h1.39v3.6h-1.39zM1069.36 474.00h1.39v3.6h-1.39z"/>
+  <rect x="1042.0" y="430.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1042.0 447.8 A 4.2 4.2 0 0 1 1042.0 456.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1048.5" cy="468.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1060.0" y="448.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1060.0" y="462.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST2_2114_2">
+    <path fill="#c4cfd9" d="M1084.25 426.40h1.39v3.6h-1.39zM1084.25 474.00h1.39v3.6h-1.39z M1087.14 426.40h1.39v3.6h-1.39zM1087.14 474.00h1.39v3.6h-1.39z M1090.03 426.40h1.39v3.6h-1.39zM1090.03 474.00h1.39v3.6h-1.39z M1092.92 426.40h1.39v3.6h-1.39zM1092.92 474.00h1.39v3.6h-1.39z M1095.81 426.40h1.39v3.6h-1.39zM1095.81 474.00h1.39v3.6h-1.39z M1098.70 426.40h1.39v3.6h-1.39zM1098.70 474.00h1.39v3.6h-1.39z M1101.58 426.40h1.39v3.6h-1.39zM1101.58 474.00h1.39v3.6h-1.39z M1104.47 426.40h1.39v3.6h-1.39zM1104.47 474.00h1.39v3.6h-1.39z M1107.36 426.40h1.39v3.6h-1.39zM1107.36 474.00h1.39v3.6h-1.39z"/>
+  <rect x="1080.0" y="430.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1080.0 447.8 A 4.2 4.2 0 0 1 1080.0 456.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1086.5" cy="468.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1098.0" y="448.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1098.0" y="462.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST2_2114_3">
+    <path fill="#c4cfd9" d="M1122.25 426.40h1.39v3.6h-1.39zM1122.25 474.00h1.39v3.6h-1.39z M1125.14 426.40h1.39v3.6h-1.39zM1125.14 474.00h1.39v3.6h-1.39z M1128.03 426.40h1.39v3.6h-1.39zM1128.03 474.00h1.39v3.6h-1.39z M1130.92 426.40h1.39v3.6h-1.39zM1130.92 474.00h1.39v3.6h-1.39z M1133.81 426.40h1.39v3.6h-1.39zM1133.81 474.00h1.39v3.6h-1.39z M1136.70 426.40h1.39v3.6h-1.39zM1136.70 474.00h1.39v3.6h-1.39z M1139.58 426.40h1.39v3.6h-1.39zM1139.58 474.00h1.39v3.6h-1.39z M1142.47 426.40h1.39v3.6h-1.39zM1142.47 474.00h1.39v3.6h-1.39z M1145.36 426.40h1.39v3.6h-1.39zM1145.36 474.00h1.39v3.6h-1.39z"/>
+  <rect x="1118.0" y="430.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1118.0 447.8 A 4.2 4.2 0 0 1 1118.0 456.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1124.5" cy="468.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1136.0" y="448.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1136.0" y="462.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST2_LS374">
+    <path fill="#c4cfd9" d="M1166.30 426.40h2.40v3.6h-2.40zM1166.30 474.00h2.40v3.6h-2.40z M1171.30 426.40h2.40v3.6h-2.40zM1171.30 474.00h2.40v3.6h-2.40z M1176.30 426.40h2.40v3.6h-2.40zM1176.30 474.00h2.40v3.6h-2.40z M1181.30 426.40h2.40v3.6h-2.40zM1181.30 474.00h2.40v3.6h-2.40z M1186.30 426.40h2.40v3.6h-2.40zM1186.30 474.00h2.40v3.6h-2.40z M1191.30 426.40h2.40v3.6h-2.40zM1191.30 474.00h2.40v3.6h-2.40z M1196.30 426.40h2.40v3.6h-2.40zM1196.30 474.00h2.40v3.6h-2.40z M1201.30 426.40h2.40v3.6h-2.40zM1201.30 474.00h2.40v3.6h-2.40z M1206.30 426.40h2.40v3.6h-2.40zM1206.30 474.00h2.40v3.6h-2.40z M1211.30 426.40h2.40v3.6h-2.40zM1211.30 474.00h2.40v3.6h-2.40z"/>
+  <rect x="1160.0" y="430.0" width="60.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1160.0 447.8 A 4.2 4.2 0 0 1 1160.0 456.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1166.5" cy="468.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1191.5" y="448.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS374</text>
+  <text x="1191.5" y="462.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">POUT</text>
+  </g>
+  <g id="ST2_LS193_D">
+    <path fill="#c4cfd9" d="M880.50 486.40h2.76v3.6h-2.76zM880.50 526.00h2.76v3.6h-2.76z M886.25 486.40h2.76v3.6h-2.76zM886.25 526.00h2.76v3.6h-2.76z M892.00 486.40h2.76v3.6h-2.76zM892.00 526.00h2.76v3.6h-2.76z M897.75 486.40h2.76v3.6h-2.76zM897.75 526.00h2.76v3.6h-2.76z M903.50 486.40h2.76v3.6h-2.76zM903.50 526.00h2.76v3.6h-2.76z M909.25 486.40h2.76v3.6h-2.76zM909.25 526.00h2.76v3.6h-2.76z M915.00 486.40h2.76v3.6h-2.76zM915.00 526.00h2.76v3.6h-2.76z M920.75 486.40h2.76v3.6h-2.76zM920.75 526.00h2.76v3.6h-2.76z"/>
+  <rect x="874.0" y="490.0" width="56.0" height="36.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 874.0 503.8 A 4.2 4.2 0 0 1 874.0 512.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="880.5" cy="520.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="903.5" y="505.1" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="903.5" y="516.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">DS CNT</text>
+  </g>
+  <g id="ST2_LS193_R">
+    <path fill="#c4cfd9" d="M946.50 486.40h2.76v3.6h-2.76zM946.50 526.00h2.76v3.6h-2.76z M952.25 486.40h2.76v3.6h-2.76zM952.25 526.00h2.76v3.6h-2.76z M958.00 486.40h2.76v3.6h-2.76zM958.00 526.00h2.76v3.6h-2.76z M963.75 486.40h2.76v3.6h-2.76zM963.75 526.00h2.76v3.6h-2.76z M969.50 486.40h2.76v3.6h-2.76zM969.50 526.00h2.76v3.6h-2.76z M975.25 486.40h2.76v3.6h-2.76zM975.25 526.00h2.76v3.6h-2.76z M981.00 486.40h2.76v3.6h-2.76zM981.00 526.00h2.76v3.6h-2.76z M986.75 486.40h2.76v3.6h-2.76zM986.75 526.00h2.76v3.6h-2.76z"/>
+  <rect x="940.0" y="490.0" width="56.0" height="36.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 940.0 503.8 A 4.2 4.2 0 0 1 940.0 512.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="946.5" cy="520.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="969.5" y="505.1" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="969.5" y="516.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">RS CNT</text>
+  </g>
+  <rect x="1004.0" y="490.0" width="216" height="36" rx="4" fill="#0b2617" stroke="#5fa67b" stroke-width="1"/>
+  <text x="1112.0" y="505.0" text-anchor="middle" fill="#d8efe0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="600">2KB 2114A: $800 Patch • $C00 1KB Buf</text>
+  <text x="1112.0" y="518.5" text-anchor="middle" fill="#95d5ae" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.5">8b ALU • 16b Forth ISA • OP_POKE hot-patch</text>
+  <rect x="1228.0" y="372.0" width="24" height="154" rx="2" fill="#1d2228" stroke="#d4a843" stroke-width="1.4"/>
+  <rect x="1244.0" y="380.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="393.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="406.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="419.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="432.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="445.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="458.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="471.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="484.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="497.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="510.0" width="7" height="8" fill="#d4a843"/>
+  <text transform="translate(1239.0,449.0) rotate(-90)" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="700">50-PIN SA850</text>
+  <text x="874.0" y="549.0" fill="#b7e2c6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">-&gt; 19-Wire Shugart MFM Drive ($A1FE/$A1FB, 3:1 interleave)</text>
+  <rect x="838.0" y="600.0" width="420.0" height="232.0" rx="10" fill="url(#pcbGrad)" stroke="#3b7d56" stroke-width="2"/>
+  <rect x="843.0" y="605.0" width="410.0" height="222.0" rx="7" fill="none" stroke="#9ecbb0" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="851.0" cy="613.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="851.0" cy="613.0" r="2.6" fill="#111820"/>
+  <circle cx="1245.0" cy="613.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="1245.0" cy="613.0" r="2.6" fill="#111820"/>
+  <circle cx="851.0" cy="819.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="851.0" cy="819.0" r="2.6" fill="#111820"/>
+  <circle cx="1245.0" cy="819.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
+  <circle cx="1245.0" cy="819.0" r="2.6" fill="#111820"/>
+  <text x="864.0" y="618.0" fill="#e8f5ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.4" font-weight="700">STATION 3 • STRAP 10 • PS/2 + MOUSE</text>
+  <text x="1232.0" y="618.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4">3 ULAs • 2,766g</text>
+  <rect x="846.0" y="644.0" width="20" height="88" rx="2" fill="#22272e" stroke="#c586c0" stroke-width="1.4"/>
+  <circle cx="852.5" cy="653.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="653.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="668.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="668.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="683.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="683.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="698.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="698.0" r="2.1" fill="#d4a843"/>
+  <circle cx="852.5" cy="713.0" r="2.1" fill="#d4a843"/>
+  <circle cx="859.5" cy="713.0" r="2.1" fill="#d4a843"/>
+  <rect x="846.0" y="746.0" width="20" height="44" rx="2" fill="#1b222c" stroke="#e6b450" stroke-width="1.2"/>
+  <text x="856.0" y="765.0" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.5" font-weight="700">10</text>
+  <text x="856.0" y="781.0" text-anchor="middle" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">JP</text>
+  <path d="M 876.0 688.0 L 1218.0 688.0 M 876.0 748.0 L 1218.0 748.0" stroke="#4ec9b0" stroke-width="2" stroke-opacity="0.65"/>
+  <line x1="866.0" y1="716.0" x2="874.0" y2="716.0" stroke="#c586c0" stroke-width="2.2"/>
+  <g id="ST3_HF8_CTL">
+    <path fill="#c4cfd9" d="M883.38 632.40h2.54v3.6h-2.54zM883.38 680.00h2.54v3.6h-2.54z M888.68 632.40h2.54v3.6h-2.54zM888.68 680.00h2.54v3.6h-2.54z M893.98 632.40h2.54v3.6h-2.54zM893.98 680.00h2.54v3.6h-2.54z M899.28 632.40h2.54v3.6h-2.54zM899.28 680.00h2.54v3.6h-2.54z M904.58 632.40h2.54v3.6h-2.54zM904.58 680.00h2.54v3.6h-2.54z M909.88 632.40h2.54v3.6h-2.54zM909.88 680.00h2.54v3.6h-2.54z M915.18 632.40h2.54v3.6h-2.54zM915.18 680.00h2.54v3.6h-2.54z M920.48 632.40h2.54v3.6h-2.54zM920.48 680.00h2.54v3.6h-2.54z M925.78 632.40h2.54v3.6h-2.54zM925.78 680.00h2.54v3.6h-2.54z M931.08 632.40h2.54v3.6h-2.54zM931.08 680.00h2.54v3.6h-2.54z M936.38 632.40h2.54v3.6h-2.54zM936.38 680.00h2.54v3.6h-2.54z M941.68 632.40h2.54v3.6h-2.54zM941.68 680.00h2.54v3.6h-2.54z M946.98 632.40h2.54v3.6h-2.54zM946.98 680.00h2.54v3.6h-2.54z M952.28 632.40h2.54v3.6h-2.54zM952.28 680.00h2.54v3.6h-2.54z M957.58 632.40h2.54v3.6h-2.54zM957.58 680.00h2.54v3.6h-2.54z M962.88 632.40h2.54v3.6h-2.54zM962.88 680.00h2.54v3.6h-2.54z M968.18 632.40h2.54v3.6h-2.54zM968.18 680.00h2.54v3.6h-2.54z M973.48 632.40h2.54v3.6h-2.54zM973.48 680.00h2.54v3.6h-2.54z M978.78 632.40h2.54v3.6h-2.54zM978.78 680.00h2.54v3.6h-2.54z M984.08 632.40h2.54v3.6h-2.54zM984.08 680.00h2.54v3.6h-2.54z"/>
+  <rect x="874.0" y="636.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 874.0 653.8 A 4.2 4.2 0 0 1 874.0 662.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="880.5" cy="674.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="936.5" y="654.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-HF8-CTL</text>
+  <text x="936.5" y="668.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">842g • 30FF • 40p</text>
+  </g>
+  <g id="ST3_HF8_DP">
+    <path fill="#c4cfd9" d="M1013.38 632.40h2.54v3.6h-2.54zM1013.38 680.00h2.54v3.6h-2.54z M1018.68 632.40h2.54v3.6h-2.54zM1018.68 680.00h2.54v3.6h-2.54z M1023.98 632.40h2.54v3.6h-2.54zM1023.98 680.00h2.54v3.6h-2.54z M1029.28 632.40h2.54v3.6h-2.54zM1029.28 680.00h2.54v3.6h-2.54z M1034.58 632.40h2.54v3.6h-2.54zM1034.58 680.00h2.54v3.6h-2.54z M1039.88 632.40h2.54v3.6h-2.54zM1039.88 680.00h2.54v3.6h-2.54z M1045.18 632.40h2.54v3.6h-2.54zM1045.18 680.00h2.54v3.6h-2.54z M1050.48 632.40h2.54v3.6h-2.54zM1050.48 680.00h2.54v3.6h-2.54z M1055.78 632.40h2.54v3.6h-2.54zM1055.78 680.00h2.54v3.6h-2.54z M1061.08 632.40h2.54v3.6h-2.54zM1061.08 680.00h2.54v3.6h-2.54z M1066.38 632.40h2.54v3.6h-2.54zM1066.38 680.00h2.54v3.6h-2.54z M1071.68 632.40h2.54v3.6h-2.54zM1071.68 680.00h2.54v3.6h-2.54z M1076.98 632.40h2.54v3.6h-2.54zM1076.98 680.00h2.54v3.6h-2.54z M1082.28 632.40h2.54v3.6h-2.54zM1082.28 680.00h2.54v3.6h-2.54z M1087.58 632.40h2.54v3.6h-2.54zM1087.58 680.00h2.54v3.6h-2.54z M1092.88 632.40h2.54v3.6h-2.54zM1092.88 680.00h2.54v3.6h-2.54z M1098.18 632.40h2.54v3.6h-2.54zM1098.18 680.00h2.54v3.6h-2.54z M1103.48 632.40h2.54v3.6h-2.54zM1103.48 680.00h2.54v3.6h-2.54z M1108.78 632.40h2.54v3.6h-2.54zM1108.78 680.00h2.54v3.6h-2.54z M1114.08 632.40h2.54v3.6h-2.54zM1114.08 680.00h2.54v3.6h-2.54z"/>
+  <rect x="1004.0" y="636.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 1004.0 653.8 A 4.2 4.2 0 0 1 1004.0 662.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="1010.5" cy="674.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="1066.5" y="654.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-HF8-DP</text>
+  <text x="1066.5" y="668.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">939g • 20FF • 40p</text>
+  </g>
+  <g id="ST3_2716">
+    <path fill="#c4cfd9" d="M1140.65 632.40h3.04v3.6h-3.04zM1140.65 680.00h3.04v3.6h-3.04z M1146.98 632.40h3.04v3.6h-3.04zM1146.98 680.00h3.04v3.6h-3.04z M1153.31 632.40h3.04v3.6h-3.04zM1153.31 680.00h3.04v3.6h-3.04z M1159.65 632.40h3.04v3.6h-3.04zM1159.65 680.00h3.04v3.6h-3.04z M1165.98 632.40h3.04v3.6h-3.04zM1165.98 680.00h3.04v3.6h-3.04z M1172.31 632.40h3.04v3.6h-3.04zM1172.31 680.00h3.04v3.6h-3.04z M1178.65 632.40h3.04v3.6h-3.04zM1178.65 680.00h3.04v3.6h-3.04z M1184.98 632.40h3.04v3.6h-3.04zM1184.98 680.00h3.04v3.6h-3.04z M1191.31 632.40h3.04v3.6h-3.04zM1191.31 680.00h3.04v3.6h-3.04z M1197.65 632.40h3.04v3.6h-3.04zM1197.65 680.00h3.04v3.6h-3.04z M1203.98 632.40h3.04v3.6h-3.04zM1203.98 680.00h3.04v3.6h-3.04z M1210.31 632.40h3.04v3.6h-3.04zM1210.31 680.00h3.04v3.6h-3.04z"/>
+  <rect x="1134.0" y="636.0" width="86.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1134.0 653.8 A 4.2 4.2 0 0 1 1134.0 662.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1140.5" cy="674.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <circle cx="1204.0" cy="658.0" r="9.5" fill="#2a1f33" stroke="#d4a843" stroke-width="1.6"/>
+  <rect x="1200.0" y="654.0" width="8.0" height="8.0" rx="1" fill="#7a658e" stroke="#cbb8de" stroke-width="0.7"/>
+  <text x="1167.0" y="654.5" text-anchor="middle" fill="#f3d89c" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2716 2KB</text>
+  <text x="1167.0" y="668.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">periph8</text>
+  </g>
+  <g id="ST3_RING_IO">
+    <path fill="#c4cfd9" d="M883.38 692.40h2.54v3.6h-2.54zM883.38 740.00h2.54v3.6h-2.54z M888.68 692.40h2.54v3.6h-2.54zM888.68 740.00h2.54v3.6h-2.54z M893.98 692.40h2.54v3.6h-2.54zM893.98 740.00h2.54v3.6h-2.54z M899.28 692.40h2.54v3.6h-2.54zM899.28 740.00h2.54v3.6h-2.54z M904.58 692.40h2.54v3.6h-2.54zM904.58 740.00h2.54v3.6h-2.54z M909.88 692.40h2.54v3.6h-2.54zM909.88 740.00h2.54v3.6h-2.54z M915.18 692.40h2.54v3.6h-2.54zM915.18 740.00h2.54v3.6h-2.54z M920.48 692.40h2.54v3.6h-2.54zM920.48 740.00h2.54v3.6h-2.54z M925.78 692.40h2.54v3.6h-2.54zM925.78 740.00h2.54v3.6h-2.54z M931.08 692.40h2.54v3.6h-2.54zM931.08 740.00h2.54v3.6h-2.54z M936.38 692.40h2.54v3.6h-2.54zM936.38 740.00h2.54v3.6h-2.54z M941.68 692.40h2.54v3.6h-2.54zM941.68 740.00h2.54v3.6h-2.54z M946.98 692.40h2.54v3.6h-2.54zM946.98 740.00h2.54v3.6h-2.54z M952.28 692.40h2.54v3.6h-2.54zM952.28 740.00h2.54v3.6h-2.54z M957.58 692.40h2.54v3.6h-2.54zM957.58 740.00h2.54v3.6h-2.54z M962.88 692.40h2.54v3.6h-2.54zM962.88 740.00h2.54v3.6h-2.54z M968.18 692.40h2.54v3.6h-2.54zM968.18 740.00h2.54v3.6h-2.54z M973.48 692.40h2.54v3.6h-2.54zM973.48 740.00h2.54v3.6h-2.54z M978.78 692.40h2.54v3.6h-2.54zM978.78 740.00h2.54v3.6h-2.54z M984.08 692.40h2.54v3.6h-2.54zM984.08 740.00h2.54v3.6h-2.54z"/>
+  <rect x="874.0" y="696.0" width="122.0" height="44.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
+  <path d="M 874.0 713.8 A 4.2 4.2 0 0 1 874.0 722.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
+  <circle cx="880.5" cy="734.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
+  <text x="936.5" y="714.5" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700">ULA-RING-IO</text>
+  <text x="936.5" y="728.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">985g • 56FF • 40p</text>
+  </g>
+  <g id="ST3_2114_0">
+    <path fill="#c4cfd9" d="M1008.25 692.40h1.39v3.6h-1.39zM1008.25 740.00h1.39v3.6h-1.39z M1011.14 692.40h1.39v3.6h-1.39zM1011.14 740.00h1.39v3.6h-1.39z M1014.03 692.40h1.39v3.6h-1.39zM1014.03 740.00h1.39v3.6h-1.39z M1016.92 692.40h1.39v3.6h-1.39zM1016.92 740.00h1.39v3.6h-1.39z M1019.81 692.40h1.39v3.6h-1.39zM1019.81 740.00h1.39v3.6h-1.39z M1022.70 692.40h1.39v3.6h-1.39zM1022.70 740.00h1.39v3.6h-1.39z M1025.58 692.40h1.39v3.6h-1.39zM1025.58 740.00h1.39v3.6h-1.39z M1028.47 692.40h1.39v3.6h-1.39zM1028.47 740.00h1.39v3.6h-1.39z M1031.36 692.40h1.39v3.6h-1.39zM1031.36 740.00h1.39v3.6h-1.39z"/>
+  <rect x="1004.0" y="696.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1004.0 713.8 A 4.2 4.2 0 0 1 1004.0 722.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1010.5" cy="734.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1022.0" y="714.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1022.0" y="728.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST3_2114_1">
+    <path fill="#c4cfd9" d="M1046.25 692.40h1.39v3.6h-1.39zM1046.25 740.00h1.39v3.6h-1.39z M1049.14 692.40h1.39v3.6h-1.39zM1049.14 740.00h1.39v3.6h-1.39z M1052.03 692.40h1.39v3.6h-1.39zM1052.03 740.00h1.39v3.6h-1.39z M1054.92 692.40h1.39v3.6h-1.39zM1054.92 740.00h1.39v3.6h-1.39z M1057.81 692.40h1.39v3.6h-1.39zM1057.81 740.00h1.39v3.6h-1.39z M1060.70 692.40h1.39v3.6h-1.39zM1060.70 740.00h1.39v3.6h-1.39z M1063.58 692.40h1.39v3.6h-1.39zM1063.58 740.00h1.39v3.6h-1.39z M1066.47 692.40h1.39v3.6h-1.39zM1066.47 740.00h1.39v3.6h-1.39z M1069.36 692.40h1.39v3.6h-1.39zM1069.36 740.00h1.39v3.6h-1.39z"/>
+  <rect x="1042.0" y="696.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1042.0 713.8 A 4.2 4.2 0 0 1 1042.0 722.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1048.5" cy="734.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1060.0" y="714.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1060.0" y="728.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST3_2114_2">
+    <path fill="#c4cfd9" d="M1084.25 692.40h1.39v3.6h-1.39zM1084.25 740.00h1.39v3.6h-1.39z M1087.14 692.40h1.39v3.6h-1.39zM1087.14 740.00h1.39v3.6h-1.39z M1090.03 692.40h1.39v3.6h-1.39zM1090.03 740.00h1.39v3.6h-1.39z M1092.92 692.40h1.39v3.6h-1.39zM1092.92 740.00h1.39v3.6h-1.39z M1095.81 692.40h1.39v3.6h-1.39zM1095.81 740.00h1.39v3.6h-1.39z M1098.70 692.40h1.39v3.6h-1.39zM1098.70 740.00h1.39v3.6h-1.39z M1101.58 692.40h1.39v3.6h-1.39zM1101.58 740.00h1.39v3.6h-1.39z M1104.47 692.40h1.39v3.6h-1.39zM1104.47 740.00h1.39v3.6h-1.39z M1107.36 692.40h1.39v3.6h-1.39zM1107.36 740.00h1.39v3.6h-1.39z"/>
+  <rect x="1080.0" y="696.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1080.0 713.8 A 4.2 4.2 0 0 1 1080.0 722.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1086.5" cy="734.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1098.0" y="714.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1098.0" y="728.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST3_2114_3">
+    <path fill="#c4cfd9" d="M1122.25 692.40h1.39v3.6h-1.39zM1122.25 740.00h1.39v3.6h-1.39z M1125.14 692.40h1.39v3.6h-1.39zM1125.14 740.00h1.39v3.6h-1.39z M1128.03 692.40h1.39v3.6h-1.39zM1128.03 740.00h1.39v3.6h-1.39z M1130.92 692.40h1.39v3.6h-1.39zM1130.92 740.00h1.39v3.6h-1.39z M1133.81 692.40h1.39v3.6h-1.39zM1133.81 740.00h1.39v3.6h-1.39z M1136.70 692.40h1.39v3.6h-1.39zM1136.70 740.00h1.39v3.6h-1.39z M1139.58 692.40h1.39v3.6h-1.39zM1139.58 740.00h1.39v3.6h-1.39z M1142.47 692.40h1.39v3.6h-1.39zM1142.47 740.00h1.39v3.6h-1.39z M1145.36 692.40h1.39v3.6h-1.39zM1145.36 740.00h1.39v3.6h-1.39z"/>
+  <rect x="1118.0" y="696.0" width="33.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1118.0 713.8 A 4.2 4.2 0 0 1 1118.0 722.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1124.5" cy="734.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1136.0" y="714.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">2114</text>
+  <text x="1136.0" y="728.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">1Kx4</text>
+  </g>
+  <g id="ST3_LS374">
+    <path fill="#c4cfd9" d="M1166.30 692.40h2.40v3.6h-2.40zM1166.30 740.00h2.40v3.6h-2.40z M1171.30 692.40h2.40v3.6h-2.40zM1171.30 740.00h2.40v3.6h-2.40z M1176.30 692.40h2.40v3.6h-2.40zM1176.30 740.00h2.40v3.6h-2.40z M1181.30 692.40h2.40v3.6h-2.40zM1181.30 740.00h2.40v3.6h-2.40z M1186.30 692.40h2.40v3.6h-2.40zM1186.30 740.00h2.40v3.6h-2.40z M1191.30 692.40h2.40v3.6h-2.40zM1191.30 740.00h2.40v3.6h-2.40z M1196.30 692.40h2.40v3.6h-2.40zM1196.30 740.00h2.40v3.6h-2.40z M1201.30 692.40h2.40v3.6h-2.40zM1201.30 740.00h2.40v3.6h-2.40z M1206.30 692.40h2.40v3.6h-2.40zM1206.30 740.00h2.40v3.6h-2.40z M1211.30 692.40h2.40v3.6h-2.40zM1211.30 740.00h2.40v3.6h-2.40z"/>
+  <rect x="1160.0" y="696.0" width="60.0" height="44.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 1160.0 713.8 A 4.2 4.2 0 0 1 1160.0 722.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="1166.5" cy="734.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="1191.5" y="714.5" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS374</text>
+  <text x="1191.5" y="728.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">POUT</text>
+  </g>
+  <g id="ST3_LS193_D">
+    <path fill="#c4cfd9" d="M880.50 752.40h2.76v3.6h-2.76zM880.50 792.00h2.76v3.6h-2.76z M886.25 752.40h2.76v3.6h-2.76zM886.25 792.00h2.76v3.6h-2.76z M892.00 752.40h2.76v3.6h-2.76zM892.00 792.00h2.76v3.6h-2.76z M897.75 752.40h2.76v3.6h-2.76zM897.75 792.00h2.76v3.6h-2.76z M903.50 752.40h2.76v3.6h-2.76zM903.50 792.00h2.76v3.6h-2.76z M909.25 752.40h2.76v3.6h-2.76zM909.25 792.00h2.76v3.6h-2.76z M915.00 752.40h2.76v3.6h-2.76zM915.00 792.00h2.76v3.6h-2.76z M920.75 752.40h2.76v3.6h-2.76zM920.75 792.00h2.76v3.6h-2.76z"/>
+  <rect x="874.0" y="756.0" width="56.0" height="36.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 874.0 769.8 A 4.2 4.2 0 0 1 874.0 778.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="880.5" cy="786.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="903.5" y="771.1" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="903.5" y="782.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">DS CNT</text>
+  </g>
+  <g id="ST3_LS193_R">
+    <path fill="#c4cfd9" d="M946.50 752.40h2.76v3.6h-2.76zM946.50 792.00h2.76v3.6h-2.76z M952.25 752.40h2.76v3.6h-2.76zM952.25 792.00h2.76v3.6h-2.76z M958.00 752.40h2.76v3.6h-2.76zM958.00 792.00h2.76v3.6h-2.76z M963.75 752.40h2.76v3.6h-2.76zM963.75 792.00h2.76v3.6h-2.76z M969.50 752.40h2.76v3.6h-2.76zM969.50 792.00h2.76v3.6h-2.76z M975.25 752.40h2.76v3.6h-2.76zM975.25 792.00h2.76v3.6h-2.76z M981.00 752.40h2.76v3.6h-2.76zM981.00 792.00h2.76v3.6h-2.76z M986.75 752.40h2.76v3.6h-2.76zM986.75 792.00h2.76v3.6h-2.76z"/>
+  <rect x="940.0" y="756.0" width="56.0" height="36.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 940.0 769.8 A 4.2 4.2 0 0 1 940.0 778.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="946.5" cy="786.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="969.5" y="771.1" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS193</text>
+  <text x="969.5" y="782.6" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3">RS CNT</text>
+  </g>
+  <rect x="1004.0" y="756.0" width="216" height="36" rx="4" fill="#0b2617" stroke="#5fa67b" stroke-width="1"/>
+  <text x="1112.0" y="771.0" text-anchor="middle" fill="#d8efe0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="600">2KB 2114A: $800 Patch • $C00 1KB Buf</text>
+  <text x="1112.0" y="784.5" text-anchor="middle" fill="#95d5ae" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.5">8b ALU • 16b Forth ISA • OP_POKE hot-patch</text>
+  <rect x="1228.0" y="638.0" width="24" height="154" rx="2" fill="#1d2228" stroke="#d4a843" stroke-width="1.4"/>
+  <rect x="1244.0" y="646.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="659.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="672.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="685.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="698.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="711.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="724.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="737.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="750.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="763.0" width="7" height="8" fill="#d4a843"/>
+  <rect x="1244.0" y="776.0" width="7" height="8" fill="#d4a843"/>
+  <text transform="translate(1239.0,715.0) rotate(-90)" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="700">PS/2 + MOUSE</text>
+  <text x="874.0" y="815.0" fill="#b7e2c6" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.0">-&gt; 11-Bit PS/2 Set-2 Keyboard &amp; 5-Wire Gray-Code Mouse</text>
+  <path d="M 748 726 L 797 726 L 797 134 L 846 134" fill="none" stroke="#c586c0" stroke-width="4.0" stroke-linejoin="round"/>
+  <polygon points="846,134 837,129 837,139" fill="#e2a8de"/>
+  <path d="M 846 174 L 818 174 L 818 400 L 846 400" fill="none" stroke="#c586c0" stroke-width="4.0" stroke-linejoin="round"/>
+  <polygon points="846,400 837,395 837,405" fill="#e2a8de"/>
+  <path d="M 846 440 L 818 440 L 818 666 L 846 666" fill="none" stroke="#c586c0" stroke-width="4.0" stroke-linejoin="round"/>
+  <polygon points="846,666 837,661 837,671" fill="#e2a8de"/>
+  <path d="M 846 706 L 818 706 L 818 756 L 748 756" fill="none" stroke="#9d65c9" stroke-width="4.0" stroke-dasharray="7,4" stroke-linejoin="round"/>
+  <polygon points="748,756 757,751 757,761" fill="#d2a8ff"/>
+  <text transform="translate(787,430) rotate(-90)" text-anchor="middle" fill="#e2a8de" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">10-PIN 2-BIT PARCEL RING LOOP (5 OUT + 5 IN, 8 CLKS / 16b PARCEL)</text>
+</svg>

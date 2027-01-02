@@ -252,10 +252,10 @@ All of that is built only when a target needs it:
 | `screenshot` | regenerates the README's picture of the desktop (`doc/desktop.png`) |
 | `hello` | types `doc/hello.fs` at the reference VM |
 | `seen` | builds the tools that show a machine's display from the memory the reference VM writes (`screen`, `png`) |
-| `bench`, `bench-scanout`, `gates` | the benchmarks, single-port scanout contention, and the synthesized gate counts |
+| `bench`, `bench-scanout`, `bench-ula`, `gates` | the benchmarks, single-port scanout contention, the 40-pin bit-sliced ULA board benchmarks, and the synthesized gate counts |
 | `run`, `demo`, `demo-boot`, `demo-test`, `demo-time`, `size` | use the kernel that `KERNEL`, `STRICT`, `SCALE`, `MIPS` and `DISK` select (`cmake -DMIPS=5 build/cmake`). `demo-boot` starts the machine with only its ROM in memory, and the machine reads its image from the disk, compiles its desktop from the source there, and compiles each application when it is picked |
 | `run-16`, `demo-16`, `demo-boot-16` | the same as `run`, `demo` and `demo-boot`, for the machine with 16-bit cells on its own kernel. `run-16` starts from its ROM and a disk. The two demos take `STRICT`, `SCALE`, `MIPS` and `DISK` |
-| `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16`, `verilog-demo-boot-16` | the desktop on `rtl/soc.v` in an SDL2 window (`rtl/tb_sdl.cpp`), with CRT raster scanout, PS/2 keyboard, quadrature mouse, parcel-ring floppies and stdio console. Takes `SCALE`, `RTL_MHZ` and `DISK` |
+| `verilog-demo`, `verilog-demo-boot`, `verilog-demo-16`, `verilog-demo-boot-16`, `verilog-ula-demo-16`, `verilog-ula-demo-boot-16` | the desktop on `rtl/soc.v` or on the 40-pin ULA board `rtl/soc_ula.v` in an SDL2 window (`rtl/tb_sdl.cpp`), with CRT raster scanout, PS/2 keyboard, quadrature mouse, parcel-ring floppies and stdio console. Takes `RTL_SCALE`, `RTL_MHZ` and `DISK` |
 | `synth` | synthesizes the Verilog and reports the result |
 
 ### Building an image
@@ -399,10 +399,10 @@ The target `check` runs every test CMake has (`ctest`). It prints one line for e
 | `clock-hexaforth`, `clock-hexaforth-fast`, `clock-hexaforth-thumb` | each kernel's clock on QEMU against the host's (`MODEL.md`, The clock). `test/clock.fs` defines a word that prints a reading, and the time between two readings must be within what the host saw |
 | `qemu-hexaforth-display-strict` | the desktop on QEMU with the small kernel. The test drives the desktop and checks its screen, and the target `demo-test` does the same with the kernel selected in CMake |
 | `qemu-hexaforth-rom-display-strict`, `qemu-hexaforth-fast-rom-display`, `qemu-hexaforth-thumb-rom-display-strict` | the same checks on QEMU, with each kernel started with only its ROM in memory. The machine reads its image from the disk through the driver in that ROM, and compiles the desktop from its source there, and then each application as the checks pick it from the menu. This is the only test of the desktop on the fast kernel and on the 16-bit one |
-| `verilog-cases-c64` and `verilog-session-c64` (and `c32`, `c16`; each with `-lat2`, for two-cycle memory; and `c64-lat2-krom`, with the kernel in a ROM), and `verilog-memory` | the Verilog against `vm.c`, on the cases and on a session typed at the nucleus |
-| `verilog-clock-c64`, and the same test for each other way the CPU is built | the clock of `soc.v`: `rtl/clock.fs` reads it many times, and each reading is compared with the cycles run |
-| `verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp` | raster video scanout on `soc.v`: `rtl/video.fs` draws on `vm.c` and on `soc.v`, and `tb_soc` reconstructs the frame from `hsync`, `vsync`, `vde` and `vid_px` and compares every pixel |
-| `verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-desktop-ring`, `verilog-desktop-ring-16`, `verilog-sdl-64`, `verilog-sdl-16` | `soc.v` started from its ROM alone (`forth/ring-disk.fs`): diskless IPL over the ring terminal, cold boot from disk over the parcel ring with PS/2 keyboard, quadrature mouse, disk writeback and CRT scanout checks, and the SDL2 desktop harness (`rtl/tb_sdl.cpp`) |
+| `verilog-cases-c64` and `verilog-session-c64` (and `c32`, `c16`; each with `-lat2`, for two-cycle memory; `c64-lat2-krom`, with the kernel in a ROM; and `ula-c64`, `ula-c32`, `ula-c16` for the 40-pin bit-sliced ULA CPUs), and `verilog-memory` | the Verilog against `vm.c`, on the cases and on a session typed at the nucleus |
+| `verilog-clock-c64`, and the same test for each other way the CPU is built, plus `verilog-ula-clock-16` | the clock of `soc.v` and `soc_ula.v`: `rtl/clock.fs` reads it many times, and each reading is compared with the cycles run |
+| `verilog-video-64`, `verilog-video-32`, `verilog-video-16`, `verilog-video-16-sp`, `verilog-ula-video-16`, `verilog-ula-video-16-div13` | raster video scanout on `soc.v` and `soc_ula.v`: `rtl/video.fs` draws on `vm.c` and on the Verilog board, and `tb_soc` reconstructs the frame from `hsync`, `vsync`, `vde` and `vid_px` and compares every pixel |
+| `verilog-ipl-ring`, `verilog-ipl-ring-16`, `verilog-ula-ipl-16`, `verilog-desktop-ring`, `verilog-desktop-ring-16`, `verilog-ula-desktop-16`, `verilog-sdl-64`, `verilog-sdl-16`, `verilog-ula-sdl-16` | `soc.v` and `soc_ula.v` started from ROM (`forth/ring-disk.fs`): diskless IPL over the ring terminal, cold boot from disk over the parcel ring with PS/2 keyboard, quadrature mouse, disk writeback and CRT scanout checks, and the SDL2 desktop harness (`rtl/tb_sdl.cpp`) |
 | `builds` | compares the image with the image built with the peephole off. Every straight-line run must leave what the plain run leaves, and every call, jump and branch must go where the plain one goes. It fails if the two images have the same number of instructions, because then the plain build is incomplete. `check` runs it, and it is to be run after any change to a compiler or a peephole |
 
 Each machine in `util/machines`, with 64-bit, 32-bit and 16-bit cells and each with a display and `STRICT`, has tests of the prompt, comments and a block read as source, the machine started from its ROM and a disk, the desktop, the drawing words, regions, the dither and the TIFF reader (`prompt-32`, `boot-16`, `desktop-16`, `display-64-3`). The desktop's checks run a second time on the machine started from its ROM alone, which reads its image from the disk, starts with an empty desktop, and compiles each application from its source there as the checks pick it from the menu (`desktop-booted-16`). A test that uses random input runs once for each seed, the seed is the last part of its name, and the CMake option `SEEDS` selects the seeds. Code is cell-size safe only if these tests have run it.
@@ -475,6 +475,7 @@ The target `shorter-loops` is a separate step (`bench/shorter.c`). For each loop
 | `map.c` | where a machine's memory goes. It lists every part of an image, or of the memory the reference VM wrote when it stopped, in memory order, with the free space between the parts. The target `memory-map-64`, and the same target for each other machine, prints it for the image, the machine at its prompt, the boot from a disk and the desktop. With `--table` it prints one line for each part, with the space used and the space free (`memory-table-64`, and the same target for each other machine) |
 | `screen.c` | a machine's display, from the memory the reference VM writes when it stops |
 | `png.c` | writes a screen as a PNG. The writer itself is `png_file.h`, which a tool with a bitmap of its own includes |
+| `board_svg.c` | writes `doc/ula-board.svg` from Yosys's gate counts for the seven 1979 40-pin ULA masks and checks that component boxes stay separate inside each PCB (the target `board`) |
 | `clangd.c` | reports what clangd, the language server, found in the C, from what it printed for each file (the target `clangd`). Its report must be empty |
 | `said.c` | finds the file names the tree's text mentions and checks that each file exists (the target `said`). Run it when a file is renamed or removed |
 | `keep.c` | saves what a target measured, filed under the measured image, where the next measurement leaves it intact |
@@ -530,7 +531,7 @@ The target `bench` runs the benchmarks, and `cmake/bench.cmake` describes each o
 | `figure.h` | prints a line of that table, and reads what a test bench reported between two marks |
 | `bitmaps.h` | checks a bitmap a machine dithered from a picture, in the machine's memory, against the dither that works one pixel at a time. `check.c` includes it, and so does `test/picture_test.c` |
 | `m68k/` | the same dither and `bench/draw.fs` on a 68000 (Musashi). `lisa.c` and `qdglue.s` run `bench/draw.fs` through Macintosh QuickDraw. The directory uses 68000 assembly for the comparison baseline |
-| `gates.c` | the CPU's size beside a Z80's and a 68000's, from Yosys's counts (the target `gates`) |
+| `gates.c` | the CPU's and ULA modules' sizes beside a Z80's and a 68000's, from Yosys's counts, with `--ula` pin, zero-memory and zero-latch enforcement (the target `gates`) |
 | `packed.cmake` | converts the 68000's Verilog to a form Yosys reads |
 
 The target `peephole` measures the nucleus's compiler with these:
@@ -661,11 +662,12 @@ Each compiler implements these in its own way:
 
 | File | What it is |
 |---|---|
-| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the complete system with the clock counter, raster video scanout and parcel ring |
+| `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the complete FPGA system with the clock counter, raster video scanout and 16-bit parallel parcel ring |
+| `soc_ula.v`, `ula_slice4.v`, `ula_ctrl.v`, `ttl_parts.v`, `ula_video.v`, `ula_ring_host.v`, `ula_hf8_ctl.v`, `ula_hf8_dp.v`, `ula_ring_io.v`, `ula_periph.v`, `ula_ring_tap2.v` | the 1979 16-bit multiplexed-bus workstation board, the under-1,000-gate 40-pin 4-bit datapath slice, control, CRT video and 2-bit ring host ULAs, discrete `2148`, `2114A`, `74LS193` and `74S373` models, the three under-1,000-gate 8-bit peripheral station ULAs, the consolidated 16-bit peripheral ULA, and the 10-pin 2-bit cut-through parcel ring tap |
 | `hf_video.v` | monochrome raster video scanout from main memory onto `hsync`, `vsync`, `vde` and `vid_px` |
 | `hf_ring_tap.v`, `hf_ring_host.v` | the shared cut-through station tap and the host adapter on the parcel ring |
 | `hf_ring_term.v`, `hf_ring_disk.v`, `hf_ring_kbd.v`, `hf_ring_mouse.v` | the UART terminal, block disk, PS/2 keyboard and quadrature mouse stations on the parcel ring |
-| `tb.cpp`, `tb_soc.cpp`, `tb_sdl.cpp`, `tb_sdl.vlt`, `tb_mem.cpp` | the test benches for the CPU, the complete system, the interactive SDL2 desktop window and the memory |
+| `tb.cpp`, `tb_ula.cpp`, `tb_soc.cpp`, `tb_sdl.cpp`, `tb_sdl.vlt`, `tb_mem.cpp` | the test benches for the monolithic CPU, the bit-sliced ULA CPUs, the complete systems, the interactive SDL2 desktop window and the memory |
 | `session.fs`, `clock.fs`, `video.fs` | the texts typed at the Verilog for `session_test.c`, the clock check and the raster video scanout check |
 | `synth.c` | reports the result of a synthesis |
 
@@ -674,6 +676,7 @@ Each compiler implements these in its own way:
 | File | What it is |
 |---|---|
 | `desktop.png` | the README's picture of the desktop, which the target `screenshot` makes |
+| `ula-board.svg` | the circuit board layout of the 1979 16-bit 40-pin ULA workstation and its three 2-bit ring peripheral cards (generated by the target `board`) |
 | `hello.fs` | the window `DESKTOP.md` describes, which the target `hello` types at the reference VM |
 | `words.md` | every word that has a header, by file, with its stack comment and its description. It is generated (`util/glossary.c`, the target `words`), and ends with the Forth-2012 core words the system lacks |
 | `formatting.md` | how Forth source is formatted, from *Thinking Forth*: what is written by hand and what `util/wrap.c` does |
@@ -684,6 +687,7 @@ Each compiler implements these in its own way:
 | `fields.md` | the fields of a cell: how an instruction or a character is fetched from a cell and stored in one, what a boot spends on that and which targets report it, and the ways to spend less, in the order they are worked |
 | `local-llm-models.md` | running a model served on the same machine as an agent in this tree: the inference server and `omp`, how each is set up, which model finishes a task and how the others did on it, the sampling and reasoning settings for each model, what each server does with a request's fields, and how well a model reads a cell printed with its leading zeros and without them |
 | `hardware.md` | the machine as chips: how deep other Forths' stacks are, where a stack can be kept and what each place costs, video scanout and memory contention, the pin count, how the CPU divides among several chips, what the parts cost, the parcel ring, and a controller for each device built from the same CPU |
+| `counterfactual_history.md` | the 1978 to 1985 historical and economic context: late-1970s CISC and microcoded traps, published sources for unencoded stack control words, two-byte subroutine calls paired with live RAM decompilation, the three-stage path from discrete TTL through 40-pin ULAs to single-chip CMOS, and width-independent software migration |
 | `superoptimizations.md` | each way the machine's work has been made shorter or faster, by hand or by the tools: where it is used, what it replaced, why in the machine's terms, and the commit that measured it. It also has what the search for shorter sequences (`bench/shorter.c`) has found: each loop turn before and after, with the stacks |
 
 ## Writing a program for the cross-compiler

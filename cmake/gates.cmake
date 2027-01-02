@@ -25,7 +25,7 @@ if(YOSYS)
     # top module, what reads it (a line each), the memories to make
     # flip-flops, and whether its multipliers are left out.
     function(gates LABEL)
-        cmake_parse_arguments(OF "NO_MULTIPLIER" "IN;TOP;MEMORIES" "READ;AFTER" ${ARGN})
+        cmake_parse_arguments(OF "NO_MULTIPLIER" "IN;TOP;MEMORIES;ULA_PINS" "READ;AFTER" ${ARGN})
         string(REPLACE ";" "\n" READ "${OF_READ}")
         set(MAP "techmap")
         if(OF_NO_MULTIPLIER)
@@ -58,6 +58,9 @@ tee -o ${GB}/${LABEL}.stat stat
                 COMMENT           "Gates: ${LABEL} (what Yosys says is in ${GB}/${LABEL}.log)"
                 DEPENDS           ${GB}/${LABEL}.ys ${OF_AFTER})
         set_property(GLOBAL APPEND PROPERTY GATES ${LABEL})
+        if(OF_ULA_PINS)
+            set_property(GLOBAL PROPERTY GATES_ULA_${LABEL} ${OF_ULA_PINS})
+        endif()
     endfunction()
 
     foreach(CELL 16 32 64)
@@ -84,6 +87,33 @@ tee -o ${GB}/${LABEL}.stat stat
     gates(hf-ring-mouse IN ${RTL} TOP hf_ring_mouse
           READ "read_verilog hf_ring_tap.v hf_ring_mouse.v"
           AFTER rtl/hf_ring_tap.v rtl/hf_ring_mouse.v)
+    gates(ula-slice4 IN ${RTL} TOP ula_slice4 ULA_PINS 38
+          READ "read_verilog ula_slice4.v"
+          AFTER rtl/ula_slice4.v)
+    gates(ula-ctrl IN ${RTL} TOP ula_ctrl ULA_PINS 38
+          READ "read_verilog ula_ctrl.v"
+          AFTER rtl/ula_ctrl.v)
+    gates(ula-video IN ${RTL} TOP ula_video ULA_PINS 38
+          READ "read_verilog ula_video.v"
+          AFTER rtl/ula_video.v)
+    gates(ula-ring-host IN ${RTL} TOP ula_ring_host ULA_PINS 38
+          READ "read_verilog ula_ring_host.v"
+          AFTER rtl/ula_ring_host.v)
+    gates(ula-ring-tap2 IN ${RTL} TOP ula_ring_tap2
+          READ "read_verilog ula_ring_tap2.v"
+          AFTER rtl/ula_ring_tap2.v)
+    gates(ula-periph IN ${RTL} TOP ula_periph ULA_PINS 38
+          READ "read_verilog ula_ring_tap2.v ula_periph.v"
+          AFTER rtl/ula_ring_tap2.v rtl/ula_periph.v)
+    gates(ula-hf8-ctl IN ${RTL} TOP ula_hf8_ctl ULA_PINS 38
+          READ "read_verilog ula_hf8_ctl.v"
+          AFTER rtl/ula_hf8_ctl.v)
+    gates(ula-hf8-dp IN ${RTL} TOP ula_hf8_dp ULA_PINS 38
+          READ "read_verilog ula_hf8_dp.v"
+          AFTER rtl/ula_hf8_dp.v)
+    gates(ula-ring-io IN ${RTL} TOP ula_ring_io ULA_PINS 38
+          READ "read_verilog ula_ring_io.v"
+          AFTER rtl/ula_ring_io.v)
 
     source_fetched(tv80 https://github.com/hutch31/tv80 66a131c38d05ef58b3d8c4f1507a72e6e4aa5d65 ${GB}/tv80)
     gates(z80-tv80 IN ${GB}/tv80/rtl/core TOP tv80s
@@ -108,9 +138,25 @@ tee -o ${GB}/${LABEL}.stat stat
     set(SAID)
     foreach(LABEL ${GATES})
         list(APPEND COUNTED ${GB}/${LABEL}.stat)
-        list(APPEND SAID COMMAND gates_said ${LABEL} ${GB}/${LABEL}.stat)
+        get_property(ULA_MAX GLOBAL PROPERTY GATES_ULA_${LABEL})
+        if(ULA_MAX)
+            list(APPEND SAID COMMAND gates_said ${LABEL} ${GB}/${LABEL}.stat --ula ${ULA_MAX})
+        else()
+            list(APPEND SAID COMMAND gates_said ${LABEL} ${GB}/${LABEL}.stat)
+        endif()
     endforeach()
     add_custom_target(gates ${SAID} COMMAND ${KEEP} gates ${RTL}/hexaforth.v ${COUNTED} DEPENDS ${COUNTED})
+
+    tool(board_svg util/board_svg.c)
+    set(ULA_STATS ${GB}/ula-slice4.stat ${GB}/ula-ctrl.stat
+                  ${GB}/ula-video.stat ${GB}/ula-ring-host.stat
+                  ${GB}/ula-hf8-ctl.stat ${GB}/ula-hf8-dp.stat
+                  ${GB}/ula-ring-io.stat)
+    add_custom_target(board
+            COMMAND           board_svg ${CMAKE_SOURCE_DIR}/doc/ula-board.svg ${ULA_STATS}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            DEPENDS           board_svg ${ULA_STATS}
+            VERBATIM)
 else()
     add_custom_target(gates COMMAND ${ECHO} "gates: not run: there is no yosys")
 endif()
