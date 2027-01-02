@@ -1,15 +1,15 @@
 // tb_sdl.cpp - interactive SDL2 window, PS/2 keyboard, 5-wire quadrature
-// mouse, floppy throttle and stdio UART harness for soc.v.
+// mouse, floppy throttle and stdio UART harness for soc.v and soc_ula.v.
 //
-//   tb_sdl [--rom] [--scale N] [--mhz MHZ] [--disk KBPS] [--selftest]
+//   tb_sdl [--rom] [--scale N] [--mhz MHZ] [--disk KBPS] [--raw-crt]
+//          [--phosphor digital|p39|p4|p3] [--bench-ms MS] [--selftest]
 //          IMAGE.hex DISKS
 //
-// Reconstructs the monochrome CRT raster from hf_video.v's scanout reads and
-// vsync pulses, translates SDL keyboard scancodes into 11-bit PS/2 Set-2
-// frames on ps2_clk and ps2_data, steps 5-wire quadrature Gray-code pulses on
-// mx_a, mx_b, my_a, my_b and m_btn from SDL pointer events, bridges terminal
-// stdin and stdout to station 1's UART lines, and saves dirty blocks on
-// drive 0 when the machine halts or the window closes.
+// Interactive runs dedicate a high-priority worker thread to Verilator
+// machine stepping while the main thread handles SDL2 events, stdio UART
+// I/O, 59.94 Hz monochrome CRT phosphor excitation and Metal presentation
+// across lock-free single-producer/single-consumer rings and packed 1-bit
+// triple buffers.
 
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
@@ -28,18 +28,25 @@ typedef Vsoc TopSoc;
 #define CLK_DIV 1
 #endif
 
+#include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
 #include <fcntl.h>
 #include <poll.h>
 #include <string>
 #include <termios.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
+#ifdef __APPLE__
+#include <pthread.h>
+#include <pthread/qos.h>
+#endif
 
 #ifndef W
 #define W 16
@@ -60,14 +67,293 @@ typedef Vsoc TopSoc;
 #define DISP_BASE (W == 64 ? 0x4000 : 0x8000)
 #endif
 
+static_assert((DISP_W % 64) == 0, "DISP_W must be a multiple of 64");
 static const int LOGW = (W == 64 ? 6 : W == 32 ? 5 : 4);
 static const size_t CELLS = (size_t)1 << AB;
 static const size_t MEM_BYTES = CELLS * (W / 8);
 static const size_t DISP_CELLS = (size_t)DISP_W * DISP_H / W;
+static const int ROW_U64 = DISP_W / 64;
+static const size_t PLANE_U64 = (size_t)DISP_H * ROW_U64;
+static const int CRT_W = DISP_W * 2;
+static const int CRT_H = DISP_H * 2;
 static const size_t KROM_LIMIT = 4096;
 static const size_t DISK_BLOCK = 1024;
 
-static volatile sig_atomic_t g_quit = 0;
+// Lock-free single-producer/single-consumer ring buffer with cache-line
+// separated indices so UI and Verilator threads never contend on a line.
+template <typename T, size_t CAP>
+struct SpscRing {
+    static_assert((CAP & (CAP - 1)) == 0, "CAP must be a power of two");
+    alignas(64) std::atomic<size_t> head{0};
+    alignas(64) std::atomic<size_t> tail{0};
+    T buf[CAP] = {};
+
+    size_t free_slots() const {
+        size_t h = head.load(std::memory_order_relaxed);
+        size_t t = tail.load(std::memory_order_acquire);
+        return (h - t >= CAP) ? 0 : (CAP - (h - t));
+    }
+
+    bool empty() const {
+        return head.load(std::memory_order_acquire) ==
+               tail.load(std::memory_order_relaxed);
+    }
+
+    bool push(const T &v) {
+        size_t h = head.load(std::memory_order_relaxed);
+        size_t t = tail.load(std::memory_order_acquire);
+        if (h - t >= CAP) return false;
+        buf[h & (CAP - 1)] = v;
+        head.store(h + 1, std::memory_order_release);
+        return true;
+    }
+
+    bool peek(T &out) const {
+        size_t t = tail.load(std::memory_order_relaxed);
+        size_t h = head.load(std::memory_order_acquire);
+        if (t == h) return false;
+        out = buf[t & (CAP - 1)];
+        return true;
+    }
+
+    void drop() {
+        size_t t = tail.load(std::memory_order_relaxed);
+        tail.store(t + 1, std::memory_order_release);
+    }
+
+    bool pop(T &out) {
+        size_t t = tail.load(std::memory_order_relaxed);
+        size_t h = head.load(std::memory_order_acquire);
+        if (t == h) return false;
+        out = buf[t & (CAP - 1)];
+        tail.store(t + 1, std::memory_order_release);
+        return true;
+    }
+};
+
+// Lock-free 3-slot packed 1-bit framebuffer exchange (bit = 1 for ink, 0 for
+// lit background).  The producer owns write_idx, the consumer owns read_idx,
+// and shared holds the middle mailbox slot index plus bit 2 (new frame).
+struct TriplePlane {
+    std::vector<uint64_t> slots[3];
+    int write_idx = 0;
+    int read_idx = 1;
+    alignas(64) std::atomic<int> shared{2};
+
+    TriplePlane() {
+        for (int i = 0; i < 3; i++) slots[i].assign(PLANE_U64, 0ull);
+    }
+
+    uint64_t *back() { return slots[write_idx].data(); }
+
+    void publish() {
+        int prev = shared.exchange(write_idx | 4, std::memory_order_acq_rel);
+        write_idx = prev & 3;
+    }
+
+    bool acquire() {
+        int cur = shared.load(std::memory_order_relaxed);
+        if (!(cur & 4)) return false;
+        int prev = shared.exchange(read_idx, std::memory_order_acq_rel);
+        read_idx = prev & 3;
+        return true;
+    }
+
+    const uint64_t *front() const { return slots[read_idx].data(); }
+};
+
+enum PhosphorMode {
+    PHOS_DIGITAL = 0,
+    PHOS_P39     = 1,
+    PHOS_P4      = 2,
+    PHOS_P3      = 3
+};
+
+static const char *phosphor_name(PhosphorMode pm) {
+    switch (pm) {
+        case PHOS_P39: return "P39 green CRT";
+        case PHOS_P4:  return "P4 white CRT";
+        case PHOS_P3:  return "P3 amber CRT";
+        default:       return "digital";
+    }
+}
+
+struct CrtLut {
+    uint32_t lut[4][256];
+    float vig_x[CRT_W];
+    float vig_y[CRT_H];
+
+    CrtLut() {
+        for (int x = 0; x < CRT_W; x++) {
+            float u = (2.0f * (float)x / (float)(CRT_W - 1)) - 1.0f;
+            vig_x[x] = 1.0f - 0.055f * u * u;
+        }
+        for (int y = 0; y < CRT_H; y++) {
+            float v = (2.0f * (float)y / (float)(CRT_H - 1)) - 1.0f;
+            vig_y[y] = 1.0f - 0.055f * v * v;
+        }
+        for (int i = 0; i < 256; i++) {
+            float t = (float)i / 255.0f;
+            // P39 long-persistence green phosphor applies a saturation knee.
+            float g39 = t * (2.0f - t);
+            uint32_t r1 = (uint32_t)std::min(255.0f, 6.0f  + 52.0f  * std::pow(g39, 1.5f));
+            uint32_t g1 = (uint32_t)std::min(255.0f, 16.0f + 236.0f * g39);
+            uint32_t b1 = (uint32_t)std::min(255.0f, 9.0f  + 96.0f  * std::pow(g39, 1.3f));
+            lut[PHOS_P39][i] = 0xFF000000u | (r1 << 16) | (g1 << 8) | b1;
+
+            // P4 paper-white phosphor emits warm white light over dark glass.
+            float gp4 = std::pow(t, 0.88f);
+            uint32_t r2 = (uint32_t)std::min(255.0f, 16.0f + 226.0f * gp4);
+            uint32_t g2 = (uint32_t)std::min(255.0f, 18.0f + 229.0f * gp4);
+            uint32_t b2 = (uint32_t)std::min(255.0f, 22.0f + 231.0f * gp4);
+            lut[PHOS_P4][i] = 0xFF000000u | (r2 << 16) | (g2 << 8) | b2;
+
+            // P3 amber phosphor maps excitation energy to warm amber light.
+            float gp3 = t * (1.85f - 0.85f * t);
+            uint32_t r3 = (uint32_t)std::min(255.0f, 18.0f + 237.0f * gp3);
+            uint32_t g3 = (uint32_t)std::min(255.0f, 10.0f + 170.0f * std::pow(gp3, 1.12f));
+            uint32_t b3 = (uint32_t)std::min(255.0f, 3.0f  + 28.0f  * std::pow(gp3, 1.8f));
+            lut[PHOS_P3][i] = 0xFF000000u | (r3 << 16) | (g3 << 8) | b3;
+
+            uint32_t d = (i >= 128) ? 255u : 0u;
+            lut[PHOS_DIGITAL][i] = 0xFF000000u | (d << 16) | (d << 8) | d;
+        }
+    }
+};
+static const CrtLut g_crt_lut;
+
+// CrtDisplay belongs exclusively to the main UI thread so phosphor math,
+// vignette lookup and texture generation never stall Verilator stepping.
+struct CrtDisplay {
+    PhosphorMode phosphor = PHOS_DIGITAL;
+    bool raw_crt = false;
+    bool phos_primed = false;
+    bool digital_dirty = true;
+    int display_field = 0;
+    std::vector<float> phos_energy;
+    std::vector<float> beam_buf;
+    std::vector<uint32_t> render_fb;
+
+    CrtDisplay()
+        : phos_energy((size_t)DISP_H * CRT_W, 0.0f),
+          beam_buf((size_t)DISP_H * CRT_W, 0.0f),
+          render_fb((size_t)CRT_W * CRT_H, 0xFFFFFFFFu) {}
+
+    void pull_planes(TriplePlane &crt_tp, TriplePlane &coh_tp) {
+        bool got_crt = crt_tp.acquire();
+        bool got_coh = coh_tp.acquire();
+        if ((raw_crt && got_crt) || (!raw_crt && got_coh))
+            digital_dirty = true;
+    }
+
+    const uint64_t *active_plane(const TriplePlane &crt_tp, const TriplePlane &coh_tp) const {
+        return raw_crt ? crt_tp.front() : coh_tp.front();
+    }
+
+    // excite_phosphor steps one 59.94 Hz wall-clock CRT field across the 2x
+    // oversampled phosphor array with a 1-pole RS-170 video amplifier filter
+    // (alpha=0.68), time-integrated per-field persistence (P39: 0.955, P3:
+    // 0.86, P4: 0.76) and vertical Gaussian electron-beam spot wings (0.18) on
+    // adjacent 525i interlace scanlines.
+    void excite_phosphor(const uint64_t *src_plane, bool interlaced, int field_parity) {
+        const float decay = (phosphor == PHOS_P39) ? 0.955f :
+                            (phosphor == PHOS_P3)  ? 0.86f  : 0.76f;
+        const float alpha = 0.68f;
+        const bool do_interlace = interlaced && phos_primed;
+        for (int y = 0; y < DISP_H; y++) {
+            if (do_interlace && ((y & 1) != field_parity)) continue;
+            float *erow = &phos_energy[(size_t)y * CRT_W];
+            float *brow = &beam_buf[(size_t)y * CRT_W];
+            const uint64_t *srow = &src_plane[(size_t)y * ROW_U64];
+            float rc = (srow[0] & 1ull) ? 0.0f : 1.0f;
+            for (int u = 0; u < ROW_U64; u++) {
+                uint64_t w = srow[u];
+                int base_x = u * 64;
+                for (int b = 0; b < 64; b++, w >>= 1) {
+                    int x = base_x + b;
+                    float beam = (w & 1ull) ? 0.0f : 1.0f;
+                    rc += alpha * (beam - rc);
+                    brow[2 * x] = rc;
+                    float d0 = erow[2 * x] * decay;
+                    erow[2 * x] = (rc > d0) ? rc : d0;
+                    rc += alpha * (beam - rc);
+                    brow[2 * x + 1] = rc;
+                    float d1 = erow[2 * x + 1] * decay;
+                    erow[2 * x + 1] = (rc > d1) ? rc : d1;
+                }
+            }
+        }
+        if (do_interlace) {
+            for (int y = (field_parity ^ 1); y < DISP_H; y += 2) {
+                float *erow = &phos_energy[(size_t)y * CRT_W];
+                const float *ba = (y > 0)          ? &beam_buf[(size_t)(y - 1) * CRT_W] : nullptr;
+                const float *bb = (y + 1 < DISP_H) ? &beam_buf[(size_t)(y + 1) * CRT_W] : nullptr;
+                if (ba && bb) {
+                    for (int x2 = 0; x2 < CRT_W; x2++) {
+                        float d = erow[x2] * decay;
+                        float wing = 0.18f * (ba[x2] + bb[x2]);
+                        erow[x2] = (wing > d) ? wing : d;
+                    }
+                } else {
+                    const float *bn = ba ? ba : bb;
+                    for (int x2 = 0; x2 < CRT_W; x2++) {
+                        float d = erow[x2] * decay;
+                        float wing = 0.18f * bn[x2];
+                        erow[x2] = (wing > d) ? wing : d;
+                    }
+                }
+            }
+        }
+        phos_primed = true;
+    }
+
+    const uint32_t *build_present_texture(const uint64_t *src_plane) {
+        if (phosphor == PHOS_DIGITAL) {
+            for (int y = 0; y < DISP_H; y++) {
+                const uint64_t *srow = &src_plane[(size_t)y * ROW_U64];
+                uint32_t *d0 = &render_fb[(size_t)(2 * y) * CRT_W];
+                uint32_t *d1 = &render_fb[(size_t)(2 * y + 1) * CRT_W];
+                for (int u = 0; u < ROW_U64; u++) {
+                    uint64_t w = srow[u];
+                    int base_x = u * 64;
+                    for (int b = 0; b < 64; b++, w >>= 1) {
+                        int x = base_x + b;
+                        uint32_t px = (w & 1ull) ? 0xFF000000u : 0xFFFFFFFFu;
+                        d0[2 * x] = px;  d0[2 * x + 1] = px;
+                        d1[2 * x] = px;  d1[2 * x + 1] = px;
+                    }
+                }
+            }
+            return render_fb.data();
+        }
+
+        if (!phos_primed) excite_phosphor(src_plane, false, 0);
+
+        const uint32_t *pal = g_crt_lut.lut[(int)phosphor];
+        for (int y = 0; y < DISP_H; y++) {
+            const float *e0 = &phos_energy[(size_t)y * CRT_W];
+            const float *e1 = &phos_energy[(size_t)((y + 1 < DISP_H) ? (y + 1) : y) * CRT_W];
+            uint32_t *d0 = &render_fb[(size_t)(2 * y) * CRT_W];
+            uint32_t *d1 = &render_fb[(size_t)(2 * y + 1) * CRT_W];
+            float vy0 = g_crt_lut.vig_y[2 * y];
+            float vy1 = g_crt_lut.vig_y[2 * y + 1];
+            for (int x2 = 0; x2 < CRT_W; x2++) {
+                float vx = g_crt_lut.vig_x[x2];
+                float c0 = e0[x2] * vy0 * vx;
+                float gap = 0.86f * (0.50f * e0[x2] + 0.50f * e1[x2]) * vy1 * vx;
+                int idx0 = (int)(c0 * 255.0f + 0.5f);
+                int idx1 = (int)(gap * 255.0f + 0.5f);
+                if (idx0 < 0) idx0 = 0; else if (idx0 > 255) idx0 = 255;
+                if (idx1 < 0) idx1 = 0; else if (idx1 > 255) idx1 = 255;
+                d0[x2] = pal[idx0];
+                d1[x2] = pal[idx1];
+            }
+        }
+        return render_fb.data();
+    }
+};
+
+static std::atomic<bool> g_quit{false};
 static struct termios g_orig_tio;
 static bool g_have_tio = false;
 
@@ -79,7 +365,7 @@ static void restore_tty(void) {
 }
 
 static void on_signal(int) {
-    g_quit = 1;
+    g_quit.store(true, std::memory_order_relaxed);
 }
 
 static void setup_tty(void) {
@@ -95,8 +381,8 @@ static void setup_tty(void) {
     }
 }
 
-// Maps SDL scancodes to PS/2 Set-2 bytes matching rtl/hf_ring_kbd.v and
-// forth/keymap.fs.  Sets ext = true for 0xe0-prefixed keys.
+// sdl_to_ps2 maps SDL scancodes to PS/2 Set-2 bytes matching rtl/hf_ring_kbd.v
+// and forth/keymap.fs.  ext is true for 0xe0-prefixed keys.
 static uint8_t sdl_to_ps2(SDL_Scancode sc, bool &ext) {
     ext = false;
     switch (sc) {
@@ -195,9 +481,22 @@ struct SdlMachine {
     TopSoc top;
     uint64_t cycles = 0;
 
-    std::deque<uint8_t> uart_rx;
+    // Lock-free I/O and packed bitplane channels shared between UI and
+    // Verilator threads.
+    SpscRing<uint8_t, 512>   ps2_ring;
+    SpscRing<MouseBtn, 128>  btn_ring;
+    SpscRing<uint8_t, 4096>  uart_rx_ring;
+    SpscRing<uint8_t, 16384> uart_tx_ring;
+    alignas(64) std::atomic<int>      live_tx{0};
+    std::atomic<int>                  live_ty{0};
+    alignas(64) std::atomic<uint64_t> pub_cycles{0};
+    std::atomic<bool>                 pub_interlaced{false};
+    std::atomic<bool>                 pub_halted{false};
+    TriplePlane crt_triple;
+    TriplePlane coh_triple;
+
+    // Main-thread console transcript assembled by drain_uart_tx().
     std::string console_log;
-    bool echo_stdout = true;
 
     // Disk images attached to station 2; only drive 0 writes back to disk.
     std::vector<std::vector<uint8_t>> disks;
@@ -215,7 +514,6 @@ struct SdlMachine {
     bool prev_disk_rd = false;
 
     // Non-blocking PS/2 Set-2 waveform generator.
-    std::deque<uint8_t> ps2_q;
     bool ps2_active = false;
     int ps2_bits[11] = {};
     int ps2_bit_idx = 0;
@@ -225,25 +523,18 @@ struct SdlMachine {
     // Non-blocking 5-wire quadrature mouse stepper.
     int qx_phase = 0, qy_phase = 0;
     int hw_x = 0, hw_y = 0;
-    int live_tx = 0, live_ty = 0;
     int mouse_div = 0;
     int mouse_quiet = 32 * CLK_DIV;
     int step_burst = 0;
     int btn_hold = 0;
-    std::deque<MouseBtn> btn_q;
 
-    // Scanned-out CRT raster buffers (ARGB8888): scan_fb accumulates active
-    // scanlines from hf_video.v and swaps into crt_fb on vsync; shown_fb
-    // latches DISP_BASE on key/key? ($e0/$e1) like QEMU's ramfb bridge so
-    // mid-refresh overlays-off and white fill-rect passes do not strobe.
-    std::vector<uint32_t> scan_fb;
-    std::vector<uint32_t> crt_fb;
-    std::vector<uint32_t> shown_fb;
-    bool raw_crt = false;
-    bool frame_ready = false;
+    // Worker-private packed 1-bit scanout buffer (21.8 KB on 16-bit, L1-cached).
+    std::vector<uint64_t> scan_plane;
+    uint64_t crt_word_acc = 0;
     bool disp_dirty = false;
     bool disp_written_in_frame = false;
     bool quiescent_frame_seen = false;
+    int  quiescent_fields = 0;
     bool vsync_rose = false;
     uint64_t last_latch_cycle = 0;
     uint64_t frames_scanned = 0;
@@ -251,12 +542,14 @@ struct SdlMachine {
     uint64_t scan_mismatches = 0;
     int crt_row = 0;
     int crt_col = 0;
+    int crt_lines_in_field = 0;
+    int crt_field = 0;
+    bool crt_interlaced = false;
+    int hs_dots = 0;
     bool crt_in_row = false;
 
     SdlMachine()
-        : scan_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu),
-          crt_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu),
-          shown_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu) {
+        : scan_plane(PLANE_U64, 0ull) {
         top.ps2_clk = 1;
         top.ps2_data = 1;
         top.mx_a = 0;  top.mx_b = 0;
@@ -344,15 +637,28 @@ struct SdlMachine {
         }
         top.rst = 0;
         cycles = 0;
+        pub_cycles.store(0, std::memory_order_relaxed);
+        pub_interlaced.store(false, std::memory_order_relaxed);
+        pub_halted.store(false, std::memory_order_relaxed);
         crt_row = 0;
         crt_col = 0;
+        crt_word_acc = 0;
+        crt_lines_in_field = 0;
+        crt_field = 0;
+        crt_interlaced = false;
+        hs_dots = 0;
+        quiescent_fields = 0;
         crt_in_row = false;
     }
 
 #ifdef TOP_ULA
     static const int MOUSE_STEP = 64;
+    static const int QUIET_WANT = 6000 * CLK_DIV;
+    static const int HOLD_WANT  = 24000 * CLK_DIV;
 #else
     static const int MOUSE_STEP = 16;
+    static const int QUIET_WANT = 16 * CLK_DIV;
+    static const int HOLD_WANT  = 96 * CLK_DIV;
 #endif
 
     static int to_hw_axis(int p, int span) {
@@ -364,6 +670,8 @@ struct SdlMachine {
         return t;
     }
 
+    // enqueue_key runs on the main UI thread and pushes full PS/2 Set-2 make
+    // or break byte sequences into ps2_ring without locks.
     void enqueue_key(SDL_Scancode sc, bool down, bool repeat) {
         bool ext = false;
         uint8_t code = sdl_to_ps2(sc, ext);
@@ -371,32 +679,30 @@ struct SdlMachine {
         bool is_mod = (sc == SDL_SCANCODE_LSHIFT || sc == SDL_SCANCODE_RSHIFT ||
                        sc == SDL_SCANCODE_LCTRL  || sc == SDL_SCANCODE_RCTRL);
         if (repeat && (!down || is_mod)) return;
-        if (ps2_q.size() > 128) return;
-        if (ext) ps2_q.push_back(0xe0);
-        if (!down) ps2_q.push_back(0xf0);
-        ps2_q.push_back(code);
+        if (ps2_ring.free_slots() < 3) return;
+        if (ext) ps2_ring.push(0xe0);
+        if (!down) ps2_ring.push(0xf0);
+        ps2_ring.push(code);
     }
 
-    void step_ps2() {
-        if (!ps2_active) {
-            if (ps2_q.empty()) return;
-            uint8_t b = ps2_q.front();
-            ps2_q.pop_front();
-            int par = 1;
-            for (int i = 0; i < 8; i++) par ^= (b >> i) & 1;
-            ps2_bits[0] = 0;
-            for (int i = 0; i < 8; i++) ps2_bits[1 + i] = (b >> i) & 1;
-            ps2_bits[9] = par;
-            ps2_bits[10] = 1;
-            ps2_bit_idx = 0;
-            ps2_phase = 0;
-            ps2_timer = 16 * CLK_DIV;
-            ps2_active = true;
-            top.ps2_data = ps2_bits[0];
-            top.ps2_clk = 1;
-            return;
-        }
-        if (--ps2_timer > 0) return;
+    void start_ps2() {
+        uint8_t b = 0;
+        if (!ps2_ring.pop(b)) return;
+        int par = 1;
+        for (int i = 0; i < 8; i++) par ^= (b >> i) & 1;
+        ps2_bits[0] = 0;
+        for (int i = 0; i < 8; i++) ps2_bits[1 + i] = (b >> i) & 1;
+        ps2_bits[9] = par;
+        ps2_bits[10] = 1;
+        ps2_bit_idx = 0;
+        ps2_phase = 0;
+        ps2_timer = 16 * CLK_DIV;
+        ps2_active = true;
+        top.ps2_data = ps2_bits[0];
+        top.ps2_clk = 1;
+    }
+
+    void advance_ps2() {
         ps2_phase++;
         if (ps2_phase == 1) {
             top.ps2_clk = 0;
@@ -424,23 +730,18 @@ struct SdlMachine {
     void step_mouse() {
         static const int GRAY[4] = {0, 1, 3, 2};
         if (btn_hold > 0) btn_hold--;
-        int gx = btn_q.empty() ? live_tx : btn_q.front().tx;
-        int gy = btn_q.empty() ? live_ty : btn_q.front().ty;
+        MouseBtn front_btn = {};
+        bool have_btn = btn_ring.peek(front_btn);
+        int gx = have_btn ? front_btn.tx : live_tx.load(std::memory_order_relaxed);
+        int gy = have_btn ? front_btn.ty : live_ty.load(std::memory_order_relaxed);
         if (hw_x == gx && hw_y == gy) {
             step_burst = 0;
-#ifdef TOP_ULA
-            const int quiet_want = 6000 * CLK_DIV;
-            const int hold_want  = 24000 * CLK_DIV;
-#else
-            const int quiet_want = 16 * CLK_DIV;
-            const int hold_want  = 96 * CLK_DIV;
-#endif
-            if (!btn_q.empty() && btn_hold == 0 && mouse_quiet >= quiet_want) {
-                top.m_btn = btn_q.front().down ? 1 : 0;
-                btn_q.pop_front();
-                btn_hold = hold_want;
+            if (have_btn && btn_hold == 0 && mouse_quiet >= QUIET_WANT) {
+                top.m_btn = front_btn.down ? 1 : 0;
+                btn_ring.drop();
+                btn_hold = HOLD_WANT;
                 mouse_quiet = 0;
-            } else if (mouse_quiet < quiet_want * 2) {
+            } else if (mouse_quiet < QUIET_WANT * 2) {
                 mouse_quiet++;
             }
             return;
@@ -497,12 +798,18 @@ struct SdlMachine {
     }
 
     void step() {
-        if (ps2_active || !ps2_q.empty()) step_ps2();
+        if (ps2_active) {
+            if (--ps2_timer <= 0) advance_ps2();
+        } else if (!ps2_ring.empty()) {
+            start_ps2();
+        }
         step_mouse();
 
         top.tx_ready = 1;
-        top.rx_valid = !uart_rx.empty();
-        top.rx_data  = uart_rx.empty() ? 0 : uart_rx.front();
+        uint8_t rx_byte = 0;
+        bool have_rx = uart_rx_ring.peek(rx_byte);
+        top.rx_valid = have_rx ? 1 : 0;
+        top.rx_data  = have_rx ? rx_byte : 0;
 
         update_disk_inputs();
         uint16_t blk0 = top.disk_blk, word0 = top.disk_word;
@@ -513,9 +820,6 @@ struct SdlMachine {
             update_disk_inputs();
             top.eval();
         }
-
-        bool rd_now = top.disk_rd != 0;
-        uint16_t word_now = top.disk_word;
 
         if (top.disk_we) {
             size_t drv = (top.disk_blk >> 12) & 15;
@@ -531,20 +835,13 @@ struct SdlMachine {
             }
         }
 
-        if (top.tx_valid) {
-            char ch = (char)top.tx_data;
-            if (console_log.size() > 65536) console_log.erase(0, 32768);
-            console_log.push_back(ch);
-            if (echo_stdout) {
-                putchar((unsigned char)ch);
-                fflush(stdout);
-            }
-        }
-        if (top.rx_ready && !uart_rx.empty()) uart_rx.pop_front();
+        if (top.tx_valid) uart_tx_ring.push((uint8_t)top.tx_data);
+        if (top.rx_ready && have_rx) uart_rx_ring.drop();
 
         bool we_now      = top.rootp->SOC_SYM(we) != 0;
         size_t waddr_now = (size_t)top.rootp->SOC_SYM(waddr) & (CELLS - 1);
         int  vs_prev     = top.vsync;
+        int  hs_prev     = top.hsync;
 #ifdef TOP_ULA
         bool polled      = top.rootp->soc_ula__DOT__key_polled != 0;
 #else
@@ -591,73 +888,150 @@ struct SdlMachine {
             }
             prev_disk_rd = top.disk_rd != 0;
             prev_disk_word = top.disk_word;
-        } else {
-            (void)rd_now;
-            (void)word_now;
         }
 
 #ifdef TOP_ULA
+        if (!hs_prev && top.hsync) {
+            if (hs_dots > 800) crt_interlaced = true;
+            hs_dots = 1;
+        } else {
+            hs_dots++;
+        }
+        if ((int)top.csync_n != (int)(!(top.hsync ^ top.vsync))) scan_mismatches++;
+
         if (top.vde) {
-            if (!crt_in_row) { crt_in_row = true; crt_col = 0; }
-            if (crt_row < DISP_H && crt_col < DISP_W)
-                scan_fb[(size_t)crt_row * DISP_W + (size_t)crt_col] =
-                    top.vid_px ? 0xFF000000u : 0xFFFFFFFFu;
+            if (!crt_in_row) {
+                crt_in_row = true;
+                crt_col = 0;
+                crt_word_acc = 0;
+            }
+            if (top.vid_px) crt_word_acc |= (1ull << (crt_col & 63));
+            if ((crt_col & 63) == 63) {
+                if (crt_row < DISP_H && (crt_col >> 6) < ROW_U64)
+                    scan_plane[(size_t)crt_row * ROW_U64 + (size_t)(crt_col >> 6)] = crt_word_acc;
+                crt_word_acc = 0;
+            }
             crt_col++;
         } else if (crt_in_row) {
             crt_in_row = false;
             if (crt_col != DISP_W) scan_mismatches++;
-            crt_row++;
+            crt_lines_in_field++;
+            crt_row += crt_interlaced ? 2 : 1;
         }
         vsync_rose = (!vs_prev && top.vsync);
         if (vsync_rose) {
-            if (frames_scanned > 0 && crt_row != DISP_H) scan_mismatches++;
-            crt_row = 0;
+            bool odd_vs = (top.hsync != 0);
+            if (odd_vs) crt_interlaced = true;
+            pub_interlaced.store(crt_interlaced, std::memory_order_relaxed);
+            int want_lines = crt_interlaced ? (DISP_H / 2) : DISP_H;
+            if (frames_scanned > 0 && crt_lines_in_field != want_lines) scan_mismatches++;
+            crt_field = odd_vs ? 1 : 0;
+            crt_row = crt_field;
+            crt_lines_in_field = 0;
             crt_in_row = false;
-            crt_fb = scan_fb;
+            memcpy(crt_triple.back(), scan_plane.data(), PLANE_U64 * sizeof(uint64_t));
+            crt_triple.publish();
             frames_scanned++;
-            quiescent_frame_seen = !disp_written_in_frame;
+            if (disp_written_in_frame) quiescent_fields = 0;
+            else                       quiescent_fields++;
+            quiescent_frame_seen = (quiescent_fields >= (crt_interlaced ? 2 : 1));
             disp_written_in_frame = false;
-            if (raw_crt) frame_ready = true;
+            if (disp_dirty && quiescent_fields >= (crt_interlaced ? 4 : 2)) {
+                memcpy(coh_triple.back(), scan_plane.data(), PLANE_U64 * sizeof(uint64_t));
+                coh_triple.publish();
+                disp_dirty = false;
+            }
         }
 #else
+        (void)hs_prev;
         if (vreq_now && vy_now >= 0 && vy_now < DISP_H && col_now >= 0 && col_now < (DISP_W / W)) {
             uint64_t word = (uint64_t)top.rootp->soc__DOT__vdata;
             if (word != expected_vword) scan_mismatches++;
-            uint32_t *row = &scan_fb[(size_t)vy_now * DISP_W + (size_t)col_now * W];
-            for (int b = 0; b < W; b++)
-                row[b] = ((word >> b) & 1u) ? 0xFF000000u : 0xFFFFFFFFu;
+            const int cells_per_u64 = 64 / W;
+            size_t idx = (size_t)vy_now * ROW_U64 + (size_t)(col_now / cells_per_u64);
+            if (W >= 64) {
+                scan_plane[idx] = word;
+            } else {
+                const int wbits = (W < 64) ? W : 0;
+                int sh = (col_now % cells_per_u64) * wbits;
+                uint64_t mask = ((1ull << wbits) - 1ull) << sh;
+                scan_plane[idx] = (scan_plane[idx] & ~mask) | ((word << sh) & mask);
+            }
             scanned_words++;
         }
         vsync_rose = (!vs_prev && top.vsync);
         if (vsync_rose) {
-            crt_fb = scan_fb;
+            memcpy(crt_triple.back(), scan_plane.data(), PLANE_U64 * sizeof(uint64_t));
+            crt_triple.publish();
             frames_scanned++;
+            if (disp_written_in_frame) quiescent_fields = 0;
+            else                       quiescent_fields++;
             quiescent_frame_seen = !disp_written_in_frame;
             disp_written_in_frame = false;
-            if (raw_crt) frame_ready = true;
+            if (disp_dirty && quiescent_fields >= 2) {
+                memcpy(coh_triple.back(), scan_plane.data(), PLANE_U64 * sizeof(uint64_t));
+                coh_triple.publish();
+                disp_dirty = false;
+            }
         }
 #endif
-        if (!raw_crt && polled && disp_dirty && (cycles - last_latch_cycle >= sim_hz / 256)) {
+        if (polled && disp_dirty && (cycles - last_latch_cycle >= sim_hz / 256)) {
             last_latch_cycle = cycles;
             disp_dirty = false;
-            latch_coherent();
-            frame_ready = true;
+            latch_coherent_into(coh_triple.back());
+            coh_triple.publish();
         }
     }
 
-    void latch_coherent() {
+    void latch_coherent_into(uint64_t *dst) const {
         const int stride = DISP_W / W;
+        const int cells_per_u64 = 64 / W;
         for (int y = 0; y < DISP_H; y++) {
-            uint32_t *row = &shown_fb[(size_t)y * DISP_W];
+            uint64_t *drow = &dst[(size_t)y * ROW_U64];
             size_t base = (size_t)DISP_BASE + (size_t)y * stride;
-            for (int col = 0; col < stride; col++) {
-                uint64_t word = (uint64_t)top.rootp->SOC_SYM(mem__DOT__m)[(base + col) & (CELLS - 1)];
-                for (int b = 0; b < W; b++)
-                    row[col * W + b] = ((word >> b) & 1u) ? 0xFF000000u : 0xFFFFFFFFu;
+            for (int u = 0; u < ROW_U64; u++) {
+                uint64_t acc = 0;
+                for (int k = 0; k < cells_per_u64; k++) {
+                    uint64_t w = (uint64_t)top.rootp->SOC_SYM(mem__DOT__m)[(base + u * cells_per_u64 + k) & (CELLS - 1)];
+                    if (W < 64) {
+                        const int wbits = (W < 64) ? W : 0;
+                        w &= ((1ull << wbits) - 1ull);
+                    }
+                    acc |= (w << (k * W));
+                }
+                drow[u] = acc;
             }
         }
     }
+
+    void publish_coherent() {
+        latch_coherent_into(coh_triple.back());
+        coh_triple.publish();
+    }
 };
+
+// drain_uart_tx runs on the main thread (or single-threaded selftest) so
+// stdout syscalls never execute on the Verilator worker thread.
+static void drain_uart_tx(SdlMachine &m, bool echo_stdout) {
+    uint8_t out_buf[512];
+    size_t n = 0;
+    uint8_t ch = 0;
+    while (m.uart_tx_ring.pop(ch)) {
+        if (m.console_log.size() > 65536) m.console_log.erase(0, 32768);
+        m.console_log.push_back((char)ch);
+        if (echo_stdout) {
+            out_buf[n++] = ch;
+            if (n == sizeof(out_buf)) {
+                fwrite(out_buf, 1, n, stdout);
+                n = 0;
+            }
+        }
+    }
+    if (echo_stdout && n > 0) {
+        fwrite(out_buf, 1, n, stdout);
+        fflush(stdout);
+    }
+}
 
 static void poll_stdin(SdlMachine &m) {
     struct pollfd pfd;
@@ -670,7 +1044,7 @@ static void poll_stdin(SdlMachine &m) {
         for (ssize_t i = 0; i < n; i++) {
             uint8_t c = buf[i];
             if (c == '\n') c = '\r';
-            m.uart_rx.push_back(c);
+            m.uart_rx_ring.push(c);
         }
     }
 }
@@ -684,55 +1058,82 @@ static void map_window_xy(SDL_Window *win, int wx, int wy, int &lx, int &ly) {
     ly = (wy * DISP_H) / wh;
 }
 
-static void update_window_title(SDL_Window *win, double mhz, bool rom_only, bool raw_crt) {
-    char title[160];
+static void apply_texture_scale_mode(SDL_Texture *tex, PhosphorMode pm) {
+    if (!tex) return;
+    SDL_SetTextureScaleMode(tex, (pm == PHOS_DIGITAL) ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+}
+
+static void update_window_title(SDL_Window *win, bool interlaced, const CrtDisplay &crt,
+                                double mhz, double actual_mhz, bool rom_only) {
+    char title[224];
 #ifdef TOP_ULA
-    const char *kind = "hexaforth 1979 ULA";
+    const char *kind = interlaced ? "hexaforth 1979 ULA RS-170 525i" : "hexaforth 1979 ULA";
 #else
+    (void)interlaced;
     const char *kind = "hexaforth Verilog";
 #endif
-    if (mhz > 0.0)
-        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, %.3g MHz%s%s)",
-                 kind, W, DISP_W, DISP_H, mhz,
-                 rom_only ? ", ROM boot" : "",
-                 raw_crt ? ", raw CRT [F12]" : "");
-    else
-        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, unthrottled%s%s)",
-                 kind, W, DISP_W, DISP_H,
-                 rom_only ? ", ROM boot" : "",
-                 raw_crt ? ", raw CRT [F12]" : "");
+    char phos_tag[48] = "";
+    if (crt.phosphor != PHOS_DIGITAL)
+        snprintf(phos_tag, sizeof phos_tag, ", %s [F11]", phosphor_name(crt.phosphor));
+
+    char clk_tag[64];
+    if (mhz > 0.0 && actual_mhz > 0.0) {
+        int pct = (int)((actual_mhz / mhz) * 100.0 + 0.5);
+        if (pct >= 98 && pct <= 102)
+            snprintf(clk_tag, sizeof clk_tag, "%.3g MHz", mhz);
+        else
+            snprintf(clk_tag, sizeof clk_tag, "%.2f/%.3g MHz [%d%%]", actual_mhz, mhz, pct);
+    } else if (mhz > 0.0) {
+        snprintf(clk_tag, sizeof clk_tag, "%.3g MHz", mhz);
+    } else if (actual_mhz > 0.0) {
+        snprintf(clk_tag, sizeof clk_tag, "%.2f MHz unthrottled", actual_mhz);
+    } else {
+        snprintf(clk_tag, sizeof clk_tag, "unthrottled");
+    }
+
+    snprintf(title, sizeof title, "%s (%d-bit, %dx%d, %s%s%s%s)",
+             kind, W, DISP_W, DISP_H, clk_tag,
+             rom_only ? ", ROM boot" : "",
+             phos_tag,
+             crt.raw_crt ? ", raw CRT [F12]" : "");
     SDL_SetWindowTitle(win, title);
 }
 
-static void handle_sdl_events(SdlMachine &m, SDL_Window *win, double mhz, bool rom_only) {
+static void handle_sdl_events(SdlMachine &m, CrtDisplay &crt, SDL_Window *win, SDL_Texture *tex,
+                              bool interlaced, double mhz, double actual_mhz, bool rom_only) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         switch (ev.type) {
             case SDL_QUIT:
-                g_quit = 1;
+                g_quit.store(true, std::memory_order_relaxed);
                 break;
             case SDL_KEYDOWN:
+                if (ev.key.keysym.scancode == SDL_SCANCODE_F11 && !ev.key.repeat) {
+                    crt.phosphor = (PhosphorMode)(((int)crt.phosphor + 1) & 3);
+                    crt.phos_primed = false;
+                    crt.digital_dirty = true;
+                    apply_texture_scale_mode(tex, crt.phosphor);
+                    update_window_title(win, interlaced, crt, mhz, actual_mhz, rom_only);
+                    break;
+                }
                 if (ev.key.keysym.scancode == SDL_SCANCODE_F12 && !ev.key.repeat) {
-                    m.raw_crt = !m.raw_crt;
-                    if (!m.raw_crt) {
-                        m.latch_coherent();
-                        m.disp_dirty = false;
-                    }
-                    m.frame_ready = true;
-                    update_window_title(win, mhz, rom_only, m.raw_crt);
+                    crt.raw_crt = !crt.raw_crt;
+                    crt.digital_dirty = true;
+                    update_window_title(win, interlaced, crt, mhz, actual_mhz, rom_only);
                     break;
                 }
                 m.enqueue_key(ev.key.keysym.scancode, true, ev.key.repeat != 0);
                 break;
             case SDL_KEYUP:
-                if (ev.key.keysym.scancode == SDL_SCANCODE_F12) break;
+                if (ev.key.keysym.scancode == SDL_SCANCODE_F11 ||
+                    ev.key.keysym.scancode == SDL_SCANCODE_F12) break;
                 m.enqueue_key(ev.key.keysym.scancode, false, false);
                 break;
             case SDL_MOUSEMOTION: {
                 int lx = 0, ly = 0;
                 map_window_xy(win, ev.motion.x, ev.motion.y, lx, ly);
-                m.live_tx = SdlMachine::to_hw_axis(lx, DISP_W);
-                m.live_ty = SdlMachine::to_hw_axis(ly, DISP_H);
+                m.live_tx.store(SdlMachine::to_hw_axis(lx, DISP_W), std::memory_order_relaxed);
+                m.live_ty.store(SdlMachine::to_hw_axis(ly, DISP_H), std::memory_order_relaxed);
                 break;
             }
             case SDL_MOUSEBUTTONDOWN:
@@ -742,14 +1143,57 @@ static void handle_sdl_events(SdlMachine &m, SDL_Window *win, double mhz, bool r
                     map_window_xy(win, ev.button.x, ev.button.y, lx, ly);
                     int tx = SdlMachine::to_hw_axis(lx, DISP_W);
                     int ty = SdlMachine::to_hw_axis(ly, DISP_H);
-                    m.live_tx = tx;
-                    m.live_ty = ty;
-                    m.btn_q.push_back({tx, ty, ev.type == SDL_MOUSEBUTTONDOWN});
+                    m.live_tx.store(tx, std::memory_order_relaxed);
+                    m.live_ty.store(ty, std::memory_order_relaxed);
+                    m.btn_ring.push({tx, ty, ev.type == SDL_MOUSEBUTTONDOWN});
                 }
                 break;
             default:
                 break;
         }
+    }
+}
+
+// run_sim_worker dedicates a performance core to Verilator stepping and its
+// optional cycle governor without display math, Metal calls or I/O syscalls.
+static void run_sim_worker(SdlMachine *m, double mhz) {
+#ifdef __APPLE__
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+#endif
+    const uint64_t perf_hz = SDL_GetPerformanceFrequency();
+    const uint64_t gov_cycles = 256ull * CLK_DIV;
+    const double gov_ticks_f = (mhz > 0.0)
+        ? (256.0 * (double)perf_hz / (mhz * 1000000.0))
+        : 0.0;
+    double next_tick_f = (double)SDL_GetPerformanceCounter();
+
+    while (!g_quit.load(std::memory_order_relaxed) && !m->top.halted) {
+        for (uint64_t i = 0; i < gov_cycles && !m->top.halted; i++)
+            m->step();
+        m->pub_cycles.store(m->cycles, std::memory_order_relaxed);
+
+        if (mhz > 0.0) {
+            next_tick_f += gov_ticks_f;
+            uint64_t target = (uint64_t)next_tick_f;
+            uint64_t now = SDL_GetPerformanceCounter();
+            if (now < target) {
+                while (!g_quit.load(std::memory_order_relaxed)) {
+                    now = SDL_GetPerformanceCounter();
+                    if (now >= target) break;
+                    uint64_t rem_us = (target - now) * 1000000ull / perf_hz;
+                    if (rem_us > 500) usleep(200);
+                }
+            } else if (now - target > perf_hz / 50) {
+                next_tick_f = (double)now;
+            }
+        }
+    }
+    if (m->top.halted) {
+#ifdef TOP_ULA
+        for (int i = 0; i < 8000 * CLK_DIV; i++) m->step();
+#endif
+        m->pub_cycles.store(m->cycles, std::memory_order_relaxed);
+        m->pub_halted.store(true, std::memory_order_release);
     }
 }
 
@@ -791,6 +1235,8 @@ int main(int argc, char **argv) {
     bool rom_only = false;
     bool selftest = false;
     bool raw_crt = false;
+    int bench_ms = 0;
+    PhosphorMode phosphor = PHOS_DIGITAL;
     int scale = 1;
     double mhz = (double)MSEC / 1000.0;
     double disk_kbps = 40.0;
@@ -806,6 +1252,20 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[argi], "--raw-crt")) {
             raw_crt = true;
             argi++;
+        } else if (!strcmp(argv[argi], "--bench-ms") && argi + 1 < argc) {
+            bench_ms = atoi(argv[argi + 1]);
+            argi += 2;
+        } else if (!strcmp(argv[argi], "--phosphor") && argi + 1 < argc) {
+            const char *pm = argv[argi + 1];
+            if (!strcmp(pm, "p39") || !strcmp(pm, "green"))        phosphor = PHOS_P39;
+            else if (!strcmp(pm, "p4") || !strcmp(pm, "white"))    phosphor = PHOS_P4;
+            else if (!strcmp(pm, "p3") || !strcmp(pm, "amber"))    phosphor = PHOS_P3;
+            else if (!strcmp(pm, "digital") || !strcmp(pm, "off")) phosphor = PHOS_DIGITAL;
+            else {
+                fprintf(stderr, "unknown phosphor mode: %s (use digital, p39, p4 or p3)\n", pm);
+                return 2;
+            }
+            argi += 2;
         } else if (!strcmp(argv[argi], "--scale") && argi + 1 < argc) {
             scale = atoi(argv[argi + 1]);
             if (scale < 1) scale = 1;
@@ -823,15 +1283,17 @@ int main(int argc, char **argv) {
     }
     if (argc - argi != 2) {
         fprintf(stderr, "usage: tb_sdl [--rom] [--scale N] [--mhz MHZ] [--disk KBPS] "
-                        "[--selftest] IMAGE.hex DISKS\n");
+                        "[--raw-crt] [--phosphor MODE] [--bench-ms MS] [--selftest] "
+                        "IMAGE.hex DISKS\n");
         return 2;
     }
     const char *image_path = argv[argi];
     const char *disks_spec = argv[argi + 1];
 
     SdlMachine *m = new SdlMachine;
-    m->raw_crt = raw_crt;
-    if (selftest) m->echo_stdout = false;
+    CrtDisplay *crt = new CrtDisplay;
+    crt->raw_crt = raw_crt;
+    crt->phosphor = phosphor;
     if (mhz > 0.0) m->sim_hz = (uint64_t)(mhz * 1000000.0 * (double)CLK_DIV);
     if (disk_kbps > 0.0) m->disk_word_rate = (uint64_t)(disk_kbps * 512.0);
     if (!m->load_hex(image_path, rom_only)) return 2;
@@ -854,7 +1316,7 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 2;
     }
-    update_window_title(win, mhz, rom_only, raw_crt);
+    update_window_title(win, false, *crt, mhz, 0.0, rom_only);
 
     SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
@@ -864,10 +1326,10 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 2;
     }
-    SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+    SDL_SetRenderDrawColor(ren, 16, 20, 24, 255);
 
     SDL_Texture *tex = SDL_CreateTexture(
-        ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, DISP_W, DISP_H);
+        ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, CRT_W, CRT_H);
     if (!tex) {
         fprintf(stderr, "SDL_CreateTexture failed: %s\n", SDL_GetError());
         SDL_DestroyRenderer(ren);
@@ -875,28 +1337,28 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 2;
     }
+    apply_texture_scale_mode(tex, crt->phosphor);
     SDL_ShowCursor(SDL_DISABLE);
-    SDL_UpdateTexture(tex, nullptr, m->shown_fb.data(), DISP_W * (int)sizeof(uint32_t));
+    SDL_UpdateTexture(tex, nullptr,
+                      crt->build_present_texture(crt->active_plane(m->crt_triple, m->coh_triple)),
+                      CRT_W * (int)sizeof(uint32_t));
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, tex, nullptr, nullptr);
     SDL_RenderPresent(ren);
 
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
-    if (!selftest) setup_tty();
+    if (!selftest && bench_ms <= 0) setup_tty();
 
     m->reset();
 #ifdef TOP_ULA
-    if (!selftest) m->top.rootp->soc_ula__DOT__boot_log = 1;
+    if (!selftest && bench_ms <= 0) m->top.rootp->soc_ula__DOT__boot_log = 1;
 #endif
 
     if (selftest) {
-        // Boot to desktop, wait for two scanned-out vsync frames, exercise
-        // SDL mouse + SDL PS/2 keyboard events through SDL_PollEvent, and
-        // halt cleanly.
         int phase = 0;
         int ctrl_q_sent = 0;
-        std::vector<uint32_t> snap;
+        std::vector<uint64_t> snap;
         long bar_ink = 0;
         long mismatch = 0;
         long moved_px = 0;
@@ -912,20 +1374,26 @@ int main(int argc, char **argv) {
         const uint64_t ctrl_q_wait     = 400000ull * CLK_DIV;
         const uint64_t settle_min      = 0;
 #endif
-        while (!g_quit && !m->top.halted && m->cycles < max_self_cycles) {
+        while (!g_quit.load(std::memory_order_relaxed) && !m->top.halted && m->cycles < max_self_cycles) {
+            const uint64_t need_frames = m->crt_interlaced ? 4 : 3;
             for (int i = 0; i < 4000 * CLK_DIV && !m->top.halted; i++) {
                 m->step();
                 if (phase == 1 && m->vsync_rose &&
-                    m->frames_scanned >= phase_frames + 3 &&
+                    m->frames_scanned >= phase_frames + need_frames &&
                     m->cycles - phase_at >= settle_min &&
                     (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull * CLK_DIV))
                     break;
             }
-            handle_sdl_events(*m, win, mhz, rom_only);
-            if (m->frame_ready) {
-                m->frame_ready = false;
-                const uint32_t *src = m->raw_crt ? m->crt_fb.data() : m->shown_fb.data();
-                SDL_UpdateTexture(tex, nullptr, src, DISP_W * (int)sizeof(uint32_t));
+            drain_uart_tx(*m, false);
+            handle_sdl_events(*m, *crt, win, tex, m->crt_interlaced, mhz, 0.0, rom_only);
+            crt->pull_planes(m->crt_triple, m->coh_triple);
+            if (crt->digital_dirty) {
+                crt->digital_dirty = false;
+                const uint64_t *plane = crt->active_plane(m->crt_triple, m->coh_triple);
+                if (crt->phosphor != PHOS_DIGITAL)
+                    crt->excite_phosphor(plane, m->crt_interlaced, (int)(m->frames_scanned & 1u));
+                const uint32_t *src = crt->build_present_texture(plane);
+                SDL_UpdateTexture(tex, nullptr, src, CRT_W * (int)sizeof(uint32_t));
                 SDL_RenderClear(ren);
                 SDL_RenderCopy(ren, tex, nullptr, nullptr);
                 SDL_RenderPresent(ren);
@@ -941,33 +1409,46 @@ int main(int argc, char **argv) {
                 phase_at = m->cycles;
                 phase_frames = m->frames_scanned;
             } else if (phase == 1 && m->vsync_rose &&
-                       m->frames_scanned >= phase_frames + 3 &&
+                       m->frames_scanned >= phase_frames + need_frames &&
                        m->cycles - phase_at >= settle_min &&
                        (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull * CLK_DIV)) {
-                m->latch_coherent();
+                m->publish_coherent();
+                crt->pull_planes(m->crt_triple, m->coh_triple);
+                const uint64_t *crt_p = m->crt_triple.front();
+                const uint64_t *coh_p = m->coh_triple.front();
                 for (int y = 0; y < DISP_H; y++) {
                     for (int x = 0; x < DISP_W; x++) {
-                        uint32_t got_crt = m->crt_fb[(size_t)y * DISP_W + x];
-                        uint32_t got_coh = m->shown_fb[(size_t)y * DISP_W + x];
-                        int got = (got_crt == 0xFF000000u) ? 1 : 0;
-                        if (y < 20 && got) bar_ink++;
+                        size_t pidx = (size_t)y * ROW_U64 + (size_t)(x >> 6);
+                        int got_crt = (int)((crt_p[pidx] >> (x & 63)) & 1ull);
+                        int got_coh = (int)((coh_p[pidx] >> (x & 63)) & 1ull);
+                        if (y < 20 && got_crt) bar_ink++;
                         size_t cidx = (size_t)DISP_BASE + (size_t)y * (DISP_W / W) + (size_t)(x / W);
                         uint64_t cell = (uint64_t)m->top.rootp->SOC_SYM(mem__DOT__m)[cidx & (CELLS - 1)];
                         int want = (int)((cell >> (x % W)) & 1u);
-                        if (got != want || got_crt != got_coh) mismatch++;
+                        if (got_crt != want || got_crt != got_coh) mismatch++;
                     }
                 }
                 mismatch += (long)m->scan_mismatches;
-                snap = m->crt_fb;
-                // Open the menu bar at (20, 8) via synthetic SDL mouse events.
+                if (crt->phosphor != PHOS_DIGITAL) {
+                    crt->excite_phosphor(coh_p, m->crt_interlaced, 0);
+                    crt->excite_phosphor(coh_p, m->crt_interlaced, 1);
+                    const uint32_t *ptex = crt->build_present_texture(coh_p);
+                    long green_lit = 0;
+                    for (size_t i = 0; i < (size_t)CRT_W * CRT_H; i++)
+                        if (((ptex[i] >> 8) & 0xffu) > 80u) green_lit++;
+                    if (green_lit < 10000) mismatch++;
+                }
+                snap.assign(crt_p, crt_p + PLANE_U64);
                 push_mouse_click(20, 8, scale);
                 phase = 2;
                 phase_at = m->cycles;
                 phase_frames = m->frames_scanned;
             } else if (phase == 2 && m->cycles - phase_at >= click_wait &&
-                       m->frames_scanned >= phase_frames + 3) {
-                for (size_t i = 0; i < m->crt_fb.size(); i++)
-                    if (m->crt_fb[i] != snap[i]) moved_px++;
+                       m->frames_scanned >= phase_frames + need_frames) {
+                crt->pull_planes(m->crt_triple, m->coh_triple);
+                const uint64_t *crt_p = m->crt_triple.front();
+                for (size_t i = 0; i < PLANE_U64; i++)
+                    moved_px += __builtin_popcountll(crt_p[i] ^ snap[i]);
                 push_sdl_key(SDL_SCANCODE_LCTRL, true);
                 ctrl_q_sent = 0;
                 phase = 3;
@@ -985,7 +1466,7 @@ int main(int argc, char **argv) {
                 }
             } else if (phase == 4 && m->cycles - phase_at >= 1000000ull * CLK_DIV) {
                 const char *cmd = "17 5 * .\rbye\r";
-                for (const char *p = cmd; *p; p++) m->uart_rx.push_back((uint8_t)*p);
+                for (const char *p = cmd; *p; p++) m->uart_rx_ring.push((uint8_t)*p);
                 phase = 5;
             }
         }
@@ -994,6 +1475,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 8000 * CLK_DIV; i++) m->step();
         }
 #endif
+        drain_uart_tx(*m, false);
 
         bool ok = m->top.halted && mismatch == 0 && bar_ink > 100 && moved_px > 100 &&
                   m->console_log.find("85  ok") != std::string::npos;
@@ -1012,59 +1494,105 @@ int main(int argc, char **argv) {
         return ok ? 0 : 1;
     }
 
-    // 256-cycle fine-grained governor (matching baremetal/hexaforth.S -DIPS),
-    // polling events and presenting frames at most 60 times a second.
+    // Launch Verilator on its own dedicated performance-core worker thread.
+    // The main thread runs SDL events, UART stdio and 59.94 Hz CRT phosphor
+    // display updates, sleeping between 2 ms polls so it never competes for
+    // Verilator's core.
     const uint64_t perf_hz = SDL_GetPerformanceFrequency();
-    const uint64_t gov_cycles = 256ull * CLK_DIV;
-    const double gov_ticks_f = (mhz > 0.0)
-        ? (256.0 * (double)perf_hz / (mhz * 1000000.0))
-        : 0.0;
-    double next_tick_f = (double)SDL_GetPerformanceCounter();
-    uint64_t last_poll_tick = SDL_GetPerformanceCounter();
-    uint64_t last_present_tick = last_poll_tick;
-    const uint64_t poll_interval = perf_hz / 500;       // 2 ms input poll
-    const uint64_t present_interval = perf_hz / 60;     // 60 Hz display upload cap
+    const uint64_t start_tick = SDL_GetPerformanceCounter();
+    const uint64_t bench_ticks = (bench_ms > 0)
+        ? ((uint64_t)bench_ms * perf_hz / 1000ull)
+        : 0;
+    uint64_t next_crt_tick = start_tick;
+    uint64_t rate_tick = start_tick;
+    uint64_t rate_cycles = 0;
+    double actual_mhz = 0.0;
+    bool prev_interlaced = false;
+    uint64_t crt_presents = 0;
+    const uint64_t crt_field_ticks = (perf_hz * 1001ull) / 60000ull;
+    const uint64_t rate_window = perf_hz / 2;
 
-    while (!g_quit && !m->top.halted) {
-        for (uint64_t i = 0; i < gov_cycles && !m->top.halted; i++)
-            m->step();
+    std::thread sim_thread(run_sim_worker, m, mhz);
 
-        if (mhz > 0.0) {
-            next_tick_f += gov_ticks_f;
-            uint64_t target = (uint64_t)next_tick_f;
-            uint64_t now = SDL_GetPerformanceCounter();
-            if (now < target) {
-                while (true) {
-                    now = SDL_GetPerformanceCounter();
-                    if (now >= target) break;
-                    uint64_t rem_us = (target - now) * 1000000ull / perf_hz;
-                    if (rem_us > 500) usleep(200);
-                }
-            } else if (now - target > perf_hz / 50) {
-                next_tick_f = (double)now;
-            }
-        }
-
+    while (!g_quit.load(std::memory_order_relaxed) &&
+           !m->pub_halted.load(std::memory_order_acquire)) {
         uint64_t now = SDL_GetPerformanceCounter();
-        if (now - last_poll_tick >= poll_interval) {
-            last_poll_tick = now;
-            handle_sdl_events(*m, win, mhz, rom_only);
-            poll_stdin(*m);
+        if (bench_ticks > 0 && (now - start_tick >= bench_ticks)) {
+            g_quit.store(true, std::memory_order_relaxed);
+            break;
         }
 
-        if (m->frame_ready && (now - last_present_tick >= present_interval)) {
-            m->frame_ready = false;
-            last_present_tick = now;
-            const uint32_t *src = m->raw_crt ? m->crt_fb.data() : m->shown_fb.data();
-            SDL_UpdateTexture(tex, nullptr, src, DISP_W * (int)sizeof(uint32_t));
-            SDL_RenderClear(ren);
-            SDL_RenderCopy(ren, tex, nullptr, nullptr);
-            SDL_RenderPresent(ren);
+        bool interlaced = m->pub_interlaced.load(std::memory_order_relaxed);
+        handle_sdl_events(*m, *crt, win, tex, interlaced, mhz, actual_mhz, rom_only);
+        if (bench_ms <= 0) poll_stdin(*m);
+        drain_uart_tx(*m, bench_ms <= 0);
+        crt->pull_planes(m->crt_triple, m->coh_triple);
+
+        bool title_dirty = false;
+        if (interlaced != prev_interlaced) {
+            prev_interlaced = interlaced;
+            title_dirty = true;
+        }
+        if (now - rate_tick >= rate_window) {
+            uint64_t cyc = m->pub_cycles.load(std::memory_order_relaxed);
+            double dt = (double)(now - rate_tick) / (double)perf_hz;
+            if (dt > 0.0 && cyc >= rate_cycles)
+                actual_mhz = ((double)(cyc - rate_cycles) / (double)CLK_DIV) / (dt * 1e6);
+            rate_cycles = cyc;
+            rate_tick = now;
+            title_dirty = true;
+        }
+        if (title_dirty)
+            update_window_title(win, interlaced, *crt, mhz, actual_mhz, rom_only);
+
+        now = SDL_GetPerformanceCounter();
+        if (now >= next_crt_tick) {
+            next_crt_tick += crt_field_ticks;
+            if (now >= next_crt_tick + crt_field_ticks)
+                next_crt_tick = now + crt_field_ticks;
+            bool do_present = false;
+            const uint64_t *plane = crt->active_plane(m->crt_triple, m->coh_triple);
+            if (crt->phosphor != PHOS_DIGITAL) {
+                crt->excite_phosphor(plane, interlaced, crt->display_field);
+                crt->display_field ^= 1;
+                crt->digital_dirty = false;
+                do_present = true;
+            } else if (crt->digital_dirty) {
+                crt->digital_dirty = false;
+                do_present = true;
+            }
+            if (do_present) {
+                const uint32_t *src = crt->build_present_texture(plane);
+                SDL_UpdateTexture(tex, nullptr, src, CRT_W * (int)sizeof(uint32_t));
+                SDL_RenderClear(ren);
+                SDL_RenderCopy(ren, tex, nullptr, nullptr);
+                SDL_RenderPresent(ren);
+                crt_presents++;
+            }
+        } else {
+            uint64_t until_crt_us = (next_crt_tick - now) * 1000000ull / perf_hz;
+            useconds_t sleep_us = (until_crt_us > 2000) ? 1500 : (useconds_t)(until_crt_us / 2);
+            if (sleep_us >= 200) usleep(sleep_us);
         }
     }
 
+    g_quit.store(true, std::memory_order_relaxed);
+    sim_thread.join();
+    drain_uart_tx(*m, bench_ms <= 0);
+
+    if (bench_ms > 0) {
+        uint64_t end_tick = SDL_GetPerformanceCounter();
+        double elapsed = (double)(end_tick - start_tick) / (double)perf_hz;
+        uint64_t sys_clks = m->cycles / (uint64_t)CLK_DIV;
+        double sim_mhz = (elapsed > 0.0) ? ((double)sys_clks / (elapsed * 1e6)) : 0.0;
+        double pct = (mhz > 0.0) ? (100.0 * sim_mhz / mhz) : 0.0;
+        printf("bench: %.3f MHz simulated (%.1f%% of %.4g MHz target, %llu sys clocks in %.3f s, %llu CRT fields presented)\n",
+               sim_mhz, pct, mhz, (unsigned long long)sys_clks, elapsed,
+               (unsigned long long)crt_presents);
+    }
+
     restore_tty();
-    bool saved = m->save_disk0();
+    bool saved = (bench_ms > 0) ? true : m->save_disk0();
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);

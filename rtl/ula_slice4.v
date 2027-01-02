@@ -1,5 +1,6 @@
-// ula_slice4.v - 40-pin plastic DIP 4-bit Datapath Slice ULA (38 signal pins
-// plus VCC and GND, zero internal RAM blocks, zero multipliers, zero latches).
+// ula_slice4.v - 40-pin plastic DIP 4-bit Datapath Slice ULA (37 signal pins
+// plus 1 NC, VCC and GND, zero internal RAM blocks, zero multipliers, zero
+// latches).
 //
 // Fits a <1,000-gate 1979 single-layer-metal 40-pin ULA (CDI HCS-1200 /
 // Ferranti 5C class).  Four identical copies build a 16-bit Hexaforth CPU,
@@ -23,7 +24,6 @@ module ula_slice4 (
     output wire        cout,
     input  wire        pcin,
     output wire        pcout,
-    input  wire        zin,
     output wire        zout,
 
     input  wire        sh_lin,
@@ -95,10 +95,20 @@ module ula_slice4 (
                        (is_llit_add || is_mul_add) ? B     : N;
     wire [3:0] add_b = in_val ^ {4{is_sub_op}};
 
-    wire [4:0] sum = {1'b0, add_a} + {1'b0, add_b} + {4'd0, cin};
-    assign cout = sum[4];
+    wire [3:0] add_p = add_a ^ add_b;
+    wire [3:0] add_g = add_a & add_b;
+    wire       c1    = add_g[0] | (add_p[0] & cin);
+    wire       c2    = add_g[1] | (add_p[1] & add_g[0]) | (add_p[1] & add_p[0] & cin);
+    wire       c3    = add_g[2] | (add_p[2] & add_g[1]) | (add_p[2] & add_p[1] & add_g[0]) |
+                       (add_p[2] & add_p[1] & add_p[0] & cin);
+    wire       p_all = &add_p;
+    wire       g_all = add_g[3] | (add_p[3] & add_g[2]) | (add_p[3] & add_p[2] & add_g[1]) |
+                       (add_p[3] & add_p[2] & add_p[1] & add_g[0]);
+    wire [3:0] sum_lo = add_p ^ {c3, c2, c1, cin};
+    wire       c_out  = g_all | (p_all & cin);
+    assign cout = c_out;
 
-    wire ult = !sum[4];
+    wire ult = !c_out;
     wire slt = (N[3] ^ in_val[3]) ? N[3] : ult;
     assign cmp_out = (act_op4[1:0] == 2'b01) ? slt : ult;
 
@@ -114,7 +124,7 @@ module ula_slice4 (
                        2'b11: alu_out = ~in_val;
                    endcase
             2'b10: alu_out = (act_op4[1:0] == 2'b11) ? ir_imm : {4{flag_in}};
-            2'b11: alu_out = sum[3:0];
+            2'b11: alu_out = sum_lo;
         endcase
     end
 
@@ -129,10 +139,10 @@ module ula_slice4 (
     assign sh_rout = mul_mode ? ir_nib[0] : A[0];
 
     wire is_io_chk   = is_p0_3 && !ctl[3] && !ctl[2];         // 030..033
-    wire [3:0] z_nib = is_mul_step          ? ir_nib   :
-                       is_sub_op            ? sum[3:0] :
-                       (is_io_chk && low12) ? 4'd0     : in_val;
-    assign zout = zin && (z_nib == 4'd0);
+    wire [3:0] z_nib = is_mul_step          ? ir_nib :
+                       is_sub_op            ? sum_lo :
+                       (is_io_chk && low12) ? 4'd0   : in_val;
+    assign zout = (z_nib == 4'd0);
 
     // --------------------------------------------- direct execution & single PC
     wire       alu_stk  = is_fast_alu || is_pd_or_mv || is_dpop_p0;
@@ -232,6 +242,6 @@ module ula_slice4 (
         else if (is_load_sh)               A <= in_val;
         else if (is_sh_p3)                 A <= ctl[2] ? {A[2:0], sh_lin} : {sh_rin, A[3:1]};
         else if (is_load_mul)              A <= 4'd0;
-        else if (is_mul_add)               A <= sum[3:0];
+        else if (is_mul_add)               A <= sum_lo;
     end
 endmodule

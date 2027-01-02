@@ -20,7 +20,7 @@
   <rect x="0" y="0" width="1280" height="860" rx="14" fill="#0d131a"/>
   <rect x="4" y="4" width="1272" height="852" rx="11" fill="none" stroke="#283646" stroke-width="1.5"/>
   <text x="26" y="30" fill="#f0f6fc" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="15.2" font-weight="700">1979 Hexaforth 40-Pin Single-Layer-Metal ULA Workstation &amp; 2-Bit Ring Peripheral Cards</text>
-  <text x="26" y="49" fill="#9fb1c4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2">7 ULA masks (&lt;1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (14,916g total) • 128KB DRAM + 4KB ROM</text>
+  <text x="26" y="49" fill="#9fb1c4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2">7 ULA masks (&lt;1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (15,073g) • 64 × 4116 DRAM (128KB)</text>
   <line x1="760.0" y1="26" x2="778.0" y2="26" stroke="#e6b450" stroke-width="3.5" stroke-linecap="round"/>
   <text x="783.0" y="30" fill="#d5e0eb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.6">AD[15:0] Mux Bus</text>
   <line x1="888.0" y1="26" x2="906.0" y2="26" stroke="#4ec9b0" stroke-width="3.5" stroke-linecap="round"/>
@@ -41,19 +41,19 @@
   <circle cx="761.0" cy="819.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
   <circle cx="761.0" cy="819.0" r="2.6" fill="#111820"/>
   <text x="48.0" y="86.0" fill="#e8f5ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">16-BIT WORKSTATION MAIN PCB (rtl/soc_ula.v)</text>
-  <text x="748.0" y="86.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.8">7 × 40p ULAs (6,618g) • 3.92 / 7.83 MHz</text>
+  <text x="748.0" y="86.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.8">7 × 40p ULAs (6,775g) • 3.92 MHz (Split 4116)</text>
   <rect x="40.0" y="102.0" width="322.0" height="422.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="48.0" y="115.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">16-BIT BIT-SLICED CPU (4 × ULA-SLICE4 + 8 × 2148)</text>
   <rect x="40.0" y="590.0" width="322.0" height="98.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="48.0" y="603.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">STACK COUNTERS &amp; DECODE (4 × 74LS193 + 74LS)</text>
   <rect x="40.0" y="698.0" width="322.0" height="118.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="48.0" y="711.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CONTROL ULA &amp; PORT $C0 LATCH (ULA-CTRL + 2 × 74LS374)</text>
-  <rect x="408.0" y="102.0" width="348.0" height="124.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <rect x="408.0" y="102.0" width="348.0" height="122.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="416.0" y="115.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">ALE LATCHES &amp; 4KB FORTH ROM (3 × 74S373 + 2 × 2716)</text>
-  <rect x="408.0" y="236.0" width="348.0" height="288.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
-  <text x="416.0" y="249.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">128KB SINGLE-PORT RAM &amp; 512×342 VRAM (16 × 4164-15)</text>
+  <rect x="408.0" y="232.0" width="348.0" height="294.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
+  <text x="416.0" y="245.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">SPLIT 64KB+64KB DRAM &amp; VRAM (64 × MK4116-2 + LS245)</text>
   <rect x="408.0" y="534.0" width="348.0" height="134.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
-  <text x="416.0" y="547.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CRT VIDEO &amp; CLOCK ULA (15.6672 MHz -&gt; 60.15 Hz)</text>
+  <text x="416.0" y="547.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CRT VIDEO &amp; CLOCK ULA (370p60 TTL / RS-170 525i)</text>
   <rect x="408.0" y="678.0" width="348.0" height="138.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="416.0" y="691.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2-BIT PARCEL RING HOST ULA &amp; 2114A FIFO (STATION 0)</text>
   <line x1="385" y1="132" x2="385" y2="786" stroke="#e6b450" stroke-width="4.5" stroke-linecap="round"/>
@@ -76,8 +76,8 @@
   <line x1="218" y1="439.0" x2="300" y2="439.0" stroke="#e07a5f" stroke-width="2.4"/>
   <line x1="385" y1="175.0" x2="416" y2="175.0" stroke="#e6b450" stroke-width="2.6"/>
   <line x1="385" y1="345.0" x2="416" y2="345.0" stroke="#e6b450" stroke-width="2.6"/>
-  <line x1="385" y1="598.0" x2="416" y2="598.0" stroke="#e6b450" stroke-width="2.6"/>
   <line x1="385" y1="742.0" x2="416" y2="742.0" stroke="#e6b450" stroke-width="2.6"/>
+  <line x1="552" y1="492" x2="552" y2="562" stroke="#58a6ff" stroke-width="3.2" stroke-linecap="round"/>
   <line x1="396" y1="604" x2="416" y2="604" stroke="#4ec9b0" stroke-width="2.0"/>
   <line x1="362" y1="644" x2="396" y2="644" stroke="#4ec9b0" stroke-width="2.0"/>
   <line x1="218" y1="754" x2="385" y2="754" stroke="#e6b450" stroke-width="2.6"/>
@@ -89,7 +89,7 @@
   <circle cx="58.5" cy="186.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
   <text x="136.5" y="151.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U1 • ULA-SLICE4 #0</text>
   <text x="136.5" y="166.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [3:0] • T,N,R,PC,A,B</text>
-  <text x="136.5" y="181.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  <text x="136.5" y="181.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">989 gates • 29 FFs • 39p</text>
   </g>
   <g id="MAIN_2148_DS_0">
     <path fill="#c4cfd9" d="M244.21 130.40h2.24v3.6h-2.24zM244.21 192.00h2.24v3.6h-2.24z M248.88 130.40h2.24v3.6h-2.24zM248.88 192.00h2.24v3.6h-2.24z M253.55 130.40h2.24v3.6h-2.24zM253.55 192.00h2.24v3.6h-2.24z M258.21 130.40h2.24v3.6h-2.24zM258.21 192.00h2.24v3.6h-2.24z M262.88 130.40h2.24v3.6h-2.24zM262.88 192.00h2.24v3.6h-2.24z M267.55 130.40h2.24v3.6h-2.24zM267.55 192.00h2.24v3.6h-2.24z M272.21 130.40h2.24v3.6h-2.24zM272.21 192.00h2.24v3.6h-2.24z M276.88 130.40h2.24v3.6h-2.24zM276.88 192.00h2.24v3.6h-2.24z M281.55 130.40h2.24v3.6h-2.24zM281.55 192.00h2.24v3.6h-2.24z"/>
@@ -116,7 +116,7 @@
   <circle cx="58.5" cy="278.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
   <text x="136.5" y="243.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U2 • ULA-SLICE4 #1</text>
   <text x="136.5" y="258.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [7:4] • T,N,R,PC,A,B</text>
-  <text x="136.5" y="273.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  <text x="136.5" y="273.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">989 gates • 29 FFs • 39p</text>
   </g>
   <g id="MAIN_2148_DS_1">
     <path fill="#c4cfd9" d="M244.21 222.40h2.24v3.6h-2.24zM244.21 284.00h2.24v3.6h-2.24z M248.88 222.40h2.24v3.6h-2.24zM248.88 284.00h2.24v3.6h-2.24z M253.55 222.40h2.24v3.6h-2.24zM253.55 284.00h2.24v3.6h-2.24z M258.21 222.40h2.24v3.6h-2.24zM258.21 284.00h2.24v3.6h-2.24z M262.88 222.40h2.24v3.6h-2.24zM262.88 284.00h2.24v3.6h-2.24z M267.55 222.40h2.24v3.6h-2.24zM267.55 284.00h2.24v3.6h-2.24z M272.21 222.40h2.24v3.6h-2.24zM272.21 284.00h2.24v3.6h-2.24z M276.88 222.40h2.24v3.6h-2.24zM276.88 284.00h2.24v3.6h-2.24z M281.55 222.40h2.24v3.6h-2.24zM281.55 284.00h2.24v3.6h-2.24z"/>
@@ -143,7 +143,7 @@
   <circle cx="58.5" cy="370.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
   <text x="136.5" y="335.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U3 • ULA-SLICE4 #2</text>
   <text x="136.5" y="350.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [11:8] • T,N,R,PC,A,B</text>
-  <text x="136.5" y="365.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  <text x="136.5" y="365.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">989 gates • 29 FFs • 39p</text>
   </g>
   <g id="MAIN_2148_DS_2">
     <path fill="#c4cfd9" d="M244.21 314.40h2.24v3.6h-2.24zM244.21 376.00h2.24v3.6h-2.24z M248.88 314.40h2.24v3.6h-2.24zM248.88 376.00h2.24v3.6h-2.24z M253.55 314.40h2.24v3.6h-2.24zM253.55 376.00h2.24v3.6h-2.24z M258.21 314.40h2.24v3.6h-2.24zM258.21 376.00h2.24v3.6h-2.24z M262.88 314.40h2.24v3.6h-2.24zM262.88 376.00h2.24v3.6h-2.24z M267.55 314.40h2.24v3.6h-2.24zM267.55 376.00h2.24v3.6h-2.24z M272.21 314.40h2.24v3.6h-2.24zM272.21 376.00h2.24v3.6h-2.24z M276.88 314.40h2.24v3.6h-2.24zM276.88 376.00h2.24v3.6h-2.24z M281.55 314.40h2.24v3.6h-2.24zM281.55 376.00h2.24v3.6h-2.24z"/>
@@ -170,7 +170,7 @@
   <circle cx="58.5" cy="462.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
   <text x="136.5" y="427.4" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U4 • ULA-SLICE4 #3</text>
   <text x="136.5" y="442.5" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">Bits [15:12] • T,N,R,PC,A,B</text>
-  <text x="136.5" y="457.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">991 gates • 29 FFs • 40p</text>
+  <text x="136.5" y="457.6" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">989 gates • 29 FFs • 39p</text>
   </g>
   <g id="MAIN_2148_DS_3">
     <path fill="#c4cfd9" d="M244.21 406.40h2.24v3.6h-2.24zM244.21 468.00h2.24v3.6h-2.24z M248.88 406.40h2.24v3.6h-2.24zM248.88 468.00h2.24v3.6h-2.24z M253.55 406.40h2.24v3.6h-2.24zM253.55 468.00h2.24v3.6h-2.24z M258.21 406.40h2.24v3.6h-2.24zM258.21 468.00h2.24v3.6h-2.24z M262.88 406.40h2.24v3.6h-2.24zM262.88 468.00h2.24v3.6h-2.24z M267.55 406.40h2.24v3.6h-2.24zM267.55 468.00h2.24v3.6h-2.24z M272.21 406.40h2.24v3.6h-2.24zM272.21 468.00h2.24v3.6h-2.24z M276.88 406.40h2.24v3.6h-2.24zM276.88 468.00h2.24v3.6h-2.24z M281.55 406.40h2.24v3.6h-2.24zM281.55 468.00h2.24v3.6h-2.24z"/>
@@ -190,7 +190,7 @@
   <text x="327.5" y="442.5" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">1K×4 70ns</text>
   <text x="327.5" y="457.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">RS[15:12]</text>
   </g>
-  <text x="201.0" y="513.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">Carry, PC-carry, zero &amp; 1-bit shift/mul slice chains</text>
+  <text x="201.0" y="513.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">4b lookahead carry, wired-AND zero &amp; 1b shift/mul</text>
   <rect x="40" y="532" width="322" height="50" rx="5" fill="#10281d" stroke="#ffd97d" stroke-opacity="0.65" stroke-dasharray="5,3" stroke-width="1.2"/>
   <text x="201" y="552" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">32-BIT EXPANSION ($0 NEW MASK NRE)</text>
   <text x="201" y="570" text-anchor="middle" fill="#c8e6d4" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.1">Gang 8 × ULA-SLICE4 + 16 × 2148 SRAM (20.23M QuickDraw clks)</text>
@@ -311,165 +311,480 @@
   <text x="700.0" y="181.6" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">2KB</text>
   </g>
   <text x="582.0" y="216.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">4KB ROM ($0000..$07FF): Forth, compiler, tasks &amp; ring boot</text>
-  <g id="MAIN_4164_0">
-    <path fill="#c4cfd9" d="M420.41 262.40h1.68v3.6h-1.68zM420.41 324.00h1.68v3.6h-1.68z M423.91 262.40h1.68v3.6h-1.68zM423.91 324.00h1.68v3.6h-1.68z M427.41 262.40h1.68v3.6h-1.68zM427.41 324.00h1.68v3.6h-1.68z M430.91 262.40h1.68v3.6h-1.68zM430.91 324.00h1.68v3.6h-1.68z M434.41 262.40h1.68v3.6h-1.68zM434.41 324.00h1.68v3.6h-1.68z M437.91 262.40h1.68v3.6h-1.68zM437.91 324.00h1.68v3.6h-1.68z M441.41 262.40h1.68v3.6h-1.68zM441.41 324.00h1.68v3.6h-1.68z M444.91 262.40h1.68v3.6h-1.68zM444.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="416.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 416.0 290.8 A 4.2 4.2 0 0 1 416.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="422.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="435.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="435.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D0</text>
+  <text x="423.5" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D0</text>
+  <text x="444.1" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D1</text>
+  <text x="464.7" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D2</text>
+  <text x="485.3" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D3</text>
+  <text x="505.9" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D4</text>
+  <text x="526.5" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D5</text>
+  <text x="547.1" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D6</text>
+  <text x="567.7" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D7</text>
+  <text x="588.3" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D8</text>
+  <text x="608.9" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D9</text>
+  <text x="629.5" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D10</text>
+  <text x="650.1" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D11</text>
+  <text x="670.7" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D12</text>
+  <text x="691.3" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D13</text>
+  <text x="711.9" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D14</text>
+  <text x="732.5" y="257.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.0">D15</text>
+  <line x1="414" y1="345.5" x2="748" y2="345.5" stroke="#58a6ff" stroke-opacity="0.65" stroke-dasharray="4,3" stroke-width="1.2"/>
+  <g id="MAIN_4116_B0_D0">
+    <path fill="#c4cfd9" d="M414.20 266.31h1.8v1.60h-1.8zM431.00 266.31h1.8v1.60h-1.8z M414.20 270.14h1.8v1.60h-1.8zM431.00 270.14h1.8v1.60h-1.8z M414.20 273.96h1.8v1.60h-1.8zM431.00 273.96h1.8v1.60h-1.8z M414.20 277.79h1.8v1.60h-1.8zM431.00 277.79h1.8v1.60h-1.8z M414.20 281.61h1.8v1.60h-1.8zM431.00 281.61h1.8v1.60h-1.8z M414.20 285.44h1.8v1.60h-1.8zM431.00 285.44h1.8v1.60h-1.8z M414.20 289.26h1.8v1.60h-1.8zM431.00 289.26h1.8v1.60h-1.8z M414.20 293.09h1.8v1.60h-1.8zM431.00 293.09h1.8v1.60h-1.8z"/>
+    <rect x="416.0" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 421.1 262.0 A 2.4 2.4 0 0 0 425.9 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(425.9,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_1">
-    <path fill="#c4cfd9" d="M462.41 262.40h1.68v3.6h-1.68zM462.41 324.00h1.68v3.6h-1.68z M465.91 262.40h1.68v3.6h-1.68zM465.91 324.00h1.68v3.6h-1.68z M469.41 262.40h1.68v3.6h-1.68zM469.41 324.00h1.68v3.6h-1.68z M472.91 262.40h1.68v3.6h-1.68zM472.91 324.00h1.68v3.6h-1.68z M476.41 262.40h1.68v3.6h-1.68zM476.41 324.00h1.68v3.6h-1.68z M479.91 262.40h1.68v3.6h-1.68zM479.91 324.00h1.68v3.6h-1.68z M483.41 262.40h1.68v3.6h-1.68zM483.41 324.00h1.68v3.6h-1.68z M486.91 262.40h1.68v3.6h-1.68zM486.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="458.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 458.0 290.8 A 4.2 4.2 0 0 1 458.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="464.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="477.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="477.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D1</text>
+  <g id="MAIN_4116_B0_D1">
+    <path fill="#c4cfd9" d="M434.80 266.31h1.8v1.60h-1.8zM451.60 266.31h1.8v1.60h-1.8z M434.80 270.14h1.8v1.60h-1.8zM451.60 270.14h1.8v1.60h-1.8z M434.80 273.96h1.8v1.60h-1.8zM451.60 273.96h1.8v1.60h-1.8z M434.80 277.79h1.8v1.60h-1.8zM451.60 277.79h1.8v1.60h-1.8z M434.80 281.61h1.8v1.60h-1.8zM451.60 281.61h1.8v1.60h-1.8z M434.80 285.44h1.8v1.60h-1.8zM451.60 285.44h1.8v1.60h-1.8z M434.80 289.26h1.8v1.60h-1.8zM451.60 289.26h1.8v1.60h-1.8z M434.80 293.09h1.8v1.60h-1.8zM451.60 293.09h1.8v1.60h-1.8z"/>
+    <rect x="436.6" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 441.7 262.0 A 2.4 2.4 0 0 0 446.5 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(446.5,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_2">
-    <path fill="#c4cfd9" d="M504.41 262.40h1.68v3.6h-1.68zM504.41 324.00h1.68v3.6h-1.68z M507.91 262.40h1.68v3.6h-1.68zM507.91 324.00h1.68v3.6h-1.68z M511.41 262.40h1.68v3.6h-1.68zM511.41 324.00h1.68v3.6h-1.68z M514.91 262.40h1.68v3.6h-1.68zM514.91 324.00h1.68v3.6h-1.68z M518.41 262.40h1.68v3.6h-1.68zM518.41 324.00h1.68v3.6h-1.68z M521.91 262.40h1.68v3.6h-1.68zM521.91 324.00h1.68v3.6h-1.68z M525.41 262.40h1.68v3.6h-1.68zM525.41 324.00h1.68v3.6h-1.68z M528.91 262.40h1.68v3.6h-1.68zM528.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="500.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 500.0 290.8 A 4.2 4.2 0 0 1 500.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="506.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="519.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="519.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D2</text>
+  <g id="MAIN_4116_B0_D2">
+    <path fill="#c4cfd9" d="M455.40 266.31h1.8v1.60h-1.8zM472.20 266.31h1.8v1.60h-1.8z M455.40 270.14h1.8v1.60h-1.8zM472.20 270.14h1.8v1.60h-1.8z M455.40 273.96h1.8v1.60h-1.8zM472.20 273.96h1.8v1.60h-1.8z M455.40 277.79h1.8v1.60h-1.8zM472.20 277.79h1.8v1.60h-1.8z M455.40 281.61h1.8v1.60h-1.8zM472.20 281.61h1.8v1.60h-1.8z M455.40 285.44h1.8v1.60h-1.8zM472.20 285.44h1.8v1.60h-1.8z M455.40 289.26h1.8v1.60h-1.8zM472.20 289.26h1.8v1.60h-1.8z M455.40 293.09h1.8v1.60h-1.8zM472.20 293.09h1.8v1.60h-1.8z"/>
+    <rect x="457.2" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 462.3 262.0 A 2.4 2.4 0 0 0 467.1 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(467.1,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_3">
-    <path fill="#c4cfd9" d="M546.41 262.40h1.68v3.6h-1.68zM546.41 324.00h1.68v3.6h-1.68z M549.91 262.40h1.68v3.6h-1.68zM549.91 324.00h1.68v3.6h-1.68z M553.41 262.40h1.68v3.6h-1.68zM553.41 324.00h1.68v3.6h-1.68z M556.91 262.40h1.68v3.6h-1.68zM556.91 324.00h1.68v3.6h-1.68z M560.41 262.40h1.68v3.6h-1.68zM560.41 324.00h1.68v3.6h-1.68z M563.91 262.40h1.68v3.6h-1.68zM563.91 324.00h1.68v3.6h-1.68z M567.41 262.40h1.68v3.6h-1.68zM567.41 324.00h1.68v3.6h-1.68z M570.91 262.40h1.68v3.6h-1.68zM570.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="542.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 542.0 290.8 A 4.2 4.2 0 0 1 542.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="548.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="561.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="561.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D3</text>
+  <g id="MAIN_4116_B0_D3">
+    <path fill="#c4cfd9" d="M476.00 266.31h1.8v1.60h-1.8zM492.80 266.31h1.8v1.60h-1.8z M476.00 270.14h1.8v1.60h-1.8zM492.80 270.14h1.8v1.60h-1.8z M476.00 273.96h1.8v1.60h-1.8zM492.80 273.96h1.8v1.60h-1.8z M476.00 277.79h1.8v1.60h-1.8zM492.80 277.79h1.8v1.60h-1.8z M476.00 281.61h1.8v1.60h-1.8zM492.80 281.61h1.8v1.60h-1.8z M476.00 285.44h1.8v1.60h-1.8zM492.80 285.44h1.8v1.60h-1.8z M476.00 289.26h1.8v1.60h-1.8zM492.80 289.26h1.8v1.60h-1.8z M476.00 293.09h1.8v1.60h-1.8zM492.80 293.09h1.8v1.60h-1.8z"/>
+    <rect x="477.8" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 482.9 262.0 A 2.4 2.4 0 0 0 487.7 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(487.7,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_4">
-    <path fill="#c4cfd9" d="M588.41 262.40h1.68v3.6h-1.68zM588.41 324.00h1.68v3.6h-1.68z M591.91 262.40h1.68v3.6h-1.68zM591.91 324.00h1.68v3.6h-1.68z M595.41 262.40h1.68v3.6h-1.68zM595.41 324.00h1.68v3.6h-1.68z M598.91 262.40h1.68v3.6h-1.68zM598.91 324.00h1.68v3.6h-1.68z M602.41 262.40h1.68v3.6h-1.68zM602.41 324.00h1.68v3.6h-1.68z M605.91 262.40h1.68v3.6h-1.68zM605.91 324.00h1.68v3.6h-1.68z M609.41 262.40h1.68v3.6h-1.68zM609.41 324.00h1.68v3.6h-1.68z M612.91 262.40h1.68v3.6h-1.68zM612.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="584.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 584.0 290.8 A 4.2 4.2 0 0 1 584.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="590.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="603.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="603.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D4</text>
+  <g id="MAIN_4116_B0_D4">
+    <path fill="#c4cfd9" d="M496.60 266.31h1.8v1.60h-1.8zM513.40 266.31h1.8v1.60h-1.8z M496.60 270.14h1.8v1.60h-1.8zM513.40 270.14h1.8v1.60h-1.8z M496.60 273.96h1.8v1.60h-1.8zM513.40 273.96h1.8v1.60h-1.8z M496.60 277.79h1.8v1.60h-1.8zM513.40 277.79h1.8v1.60h-1.8z M496.60 281.61h1.8v1.60h-1.8zM513.40 281.61h1.8v1.60h-1.8z M496.60 285.44h1.8v1.60h-1.8zM513.40 285.44h1.8v1.60h-1.8z M496.60 289.26h1.8v1.60h-1.8zM513.40 289.26h1.8v1.60h-1.8z M496.60 293.09h1.8v1.60h-1.8zM513.40 293.09h1.8v1.60h-1.8z"/>
+    <rect x="498.4" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 503.5 262.0 A 2.4 2.4 0 0 0 508.3 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(508.3,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_5">
-    <path fill="#c4cfd9" d="M630.41 262.40h1.68v3.6h-1.68zM630.41 324.00h1.68v3.6h-1.68z M633.91 262.40h1.68v3.6h-1.68zM633.91 324.00h1.68v3.6h-1.68z M637.41 262.40h1.68v3.6h-1.68zM637.41 324.00h1.68v3.6h-1.68z M640.91 262.40h1.68v3.6h-1.68zM640.91 324.00h1.68v3.6h-1.68z M644.41 262.40h1.68v3.6h-1.68zM644.41 324.00h1.68v3.6h-1.68z M647.91 262.40h1.68v3.6h-1.68zM647.91 324.00h1.68v3.6h-1.68z M651.41 262.40h1.68v3.6h-1.68zM651.41 324.00h1.68v3.6h-1.68z M654.91 262.40h1.68v3.6h-1.68zM654.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="626.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 626.0 290.8 A 4.2 4.2 0 0 1 626.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="632.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="645.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="645.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D5</text>
+  <g id="MAIN_4116_B0_D5">
+    <path fill="#c4cfd9" d="M517.20 266.31h1.8v1.60h-1.8zM534.00 266.31h1.8v1.60h-1.8z M517.20 270.14h1.8v1.60h-1.8zM534.00 270.14h1.8v1.60h-1.8z M517.20 273.96h1.8v1.60h-1.8zM534.00 273.96h1.8v1.60h-1.8z M517.20 277.79h1.8v1.60h-1.8zM534.00 277.79h1.8v1.60h-1.8z M517.20 281.61h1.8v1.60h-1.8zM534.00 281.61h1.8v1.60h-1.8z M517.20 285.44h1.8v1.60h-1.8zM534.00 285.44h1.8v1.60h-1.8z M517.20 289.26h1.8v1.60h-1.8zM534.00 289.26h1.8v1.60h-1.8z M517.20 293.09h1.8v1.60h-1.8zM534.00 293.09h1.8v1.60h-1.8z"/>
+    <rect x="519.0" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 524.1 262.0 A 2.4 2.4 0 0 0 528.9 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(528.9,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_6">
-    <path fill="#c4cfd9" d="M672.41 262.40h1.68v3.6h-1.68zM672.41 324.00h1.68v3.6h-1.68z M675.91 262.40h1.68v3.6h-1.68zM675.91 324.00h1.68v3.6h-1.68z M679.41 262.40h1.68v3.6h-1.68zM679.41 324.00h1.68v3.6h-1.68z M682.91 262.40h1.68v3.6h-1.68zM682.91 324.00h1.68v3.6h-1.68z M686.41 262.40h1.68v3.6h-1.68zM686.41 324.00h1.68v3.6h-1.68z M689.91 262.40h1.68v3.6h-1.68zM689.91 324.00h1.68v3.6h-1.68z M693.41 262.40h1.68v3.6h-1.68zM693.41 324.00h1.68v3.6h-1.68z M696.91 262.40h1.68v3.6h-1.68zM696.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="668.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 668.0 290.8 A 4.2 4.2 0 0 1 668.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="674.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="687.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="687.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D6</text>
+  <g id="MAIN_4116_B0_D6">
+    <path fill="#c4cfd9" d="M537.80 266.31h1.8v1.60h-1.8zM554.60 266.31h1.8v1.60h-1.8z M537.80 270.14h1.8v1.60h-1.8zM554.60 270.14h1.8v1.60h-1.8z M537.80 273.96h1.8v1.60h-1.8zM554.60 273.96h1.8v1.60h-1.8z M537.80 277.79h1.8v1.60h-1.8zM554.60 277.79h1.8v1.60h-1.8z M537.80 281.61h1.8v1.60h-1.8zM554.60 281.61h1.8v1.60h-1.8z M537.80 285.44h1.8v1.60h-1.8zM554.60 285.44h1.8v1.60h-1.8z M537.80 289.26h1.8v1.60h-1.8zM554.60 289.26h1.8v1.60h-1.8z M537.80 293.09h1.8v1.60h-1.8zM554.60 293.09h1.8v1.60h-1.8z"/>
+    <rect x="539.6" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 544.7 262.0 A 2.4 2.4 0 0 0 549.5 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(549.5,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_7">
-    <path fill="#c4cfd9" d="M714.41 262.40h1.68v3.6h-1.68zM714.41 324.00h1.68v3.6h-1.68z M717.91 262.40h1.68v3.6h-1.68zM717.91 324.00h1.68v3.6h-1.68z M721.41 262.40h1.68v3.6h-1.68zM721.41 324.00h1.68v3.6h-1.68z M724.91 262.40h1.68v3.6h-1.68zM724.91 324.00h1.68v3.6h-1.68z M728.41 262.40h1.68v3.6h-1.68zM728.41 324.00h1.68v3.6h-1.68z M731.91 262.40h1.68v3.6h-1.68zM731.91 324.00h1.68v3.6h-1.68z M735.41 262.40h1.68v3.6h-1.68zM735.41 324.00h1.68v3.6h-1.68z M738.91 262.40h1.68v3.6h-1.68zM738.91 324.00h1.68v3.6h-1.68z"/>
-  <rect x="710.0" y="266.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 710.0 290.8 A 4.2 4.2 0 0 1 710.0 299.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="716.5" cy="318.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="729.0" y="290.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="729.0" y="308.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D7</text>
+  <g id="MAIN_4116_B0_D7">
+    <path fill="#c4cfd9" d="M558.40 266.31h1.8v1.60h-1.8zM575.20 266.31h1.8v1.60h-1.8z M558.40 270.14h1.8v1.60h-1.8zM575.20 270.14h1.8v1.60h-1.8z M558.40 273.96h1.8v1.60h-1.8zM575.20 273.96h1.8v1.60h-1.8z M558.40 277.79h1.8v1.60h-1.8zM575.20 277.79h1.8v1.60h-1.8z M558.40 281.61h1.8v1.60h-1.8zM575.20 281.61h1.8v1.60h-1.8z M558.40 285.44h1.8v1.60h-1.8zM575.20 285.44h1.8v1.60h-1.8z M558.40 289.26h1.8v1.60h-1.8zM575.20 289.26h1.8v1.60h-1.8z M558.40 293.09h1.8v1.60h-1.8zM575.20 293.09h1.8v1.60h-1.8z"/>
+    <rect x="560.2" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 565.3 262.0 A 2.4 2.4 0 0 0 570.1 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(570.1,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_8">
-    <path fill="#c4cfd9" d="M420.41 342.40h1.68v3.6h-1.68zM420.41 404.00h1.68v3.6h-1.68z M423.91 342.40h1.68v3.6h-1.68zM423.91 404.00h1.68v3.6h-1.68z M427.41 342.40h1.68v3.6h-1.68zM427.41 404.00h1.68v3.6h-1.68z M430.91 342.40h1.68v3.6h-1.68zM430.91 404.00h1.68v3.6h-1.68z M434.41 342.40h1.68v3.6h-1.68zM434.41 404.00h1.68v3.6h-1.68z M437.91 342.40h1.68v3.6h-1.68zM437.91 404.00h1.68v3.6h-1.68z M441.41 342.40h1.68v3.6h-1.68zM441.41 404.00h1.68v3.6h-1.68z M444.91 342.40h1.68v3.6h-1.68zM444.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="416.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 416.0 370.8 A 4.2 4.2 0 0 1 416.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="422.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="435.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="435.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D8</text>
+  <g id="MAIN_4116_B0_D8">
+    <path fill="#c4cfd9" d="M579.00 266.31h1.8v1.60h-1.8zM595.80 266.31h1.8v1.60h-1.8z M579.00 270.14h1.8v1.60h-1.8zM595.80 270.14h1.8v1.60h-1.8z M579.00 273.96h1.8v1.60h-1.8zM595.80 273.96h1.8v1.60h-1.8z M579.00 277.79h1.8v1.60h-1.8zM595.80 277.79h1.8v1.60h-1.8z M579.00 281.61h1.8v1.60h-1.8zM595.80 281.61h1.8v1.60h-1.8z M579.00 285.44h1.8v1.60h-1.8zM595.80 285.44h1.8v1.60h-1.8z M579.00 289.26h1.8v1.60h-1.8zM595.80 289.26h1.8v1.60h-1.8z M579.00 293.09h1.8v1.60h-1.8zM595.80 293.09h1.8v1.60h-1.8z"/>
+    <rect x="580.8" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 585.9 262.0 A 2.4 2.4 0 0 0 590.7 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(590.7,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_9">
-    <path fill="#c4cfd9" d="M462.41 342.40h1.68v3.6h-1.68zM462.41 404.00h1.68v3.6h-1.68z M465.91 342.40h1.68v3.6h-1.68zM465.91 404.00h1.68v3.6h-1.68z M469.41 342.40h1.68v3.6h-1.68zM469.41 404.00h1.68v3.6h-1.68z M472.91 342.40h1.68v3.6h-1.68zM472.91 404.00h1.68v3.6h-1.68z M476.41 342.40h1.68v3.6h-1.68zM476.41 404.00h1.68v3.6h-1.68z M479.91 342.40h1.68v3.6h-1.68zM479.91 404.00h1.68v3.6h-1.68z M483.41 342.40h1.68v3.6h-1.68zM483.41 404.00h1.68v3.6h-1.68z M486.91 342.40h1.68v3.6h-1.68zM486.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="458.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 458.0 370.8 A 4.2 4.2 0 0 1 458.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="464.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="477.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="477.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D9</text>
+  <g id="MAIN_4116_B0_D9">
+    <path fill="#c4cfd9" d="M599.60 266.31h1.8v1.60h-1.8zM616.40 266.31h1.8v1.60h-1.8z M599.60 270.14h1.8v1.60h-1.8zM616.40 270.14h1.8v1.60h-1.8z M599.60 273.96h1.8v1.60h-1.8zM616.40 273.96h1.8v1.60h-1.8z M599.60 277.79h1.8v1.60h-1.8zM616.40 277.79h1.8v1.60h-1.8z M599.60 281.61h1.8v1.60h-1.8zM616.40 281.61h1.8v1.60h-1.8z M599.60 285.44h1.8v1.60h-1.8zM616.40 285.44h1.8v1.60h-1.8z M599.60 289.26h1.8v1.60h-1.8zM616.40 289.26h1.8v1.60h-1.8z M599.60 293.09h1.8v1.60h-1.8zM616.40 293.09h1.8v1.60h-1.8z"/>
+    <rect x="601.4" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 606.5 262.0 A 2.4 2.4 0 0 0 611.3 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(611.3,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_10">
-    <path fill="#c4cfd9" d="M504.41 342.40h1.68v3.6h-1.68zM504.41 404.00h1.68v3.6h-1.68z M507.91 342.40h1.68v3.6h-1.68zM507.91 404.00h1.68v3.6h-1.68z M511.41 342.40h1.68v3.6h-1.68zM511.41 404.00h1.68v3.6h-1.68z M514.91 342.40h1.68v3.6h-1.68zM514.91 404.00h1.68v3.6h-1.68z M518.41 342.40h1.68v3.6h-1.68zM518.41 404.00h1.68v3.6h-1.68z M521.91 342.40h1.68v3.6h-1.68zM521.91 404.00h1.68v3.6h-1.68z M525.41 342.40h1.68v3.6h-1.68zM525.41 404.00h1.68v3.6h-1.68z M528.91 342.40h1.68v3.6h-1.68zM528.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="500.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 500.0 370.8 A 4.2 4.2 0 0 1 500.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="506.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="519.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="519.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D10</text>
+  <g id="MAIN_4116_B0_D10">
+    <path fill="#c4cfd9" d="M620.20 266.31h1.8v1.60h-1.8zM637.00 266.31h1.8v1.60h-1.8z M620.20 270.14h1.8v1.60h-1.8zM637.00 270.14h1.8v1.60h-1.8z M620.20 273.96h1.8v1.60h-1.8zM637.00 273.96h1.8v1.60h-1.8z M620.20 277.79h1.8v1.60h-1.8zM637.00 277.79h1.8v1.60h-1.8z M620.20 281.61h1.8v1.60h-1.8zM637.00 281.61h1.8v1.60h-1.8z M620.20 285.44h1.8v1.60h-1.8zM637.00 285.44h1.8v1.60h-1.8z M620.20 289.26h1.8v1.60h-1.8zM637.00 289.26h1.8v1.60h-1.8z M620.20 293.09h1.8v1.60h-1.8zM637.00 293.09h1.8v1.60h-1.8z"/>
+    <rect x="622.0" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 627.1 262.0 A 2.4 2.4 0 0 0 631.9 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(631.9,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_11">
-    <path fill="#c4cfd9" d="M546.41 342.40h1.68v3.6h-1.68zM546.41 404.00h1.68v3.6h-1.68z M549.91 342.40h1.68v3.6h-1.68zM549.91 404.00h1.68v3.6h-1.68z M553.41 342.40h1.68v3.6h-1.68zM553.41 404.00h1.68v3.6h-1.68z M556.91 342.40h1.68v3.6h-1.68zM556.91 404.00h1.68v3.6h-1.68z M560.41 342.40h1.68v3.6h-1.68zM560.41 404.00h1.68v3.6h-1.68z M563.91 342.40h1.68v3.6h-1.68zM563.91 404.00h1.68v3.6h-1.68z M567.41 342.40h1.68v3.6h-1.68zM567.41 404.00h1.68v3.6h-1.68z M570.91 342.40h1.68v3.6h-1.68zM570.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="542.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 542.0 370.8 A 4.2 4.2 0 0 1 542.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="548.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="561.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="561.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D11</text>
+  <g id="MAIN_4116_B0_D11">
+    <path fill="#c4cfd9" d="M640.80 266.31h1.8v1.60h-1.8zM657.60 266.31h1.8v1.60h-1.8z M640.80 270.14h1.8v1.60h-1.8zM657.60 270.14h1.8v1.60h-1.8z M640.80 273.96h1.8v1.60h-1.8zM657.60 273.96h1.8v1.60h-1.8z M640.80 277.79h1.8v1.60h-1.8zM657.60 277.79h1.8v1.60h-1.8z M640.80 281.61h1.8v1.60h-1.8zM657.60 281.61h1.8v1.60h-1.8z M640.80 285.44h1.8v1.60h-1.8zM657.60 285.44h1.8v1.60h-1.8z M640.80 289.26h1.8v1.60h-1.8zM657.60 289.26h1.8v1.60h-1.8z M640.80 293.09h1.8v1.60h-1.8zM657.60 293.09h1.8v1.60h-1.8z"/>
+    <rect x="642.6" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 647.7 262.0 A 2.4 2.4 0 0 0 652.5 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(652.5,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_12">
-    <path fill="#c4cfd9" d="M588.41 342.40h1.68v3.6h-1.68zM588.41 404.00h1.68v3.6h-1.68z M591.91 342.40h1.68v3.6h-1.68zM591.91 404.00h1.68v3.6h-1.68z M595.41 342.40h1.68v3.6h-1.68zM595.41 404.00h1.68v3.6h-1.68z M598.91 342.40h1.68v3.6h-1.68zM598.91 404.00h1.68v3.6h-1.68z M602.41 342.40h1.68v3.6h-1.68zM602.41 404.00h1.68v3.6h-1.68z M605.91 342.40h1.68v3.6h-1.68zM605.91 404.00h1.68v3.6h-1.68z M609.41 342.40h1.68v3.6h-1.68zM609.41 404.00h1.68v3.6h-1.68z M612.91 342.40h1.68v3.6h-1.68zM612.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="584.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 584.0 370.8 A 4.2 4.2 0 0 1 584.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="590.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="603.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="603.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D12</text>
+  <g id="MAIN_4116_B0_D12">
+    <path fill="#c4cfd9" d="M661.40 266.31h1.8v1.60h-1.8zM678.20 266.31h1.8v1.60h-1.8z M661.40 270.14h1.8v1.60h-1.8zM678.20 270.14h1.8v1.60h-1.8z M661.40 273.96h1.8v1.60h-1.8zM678.20 273.96h1.8v1.60h-1.8z M661.40 277.79h1.8v1.60h-1.8zM678.20 277.79h1.8v1.60h-1.8z M661.40 281.61h1.8v1.60h-1.8zM678.20 281.61h1.8v1.60h-1.8z M661.40 285.44h1.8v1.60h-1.8zM678.20 285.44h1.8v1.60h-1.8z M661.40 289.26h1.8v1.60h-1.8zM678.20 289.26h1.8v1.60h-1.8z M661.40 293.09h1.8v1.60h-1.8zM678.20 293.09h1.8v1.60h-1.8z"/>
+    <rect x="663.2" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 668.3 262.0 A 2.4 2.4 0 0 0 673.1 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(673.1,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_13">
-    <path fill="#c4cfd9" d="M630.41 342.40h1.68v3.6h-1.68zM630.41 404.00h1.68v3.6h-1.68z M633.91 342.40h1.68v3.6h-1.68zM633.91 404.00h1.68v3.6h-1.68z M637.41 342.40h1.68v3.6h-1.68zM637.41 404.00h1.68v3.6h-1.68z M640.91 342.40h1.68v3.6h-1.68zM640.91 404.00h1.68v3.6h-1.68z M644.41 342.40h1.68v3.6h-1.68zM644.41 404.00h1.68v3.6h-1.68z M647.91 342.40h1.68v3.6h-1.68zM647.91 404.00h1.68v3.6h-1.68z M651.41 342.40h1.68v3.6h-1.68zM651.41 404.00h1.68v3.6h-1.68z M654.91 342.40h1.68v3.6h-1.68zM654.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="626.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 626.0 370.8 A 4.2 4.2 0 0 1 626.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="632.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="645.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="645.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D13</text>
+  <g id="MAIN_4116_B0_D13">
+    <path fill="#c4cfd9" d="M682.00 266.31h1.8v1.60h-1.8zM698.80 266.31h1.8v1.60h-1.8z M682.00 270.14h1.8v1.60h-1.8zM698.80 270.14h1.8v1.60h-1.8z M682.00 273.96h1.8v1.60h-1.8zM698.80 273.96h1.8v1.60h-1.8z M682.00 277.79h1.8v1.60h-1.8zM698.80 277.79h1.8v1.60h-1.8z M682.00 281.61h1.8v1.60h-1.8zM698.80 281.61h1.8v1.60h-1.8z M682.00 285.44h1.8v1.60h-1.8zM698.80 285.44h1.8v1.60h-1.8z M682.00 289.26h1.8v1.60h-1.8zM698.80 289.26h1.8v1.60h-1.8z M682.00 293.09h1.8v1.60h-1.8zM698.80 293.09h1.8v1.60h-1.8z"/>
+    <rect x="683.8" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 688.9 262.0 A 2.4 2.4 0 0 0 693.7 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(693.7,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_14">
-    <path fill="#c4cfd9" d="M672.41 342.40h1.68v3.6h-1.68zM672.41 404.00h1.68v3.6h-1.68z M675.91 342.40h1.68v3.6h-1.68zM675.91 404.00h1.68v3.6h-1.68z M679.41 342.40h1.68v3.6h-1.68zM679.41 404.00h1.68v3.6h-1.68z M682.91 342.40h1.68v3.6h-1.68zM682.91 404.00h1.68v3.6h-1.68z M686.41 342.40h1.68v3.6h-1.68zM686.41 404.00h1.68v3.6h-1.68z M689.91 342.40h1.68v3.6h-1.68zM689.91 404.00h1.68v3.6h-1.68z M693.41 342.40h1.68v3.6h-1.68zM693.41 404.00h1.68v3.6h-1.68z M696.91 342.40h1.68v3.6h-1.68zM696.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="668.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 668.0 370.8 A 4.2 4.2 0 0 1 668.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="674.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="687.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="687.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D14</text>
+  <g id="MAIN_4116_B0_D14">
+    <path fill="#c4cfd9" d="M702.60 266.31h1.8v1.60h-1.8zM719.40 266.31h1.8v1.60h-1.8z M702.60 270.14h1.8v1.60h-1.8zM719.40 270.14h1.8v1.60h-1.8z M702.60 273.96h1.8v1.60h-1.8zM719.40 273.96h1.8v1.60h-1.8z M702.60 277.79h1.8v1.60h-1.8zM719.40 277.79h1.8v1.60h-1.8z M702.60 281.61h1.8v1.60h-1.8zM719.40 281.61h1.8v1.60h-1.8z M702.60 285.44h1.8v1.60h-1.8zM719.40 285.44h1.8v1.60h-1.8z M702.60 289.26h1.8v1.60h-1.8zM719.40 289.26h1.8v1.60h-1.8z M702.60 293.09h1.8v1.60h-1.8zM719.40 293.09h1.8v1.60h-1.8z"/>
+    <rect x="704.4" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 709.5 262.0 A 2.4 2.4 0 0 0 714.3 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(714.3,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
   </g>
-  <g id="MAIN_4164_15">
-    <path fill="#c4cfd9" d="M714.41 342.40h1.68v3.6h-1.68zM714.41 404.00h1.68v3.6h-1.68z M717.91 342.40h1.68v3.6h-1.68zM717.91 404.00h1.68v3.6h-1.68z M721.41 342.40h1.68v3.6h-1.68zM721.41 404.00h1.68v3.6h-1.68z M724.91 342.40h1.68v3.6h-1.68zM724.91 404.00h1.68v3.6h-1.68z M728.41 342.40h1.68v3.6h-1.68zM728.41 404.00h1.68v3.6h-1.68z M731.91 342.40h1.68v3.6h-1.68zM731.91 404.00h1.68v3.6h-1.68z M735.41 342.40h1.68v3.6h-1.68zM735.41 404.00h1.68v3.6h-1.68z M738.91 342.40h1.68v3.6h-1.68zM738.91 404.00h1.68v3.6h-1.68z"/>
-  <rect x="710.0" y="346.0" width="35.0" height="58.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 710.0 370.8 A 4.2 4.2 0 0 1 710.0 379.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="716.5" cy="398.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="729.0" y="370.4" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.2" font-weight="700">4164</text>
-  <text x="729.0" y="388.9" text-anchor="middle" fill="#b2bec9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.5">D15</text>
+  <g id="MAIN_4116_B0_D15">
+    <path fill="#c4cfd9" d="M723.20 266.31h1.8v1.60h-1.8zM740.00 266.31h1.8v1.60h-1.8z M723.20 270.14h1.8v1.60h-1.8zM740.00 270.14h1.8v1.60h-1.8z M723.20 273.96h1.8v1.60h-1.8zM740.00 273.96h1.8v1.60h-1.8z M723.20 277.79h1.8v1.60h-1.8zM740.00 277.79h1.8v1.60h-1.8z M723.20 281.61h1.8v1.60h-1.8zM740.00 281.61h1.8v1.60h-1.8z M723.20 285.44h1.8v1.60h-1.8zM740.00 285.44h1.8v1.60h-1.8z M723.20 289.26h1.8v1.60h-1.8zM740.00 289.26h1.8v1.60h-1.8z M723.20 293.09h1.8v1.60h-1.8zM740.00 293.09h1.8v1.60h-1.8z"/>
+    <rect x="725.0" y="262.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 730.1 262.0 A 2.4 2.4 0 0 0 734.9 262.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(734.9,282.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D0">
+    <path fill="#c4cfd9" d="M414.20 309.31h1.8v1.60h-1.8zM431.00 309.31h1.8v1.60h-1.8z M414.20 313.14h1.8v1.60h-1.8zM431.00 313.14h1.8v1.60h-1.8z M414.20 316.96h1.8v1.60h-1.8zM431.00 316.96h1.8v1.60h-1.8z M414.20 320.79h1.8v1.60h-1.8zM431.00 320.79h1.8v1.60h-1.8z M414.20 324.61h1.8v1.60h-1.8zM431.00 324.61h1.8v1.60h-1.8z M414.20 328.44h1.8v1.60h-1.8zM431.00 328.44h1.8v1.60h-1.8z M414.20 332.26h1.8v1.60h-1.8zM431.00 332.26h1.8v1.60h-1.8z M414.20 336.09h1.8v1.60h-1.8zM431.00 336.09h1.8v1.60h-1.8z"/>
+    <rect x="416.0" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 421.1 305.0 A 2.4 2.4 0 0 0 425.9 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(425.9,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D1">
+    <path fill="#c4cfd9" d="M434.80 309.31h1.8v1.60h-1.8zM451.60 309.31h1.8v1.60h-1.8z M434.80 313.14h1.8v1.60h-1.8zM451.60 313.14h1.8v1.60h-1.8z M434.80 316.96h1.8v1.60h-1.8zM451.60 316.96h1.8v1.60h-1.8z M434.80 320.79h1.8v1.60h-1.8zM451.60 320.79h1.8v1.60h-1.8z M434.80 324.61h1.8v1.60h-1.8zM451.60 324.61h1.8v1.60h-1.8z M434.80 328.44h1.8v1.60h-1.8zM451.60 328.44h1.8v1.60h-1.8z M434.80 332.26h1.8v1.60h-1.8zM451.60 332.26h1.8v1.60h-1.8z M434.80 336.09h1.8v1.60h-1.8zM451.60 336.09h1.8v1.60h-1.8z"/>
+    <rect x="436.6" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 441.7 305.0 A 2.4 2.4 0 0 0 446.5 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(446.5,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D2">
+    <path fill="#c4cfd9" d="M455.40 309.31h1.8v1.60h-1.8zM472.20 309.31h1.8v1.60h-1.8z M455.40 313.14h1.8v1.60h-1.8zM472.20 313.14h1.8v1.60h-1.8z M455.40 316.96h1.8v1.60h-1.8zM472.20 316.96h1.8v1.60h-1.8z M455.40 320.79h1.8v1.60h-1.8zM472.20 320.79h1.8v1.60h-1.8z M455.40 324.61h1.8v1.60h-1.8zM472.20 324.61h1.8v1.60h-1.8z M455.40 328.44h1.8v1.60h-1.8zM472.20 328.44h1.8v1.60h-1.8z M455.40 332.26h1.8v1.60h-1.8zM472.20 332.26h1.8v1.60h-1.8z M455.40 336.09h1.8v1.60h-1.8zM472.20 336.09h1.8v1.60h-1.8z"/>
+    <rect x="457.2" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 462.3 305.0 A 2.4 2.4 0 0 0 467.1 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(467.1,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D3">
+    <path fill="#c4cfd9" d="M476.00 309.31h1.8v1.60h-1.8zM492.80 309.31h1.8v1.60h-1.8z M476.00 313.14h1.8v1.60h-1.8zM492.80 313.14h1.8v1.60h-1.8z M476.00 316.96h1.8v1.60h-1.8zM492.80 316.96h1.8v1.60h-1.8z M476.00 320.79h1.8v1.60h-1.8zM492.80 320.79h1.8v1.60h-1.8z M476.00 324.61h1.8v1.60h-1.8zM492.80 324.61h1.8v1.60h-1.8z M476.00 328.44h1.8v1.60h-1.8zM492.80 328.44h1.8v1.60h-1.8z M476.00 332.26h1.8v1.60h-1.8zM492.80 332.26h1.8v1.60h-1.8z M476.00 336.09h1.8v1.60h-1.8zM492.80 336.09h1.8v1.60h-1.8z"/>
+    <rect x="477.8" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 482.9 305.0 A 2.4 2.4 0 0 0 487.7 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(487.7,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D4">
+    <path fill="#c4cfd9" d="M496.60 309.31h1.8v1.60h-1.8zM513.40 309.31h1.8v1.60h-1.8z M496.60 313.14h1.8v1.60h-1.8zM513.40 313.14h1.8v1.60h-1.8z M496.60 316.96h1.8v1.60h-1.8zM513.40 316.96h1.8v1.60h-1.8z M496.60 320.79h1.8v1.60h-1.8zM513.40 320.79h1.8v1.60h-1.8z M496.60 324.61h1.8v1.60h-1.8zM513.40 324.61h1.8v1.60h-1.8z M496.60 328.44h1.8v1.60h-1.8zM513.40 328.44h1.8v1.60h-1.8z M496.60 332.26h1.8v1.60h-1.8zM513.40 332.26h1.8v1.60h-1.8z M496.60 336.09h1.8v1.60h-1.8zM513.40 336.09h1.8v1.60h-1.8z"/>
+    <rect x="498.4" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 503.5 305.0 A 2.4 2.4 0 0 0 508.3 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(508.3,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D5">
+    <path fill="#c4cfd9" d="M517.20 309.31h1.8v1.60h-1.8zM534.00 309.31h1.8v1.60h-1.8z M517.20 313.14h1.8v1.60h-1.8zM534.00 313.14h1.8v1.60h-1.8z M517.20 316.96h1.8v1.60h-1.8zM534.00 316.96h1.8v1.60h-1.8z M517.20 320.79h1.8v1.60h-1.8zM534.00 320.79h1.8v1.60h-1.8z M517.20 324.61h1.8v1.60h-1.8zM534.00 324.61h1.8v1.60h-1.8z M517.20 328.44h1.8v1.60h-1.8zM534.00 328.44h1.8v1.60h-1.8z M517.20 332.26h1.8v1.60h-1.8zM534.00 332.26h1.8v1.60h-1.8z M517.20 336.09h1.8v1.60h-1.8zM534.00 336.09h1.8v1.60h-1.8z"/>
+    <rect x="519.0" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 524.1 305.0 A 2.4 2.4 0 0 0 528.9 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(528.9,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D6">
+    <path fill="#c4cfd9" d="M537.80 309.31h1.8v1.60h-1.8zM554.60 309.31h1.8v1.60h-1.8z M537.80 313.14h1.8v1.60h-1.8zM554.60 313.14h1.8v1.60h-1.8z M537.80 316.96h1.8v1.60h-1.8zM554.60 316.96h1.8v1.60h-1.8z M537.80 320.79h1.8v1.60h-1.8zM554.60 320.79h1.8v1.60h-1.8z M537.80 324.61h1.8v1.60h-1.8zM554.60 324.61h1.8v1.60h-1.8z M537.80 328.44h1.8v1.60h-1.8zM554.60 328.44h1.8v1.60h-1.8z M537.80 332.26h1.8v1.60h-1.8zM554.60 332.26h1.8v1.60h-1.8z M537.80 336.09h1.8v1.60h-1.8zM554.60 336.09h1.8v1.60h-1.8z"/>
+    <rect x="539.6" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 544.7 305.0 A 2.4 2.4 0 0 0 549.5 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(549.5,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D7">
+    <path fill="#c4cfd9" d="M558.40 309.31h1.8v1.60h-1.8zM575.20 309.31h1.8v1.60h-1.8z M558.40 313.14h1.8v1.60h-1.8zM575.20 313.14h1.8v1.60h-1.8z M558.40 316.96h1.8v1.60h-1.8zM575.20 316.96h1.8v1.60h-1.8z M558.40 320.79h1.8v1.60h-1.8zM575.20 320.79h1.8v1.60h-1.8z M558.40 324.61h1.8v1.60h-1.8zM575.20 324.61h1.8v1.60h-1.8z M558.40 328.44h1.8v1.60h-1.8zM575.20 328.44h1.8v1.60h-1.8z M558.40 332.26h1.8v1.60h-1.8zM575.20 332.26h1.8v1.60h-1.8z M558.40 336.09h1.8v1.60h-1.8zM575.20 336.09h1.8v1.60h-1.8z"/>
+    <rect x="560.2" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 565.3 305.0 A 2.4 2.4 0 0 0 570.1 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(570.1,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D8">
+    <path fill="#c4cfd9" d="M579.00 309.31h1.8v1.60h-1.8zM595.80 309.31h1.8v1.60h-1.8z M579.00 313.14h1.8v1.60h-1.8zM595.80 313.14h1.8v1.60h-1.8z M579.00 316.96h1.8v1.60h-1.8zM595.80 316.96h1.8v1.60h-1.8z M579.00 320.79h1.8v1.60h-1.8zM595.80 320.79h1.8v1.60h-1.8z M579.00 324.61h1.8v1.60h-1.8zM595.80 324.61h1.8v1.60h-1.8z M579.00 328.44h1.8v1.60h-1.8zM595.80 328.44h1.8v1.60h-1.8z M579.00 332.26h1.8v1.60h-1.8zM595.80 332.26h1.8v1.60h-1.8z M579.00 336.09h1.8v1.60h-1.8zM595.80 336.09h1.8v1.60h-1.8z"/>
+    <rect x="580.8" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 585.9 305.0 A 2.4 2.4 0 0 0 590.7 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(590.7,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D9">
+    <path fill="#c4cfd9" d="M599.60 309.31h1.8v1.60h-1.8zM616.40 309.31h1.8v1.60h-1.8z M599.60 313.14h1.8v1.60h-1.8zM616.40 313.14h1.8v1.60h-1.8z M599.60 316.96h1.8v1.60h-1.8zM616.40 316.96h1.8v1.60h-1.8z M599.60 320.79h1.8v1.60h-1.8zM616.40 320.79h1.8v1.60h-1.8z M599.60 324.61h1.8v1.60h-1.8zM616.40 324.61h1.8v1.60h-1.8z M599.60 328.44h1.8v1.60h-1.8zM616.40 328.44h1.8v1.60h-1.8z M599.60 332.26h1.8v1.60h-1.8zM616.40 332.26h1.8v1.60h-1.8z M599.60 336.09h1.8v1.60h-1.8zM616.40 336.09h1.8v1.60h-1.8z"/>
+    <rect x="601.4" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 606.5 305.0 A 2.4 2.4 0 0 0 611.3 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(611.3,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D10">
+    <path fill="#c4cfd9" d="M620.20 309.31h1.8v1.60h-1.8zM637.00 309.31h1.8v1.60h-1.8z M620.20 313.14h1.8v1.60h-1.8zM637.00 313.14h1.8v1.60h-1.8z M620.20 316.96h1.8v1.60h-1.8zM637.00 316.96h1.8v1.60h-1.8z M620.20 320.79h1.8v1.60h-1.8zM637.00 320.79h1.8v1.60h-1.8z M620.20 324.61h1.8v1.60h-1.8zM637.00 324.61h1.8v1.60h-1.8z M620.20 328.44h1.8v1.60h-1.8zM637.00 328.44h1.8v1.60h-1.8z M620.20 332.26h1.8v1.60h-1.8zM637.00 332.26h1.8v1.60h-1.8z M620.20 336.09h1.8v1.60h-1.8zM637.00 336.09h1.8v1.60h-1.8z"/>
+    <rect x="622.0" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 627.1 305.0 A 2.4 2.4 0 0 0 631.9 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(631.9,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D11">
+    <path fill="#c4cfd9" d="M640.80 309.31h1.8v1.60h-1.8zM657.60 309.31h1.8v1.60h-1.8z M640.80 313.14h1.8v1.60h-1.8zM657.60 313.14h1.8v1.60h-1.8z M640.80 316.96h1.8v1.60h-1.8zM657.60 316.96h1.8v1.60h-1.8z M640.80 320.79h1.8v1.60h-1.8zM657.60 320.79h1.8v1.60h-1.8z M640.80 324.61h1.8v1.60h-1.8zM657.60 324.61h1.8v1.60h-1.8z M640.80 328.44h1.8v1.60h-1.8zM657.60 328.44h1.8v1.60h-1.8z M640.80 332.26h1.8v1.60h-1.8zM657.60 332.26h1.8v1.60h-1.8z M640.80 336.09h1.8v1.60h-1.8zM657.60 336.09h1.8v1.60h-1.8z"/>
+    <rect x="642.6" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 647.7 305.0 A 2.4 2.4 0 0 0 652.5 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(652.5,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D12">
+    <path fill="#c4cfd9" d="M661.40 309.31h1.8v1.60h-1.8zM678.20 309.31h1.8v1.60h-1.8z M661.40 313.14h1.8v1.60h-1.8zM678.20 313.14h1.8v1.60h-1.8z M661.40 316.96h1.8v1.60h-1.8zM678.20 316.96h1.8v1.60h-1.8z M661.40 320.79h1.8v1.60h-1.8zM678.20 320.79h1.8v1.60h-1.8z M661.40 324.61h1.8v1.60h-1.8zM678.20 324.61h1.8v1.60h-1.8z M661.40 328.44h1.8v1.60h-1.8zM678.20 328.44h1.8v1.60h-1.8z M661.40 332.26h1.8v1.60h-1.8zM678.20 332.26h1.8v1.60h-1.8z M661.40 336.09h1.8v1.60h-1.8zM678.20 336.09h1.8v1.60h-1.8z"/>
+    <rect x="663.2" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 668.3 305.0 A 2.4 2.4 0 0 0 673.1 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(673.1,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D13">
+    <path fill="#c4cfd9" d="M682.00 309.31h1.8v1.60h-1.8zM698.80 309.31h1.8v1.60h-1.8z M682.00 313.14h1.8v1.60h-1.8zM698.80 313.14h1.8v1.60h-1.8z M682.00 316.96h1.8v1.60h-1.8zM698.80 316.96h1.8v1.60h-1.8z M682.00 320.79h1.8v1.60h-1.8zM698.80 320.79h1.8v1.60h-1.8z M682.00 324.61h1.8v1.60h-1.8zM698.80 324.61h1.8v1.60h-1.8z M682.00 328.44h1.8v1.60h-1.8zM698.80 328.44h1.8v1.60h-1.8z M682.00 332.26h1.8v1.60h-1.8zM698.80 332.26h1.8v1.60h-1.8z M682.00 336.09h1.8v1.60h-1.8zM698.80 336.09h1.8v1.60h-1.8z"/>
+    <rect x="683.8" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 688.9 305.0 A 2.4 2.4 0 0 0 693.7 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(693.7,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D14">
+    <path fill="#c4cfd9" d="M702.60 309.31h1.8v1.60h-1.8zM719.40 309.31h1.8v1.60h-1.8z M702.60 313.14h1.8v1.60h-1.8zM719.40 313.14h1.8v1.60h-1.8z M702.60 316.96h1.8v1.60h-1.8zM719.40 316.96h1.8v1.60h-1.8z M702.60 320.79h1.8v1.60h-1.8zM719.40 320.79h1.8v1.60h-1.8z M702.60 324.61h1.8v1.60h-1.8zM719.40 324.61h1.8v1.60h-1.8z M702.60 328.44h1.8v1.60h-1.8zM719.40 328.44h1.8v1.60h-1.8z M702.60 332.26h1.8v1.60h-1.8zM719.40 332.26h1.8v1.60h-1.8z M702.60 336.09h1.8v1.60h-1.8zM719.40 336.09h1.8v1.60h-1.8z"/>
+    <rect x="704.4" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 709.5 305.0 A 2.4 2.4 0 0 0 714.3 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(714.3,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B1_D15">
+    <path fill="#c4cfd9" d="M723.20 309.31h1.8v1.60h-1.8zM740.00 309.31h1.8v1.60h-1.8z M723.20 313.14h1.8v1.60h-1.8zM740.00 313.14h1.8v1.60h-1.8z M723.20 316.96h1.8v1.60h-1.8zM740.00 316.96h1.8v1.60h-1.8z M723.20 320.79h1.8v1.60h-1.8zM740.00 320.79h1.8v1.60h-1.8z M723.20 324.61h1.8v1.60h-1.8zM740.00 324.61h1.8v1.60h-1.8z M723.20 328.44h1.8v1.60h-1.8zM740.00 328.44h1.8v1.60h-1.8z M723.20 332.26h1.8v1.60h-1.8zM740.00 332.26h1.8v1.60h-1.8z M723.20 336.09h1.8v1.60h-1.8zM740.00 336.09h1.8v1.60h-1.8z"/>
+    <rect x="725.0" y="305.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 730.1 305.0 A 2.4 2.4 0 0 0 734.9 305.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(734.9,325.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D0">
+    <path fill="#c4cfd9" d="M414.20 352.31h1.8v1.60h-1.8zM431.00 352.31h1.8v1.60h-1.8z M414.20 356.14h1.8v1.60h-1.8zM431.00 356.14h1.8v1.60h-1.8z M414.20 359.96h1.8v1.60h-1.8zM431.00 359.96h1.8v1.60h-1.8z M414.20 363.79h1.8v1.60h-1.8zM431.00 363.79h1.8v1.60h-1.8z M414.20 367.61h1.8v1.60h-1.8zM431.00 367.61h1.8v1.60h-1.8z M414.20 371.44h1.8v1.60h-1.8zM431.00 371.44h1.8v1.60h-1.8z M414.20 375.26h1.8v1.60h-1.8zM431.00 375.26h1.8v1.60h-1.8z M414.20 379.09h1.8v1.60h-1.8zM431.00 379.09h1.8v1.60h-1.8z"/>
+    <rect x="416.0" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 421.1 348.0 A 2.4 2.4 0 0 0 425.9 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(425.9,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D1">
+    <path fill="#c4cfd9" d="M434.80 352.31h1.8v1.60h-1.8zM451.60 352.31h1.8v1.60h-1.8z M434.80 356.14h1.8v1.60h-1.8zM451.60 356.14h1.8v1.60h-1.8z M434.80 359.96h1.8v1.60h-1.8zM451.60 359.96h1.8v1.60h-1.8z M434.80 363.79h1.8v1.60h-1.8zM451.60 363.79h1.8v1.60h-1.8z M434.80 367.61h1.8v1.60h-1.8zM451.60 367.61h1.8v1.60h-1.8z M434.80 371.44h1.8v1.60h-1.8zM451.60 371.44h1.8v1.60h-1.8z M434.80 375.26h1.8v1.60h-1.8zM451.60 375.26h1.8v1.60h-1.8z M434.80 379.09h1.8v1.60h-1.8zM451.60 379.09h1.8v1.60h-1.8z"/>
+    <rect x="436.6" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 441.7 348.0 A 2.4 2.4 0 0 0 446.5 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(446.5,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D2">
+    <path fill="#c4cfd9" d="M455.40 352.31h1.8v1.60h-1.8zM472.20 352.31h1.8v1.60h-1.8z M455.40 356.14h1.8v1.60h-1.8zM472.20 356.14h1.8v1.60h-1.8z M455.40 359.96h1.8v1.60h-1.8zM472.20 359.96h1.8v1.60h-1.8z M455.40 363.79h1.8v1.60h-1.8zM472.20 363.79h1.8v1.60h-1.8z M455.40 367.61h1.8v1.60h-1.8zM472.20 367.61h1.8v1.60h-1.8z M455.40 371.44h1.8v1.60h-1.8zM472.20 371.44h1.8v1.60h-1.8z M455.40 375.26h1.8v1.60h-1.8zM472.20 375.26h1.8v1.60h-1.8z M455.40 379.09h1.8v1.60h-1.8zM472.20 379.09h1.8v1.60h-1.8z"/>
+    <rect x="457.2" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 462.3 348.0 A 2.4 2.4 0 0 0 467.1 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(467.1,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D3">
+    <path fill="#c4cfd9" d="M476.00 352.31h1.8v1.60h-1.8zM492.80 352.31h1.8v1.60h-1.8z M476.00 356.14h1.8v1.60h-1.8zM492.80 356.14h1.8v1.60h-1.8z M476.00 359.96h1.8v1.60h-1.8zM492.80 359.96h1.8v1.60h-1.8z M476.00 363.79h1.8v1.60h-1.8zM492.80 363.79h1.8v1.60h-1.8z M476.00 367.61h1.8v1.60h-1.8zM492.80 367.61h1.8v1.60h-1.8z M476.00 371.44h1.8v1.60h-1.8zM492.80 371.44h1.8v1.60h-1.8z M476.00 375.26h1.8v1.60h-1.8zM492.80 375.26h1.8v1.60h-1.8z M476.00 379.09h1.8v1.60h-1.8zM492.80 379.09h1.8v1.60h-1.8z"/>
+    <rect x="477.8" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 482.9 348.0 A 2.4 2.4 0 0 0 487.7 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(487.7,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D4">
+    <path fill="#c4cfd9" d="M496.60 352.31h1.8v1.60h-1.8zM513.40 352.31h1.8v1.60h-1.8z M496.60 356.14h1.8v1.60h-1.8zM513.40 356.14h1.8v1.60h-1.8z M496.60 359.96h1.8v1.60h-1.8zM513.40 359.96h1.8v1.60h-1.8z M496.60 363.79h1.8v1.60h-1.8zM513.40 363.79h1.8v1.60h-1.8z M496.60 367.61h1.8v1.60h-1.8zM513.40 367.61h1.8v1.60h-1.8z M496.60 371.44h1.8v1.60h-1.8zM513.40 371.44h1.8v1.60h-1.8z M496.60 375.26h1.8v1.60h-1.8zM513.40 375.26h1.8v1.60h-1.8z M496.60 379.09h1.8v1.60h-1.8zM513.40 379.09h1.8v1.60h-1.8z"/>
+    <rect x="498.4" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 503.5 348.0 A 2.4 2.4 0 0 0 508.3 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(508.3,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D5">
+    <path fill="#c4cfd9" d="M517.20 352.31h1.8v1.60h-1.8zM534.00 352.31h1.8v1.60h-1.8z M517.20 356.14h1.8v1.60h-1.8zM534.00 356.14h1.8v1.60h-1.8z M517.20 359.96h1.8v1.60h-1.8zM534.00 359.96h1.8v1.60h-1.8z M517.20 363.79h1.8v1.60h-1.8zM534.00 363.79h1.8v1.60h-1.8z M517.20 367.61h1.8v1.60h-1.8zM534.00 367.61h1.8v1.60h-1.8z M517.20 371.44h1.8v1.60h-1.8zM534.00 371.44h1.8v1.60h-1.8z M517.20 375.26h1.8v1.60h-1.8zM534.00 375.26h1.8v1.60h-1.8z M517.20 379.09h1.8v1.60h-1.8zM534.00 379.09h1.8v1.60h-1.8z"/>
+    <rect x="519.0" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 524.1 348.0 A 2.4 2.4 0 0 0 528.9 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(528.9,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D6">
+    <path fill="#c4cfd9" d="M537.80 352.31h1.8v1.60h-1.8zM554.60 352.31h1.8v1.60h-1.8z M537.80 356.14h1.8v1.60h-1.8zM554.60 356.14h1.8v1.60h-1.8z M537.80 359.96h1.8v1.60h-1.8zM554.60 359.96h1.8v1.60h-1.8z M537.80 363.79h1.8v1.60h-1.8zM554.60 363.79h1.8v1.60h-1.8z M537.80 367.61h1.8v1.60h-1.8zM554.60 367.61h1.8v1.60h-1.8z M537.80 371.44h1.8v1.60h-1.8zM554.60 371.44h1.8v1.60h-1.8z M537.80 375.26h1.8v1.60h-1.8zM554.60 375.26h1.8v1.60h-1.8z M537.80 379.09h1.8v1.60h-1.8zM554.60 379.09h1.8v1.60h-1.8z"/>
+    <rect x="539.6" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 544.7 348.0 A 2.4 2.4 0 0 0 549.5 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(549.5,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D7">
+    <path fill="#c4cfd9" d="M558.40 352.31h1.8v1.60h-1.8zM575.20 352.31h1.8v1.60h-1.8z M558.40 356.14h1.8v1.60h-1.8zM575.20 356.14h1.8v1.60h-1.8z M558.40 359.96h1.8v1.60h-1.8zM575.20 359.96h1.8v1.60h-1.8z M558.40 363.79h1.8v1.60h-1.8zM575.20 363.79h1.8v1.60h-1.8z M558.40 367.61h1.8v1.60h-1.8zM575.20 367.61h1.8v1.60h-1.8z M558.40 371.44h1.8v1.60h-1.8zM575.20 371.44h1.8v1.60h-1.8z M558.40 375.26h1.8v1.60h-1.8zM575.20 375.26h1.8v1.60h-1.8z M558.40 379.09h1.8v1.60h-1.8zM575.20 379.09h1.8v1.60h-1.8z"/>
+    <rect x="560.2" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 565.3 348.0 A 2.4 2.4 0 0 0 570.1 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(570.1,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D8">
+    <path fill="#c4cfd9" d="M579.00 352.31h1.8v1.60h-1.8zM595.80 352.31h1.8v1.60h-1.8z M579.00 356.14h1.8v1.60h-1.8zM595.80 356.14h1.8v1.60h-1.8z M579.00 359.96h1.8v1.60h-1.8zM595.80 359.96h1.8v1.60h-1.8z M579.00 363.79h1.8v1.60h-1.8zM595.80 363.79h1.8v1.60h-1.8z M579.00 367.61h1.8v1.60h-1.8zM595.80 367.61h1.8v1.60h-1.8z M579.00 371.44h1.8v1.60h-1.8zM595.80 371.44h1.8v1.60h-1.8z M579.00 375.26h1.8v1.60h-1.8zM595.80 375.26h1.8v1.60h-1.8z M579.00 379.09h1.8v1.60h-1.8zM595.80 379.09h1.8v1.60h-1.8z"/>
+    <rect x="580.8" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 585.9 348.0 A 2.4 2.4 0 0 0 590.7 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(590.7,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D9">
+    <path fill="#c4cfd9" d="M599.60 352.31h1.8v1.60h-1.8zM616.40 352.31h1.8v1.60h-1.8z M599.60 356.14h1.8v1.60h-1.8zM616.40 356.14h1.8v1.60h-1.8z M599.60 359.96h1.8v1.60h-1.8zM616.40 359.96h1.8v1.60h-1.8z M599.60 363.79h1.8v1.60h-1.8zM616.40 363.79h1.8v1.60h-1.8z M599.60 367.61h1.8v1.60h-1.8zM616.40 367.61h1.8v1.60h-1.8z M599.60 371.44h1.8v1.60h-1.8zM616.40 371.44h1.8v1.60h-1.8z M599.60 375.26h1.8v1.60h-1.8zM616.40 375.26h1.8v1.60h-1.8z M599.60 379.09h1.8v1.60h-1.8zM616.40 379.09h1.8v1.60h-1.8z"/>
+    <rect x="601.4" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 606.5 348.0 A 2.4 2.4 0 0 0 611.3 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(611.3,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D10">
+    <path fill="#c4cfd9" d="M620.20 352.31h1.8v1.60h-1.8zM637.00 352.31h1.8v1.60h-1.8z M620.20 356.14h1.8v1.60h-1.8zM637.00 356.14h1.8v1.60h-1.8z M620.20 359.96h1.8v1.60h-1.8zM637.00 359.96h1.8v1.60h-1.8z M620.20 363.79h1.8v1.60h-1.8zM637.00 363.79h1.8v1.60h-1.8z M620.20 367.61h1.8v1.60h-1.8zM637.00 367.61h1.8v1.60h-1.8z M620.20 371.44h1.8v1.60h-1.8zM637.00 371.44h1.8v1.60h-1.8z M620.20 375.26h1.8v1.60h-1.8zM637.00 375.26h1.8v1.60h-1.8z M620.20 379.09h1.8v1.60h-1.8zM637.00 379.09h1.8v1.60h-1.8z"/>
+    <rect x="622.0" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 627.1 348.0 A 2.4 2.4 0 0 0 631.9 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(631.9,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D11">
+    <path fill="#c4cfd9" d="M640.80 352.31h1.8v1.60h-1.8zM657.60 352.31h1.8v1.60h-1.8z M640.80 356.14h1.8v1.60h-1.8zM657.60 356.14h1.8v1.60h-1.8z M640.80 359.96h1.8v1.60h-1.8zM657.60 359.96h1.8v1.60h-1.8z M640.80 363.79h1.8v1.60h-1.8zM657.60 363.79h1.8v1.60h-1.8z M640.80 367.61h1.8v1.60h-1.8zM657.60 367.61h1.8v1.60h-1.8z M640.80 371.44h1.8v1.60h-1.8zM657.60 371.44h1.8v1.60h-1.8z M640.80 375.26h1.8v1.60h-1.8zM657.60 375.26h1.8v1.60h-1.8z M640.80 379.09h1.8v1.60h-1.8zM657.60 379.09h1.8v1.60h-1.8z"/>
+    <rect x="642.6" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 647.7 348.0 A 2.4 2.4 0 0 0 652.5 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(652.5,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D12">
+    <path fill="#c4cfd9" d="M661.40 352.31h1.8v1.60h-1.8zM678.20 352.31h1.8v1.60h-1.8z M661.40 356.14h1.8v1.60h-1.8zM678.20 356.14h1.8v1.60h-1.8z M661.40 359.96h1.8v1.60h-1.8zM678.20 359.96h1.8v1.60h-1.8z M661.40 363.79h1.8v1.60h-1.8zM678.20 363.79h1.8v1.60h-1.8z M661.40 367.61h1.8v1.60h-1.8zM678.20 367.61h1.8v1.60h-1.8z M661.40 371.44h1.8v1.60h-1.8zM678.20 371.44h1.8v1.60h-1.8z M661.40 375.26h1.8v1.60h-1.8zM678.20 375.26h1.8v1.60h-1.8z M661.40 379.09h1.8v1.60h-1.8zM678.20 379.09h1.8v1.60h-1.8z"/>
+    <rect x="663.2" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 668.3 348.0 A 2.4 2.4 0 0 0 673.1 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(673.1,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D13">
+    <path fill="#c4cfd9" d="M682.00 352.31h1.8v1.60h-1.8zM698.80 352.31h1.8v1.60h-1.8z M682.00 356.14h1.8v1.60h-1.8zM698.80 356.14h1.8v1.60h-1.8z M682.00 359.96h1.8v1.60h-1.8zM698.80 359.96h1.8v1.60h-1.8z M682.00 363.79h1.8v1.60h-1.8zM698.80 363.79h1.8v1.60h-1.8z M682.00 367.61h1.8v1.60h-1.8zM698.80 367.61h1.8v1.60h-1.8z M682.00 371.44h1.8v1.60h-1.8zM698.80 371.44h1.8v1.60h-1.8z M682.00 375.26h1.8v1.60h-1.8zM698.80 375.26h1.8v1.60h-1.8z M682.00 379.09h1.8v1.60h-1.8zM698.80 379.09h1.8v1.60h-1.8z"/>
+    <rect x="683.8" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 688.9 348.0 A 2.4 2.4 0 0 0 693.7 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(693.7,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D14">
+    <path fill="#c4cfd9" d="M702.60 352.31h1.8v1.60h-1.8zM719.40 352.31h1.8v1.60h-1.8z M702.60 356.14h1.8v1.60h-1.8zM719.40 356.14h1.8v1.60h-1.8z M702.60 359.96h1.8v1.60h-1.8zM719.40 359.96h1.8v1.60h-1.8z M702.60 363.79h1.8v1.60h-1.8zM719.40 363.79h1.8v1.60h-1.8z M702.60 367.61h1.8v1.60h-1.8zM719.40 367.61h1.8v1.60h-1.8z M702.60 371.44h1.8v1.60h-1.8zM719.40 371.44h1.8v1.60h-1.8z M702.60 375.26h1.8v1.60h-1.8zM719.40 375.26h1.8v1.60h-1.8z M702.60 379.09h1.8v1.60h-1.8zM719.40 379.09h1.8v1.60h-1.8z"/>
+    <rect x="704.4" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 709.5 348.0 A 2.4 2.4 0 0 0 714.3 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(714.3,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B2_D15">
+    <path fill="#c4cfd9" d="M723.20 352.31h1.8v1.60h-1.8zM740.00 352.31h1.8v1.60h-1.8z M723.20 356.14h1.8v1.60h-1.8zM740.00 356.14h1.8v1.60h-1.8z M723.20 359.96h1.8v1.60h-1.8zM740.00 359.96h1.8v1.60h-1.8z M723.20 363.79h1.8v1.60h-1.8zM740.00 363.79h1.8v1.60h-1.8z M723.20 367.61h1.8v1.60h-1.8zM740.00 367.61h1.8v1.60h-1.8z M723.20 371.44h1.8v1.60h-1.8zM740.00 371.44h1.8v1.60h-1.8z M723.20 375.26h1.8v1.60h-1.8zM740.00 375.26h1.8v1.60h-1.8z M723.20 379.09h1.8v1.60h-1.8zM740.00 379.09h1.8v1.60h-1.8z"/>
+    <rect x="725.0" y="348.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 730.1 348.0 A 2.4 2.4 0 0 0 734.9 348.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(734.9,368.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D0">
+    <path fill="#c4cfd9" d="M414.20 395.31h1.8v1.60h-1.8zM431.00 395.31h1.8v1.60h-1.8z M414.20 399.14h1.8v1.60h-1.8zM431.00 399.14h1.8v1.60h-1.8z M414.20 402.96h1.8v1.60h-1.8zM431.00 402.96h1.8v1.60h-1.8z M414.20 406.79h1.8v1.60h-1.8zM431.00 406.79h1.8v1.60h-1.8z M414.20 410.61h1.8v1.60h-1.8zM431.00 410.61h1.8v1.60h-1.8z M414.20 414.44h1.8v1.60h-1.8zM431.00 414.44h1.8v1.60h-1.8z M414.20 418.26h1.8v1.60h-1.8zM431.00 418.26h1.8v1.60h-1.8z M414.20 422.09h1.8v1.60h-1.8zM431.00 422.09h1.8v1.60h-1.8z"/>
+    <rect x="416.0" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 421.1 391.0 A 2.4 2.4 0 0 0 425.9 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(425.9,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D1">
+    <path fill="#c4cfd9" d="M434.80 395.31h1.8v1.60h-1.8zM451.60 395.31h1.8v1.60h-1.8z M434.80 399.14h1.8v1.60h-1.8zM451.60 399.14h1.8v1.60h-1.8z M434.80 402.96h1.8v1.60h-1.8zM451.60 402.96h1.8v1.60h-1.8z M434.80 406.79h1.8v1.60h-1.8zM451.60 406.79h1.8v1.60h-1.8z M434.80 410.61h1.8v1.60h-1.8zM451.60 410.61h1.8v1.60h-1.8z M434.80 414.44h1.8v1.60h-1.8zM451.60 414.44h1.8v1.60h-1.8z M434.80 418.26h1.8v1.60h-1.8zM451.60 418.26h1.8v1.60h-1.8z M434.80 422.09h1.8v1.60h-1.8zM451.60 422.09h1.8v1.60h-1.8z"/>
+    <rect x="436.6" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 441.7 391.0 A 2.4 2.4 0 0 0 446.5 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(446.5,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D2">
+    <path fill="#c4cfd9" d="M455.40 395.31h1.8v1.60h-1.8zM472.20 395.31h1.8v1.60h-1.8z M455.40 399.14h1.8v1.60h-1.8zM472.20 399.14h1.8v1.60h-1.8z M455.40 402.96h1.8v1.60h-1.8zM472.20 402.96h1.8v1.60h-1.8z M455.40 406.79h1.8v1.60h-1.8zM472.20 406.79h1.8v1.60h-1.8z M455.40 410.61h1.8v1.60h-1.8zM472.20 410.61h1.8v1.60h-1.8z M455.40 414.44h1.8v1.60h-1.8zM472.20 414.44h1.8v1.60h-1.8z M455.40 418.26h1.8v1.60h-1.8zM472.20 418.26h1.8v1.60h-1.8z M455.40 422.09h1.8v1.60h-1.8zM472.20 422.09h1.8v1.60h-1.8z"/>
+    <rect x="457.2" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 462.3 391.0 A 2.4 2.4 0 0 0 467.1 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(467.1,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D3">
+    <path fill="#c4cfd9" d="M476.00 395.31h1.8v1.60h-1.8zM492.80 395.31h1.8v1.60h-1.8z M476.00 399.14h1.8v1.60h-1.8zM492.80 399.14h1.8v1.60h-1.8z M476.00 402.96h1.8v1.60h-1.8zM492.80 402.96h1.8v1.60h-1.8z M476.00 406.79h1.8v1.60h-1.8zM492.80 406.79h1.8v1.60h-1.8z M476.00 410.61h1.8v1.60h-1.8zM492.80 410.61h1.8v1.60h-1.8z M476.00 414.44h1.8v1.60h-1.8zM492.80 414.44h1.8v1.60h-1.8z M476.00 418.26h1.8v1.60h-1.8zM492.80 418.26h1.8v1.60h-1.8z M476.00 422.09h1.8v1.60h-1.8zM492.80 422.09h1.8v1.60h-1.8z"/>
+    <rect x="477.8" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 482.9 391.0 A 2.4 2.4 0 0 0 487.7 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(487.7,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D4">
+    <path fill="#c4cfd9" d="M496.60 395.31h1.8v1.60h-1.8zM513.40 395.31h1.8v1.60h-1.8z M496.60 399.14h1.8v1.60h-1.8zM513.40 399.14h1.8v1.60h-1.8z M496.60 402.96h1.8v1.60h-1.8zM513.40 402.96h1.8v1.60h-1.8z M496.60 406.79h1.8v1.60h-1.8zM513.40 406.79h1.8v1.60h-1.8z M496.60 410.61h1.8v1.60h-1.8zM513.40 410.61h1.8v1.60h-1.8z M496.60 414.44h1.8v1.60h-1.8zM513.40 414.44h1.8v1.60h-1.8z M496.60 418.26h1.8v1.60h-1.8zM513.40 418.26h1.8v1.60h-1.8z M496.60 422.09h1.8v1.60h-1.8zM513.40 422.09h1.8v1.60h-1.8z"/>
+    <rect x="498.4" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 503.5 391.0 A 2.4 2.4 0 0 0 508.3 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(508.3,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D5">
+    <path fill="#c4cfd9" d="M517.20 395.31h1.8v1.60h-1.8zM534.00 395.31h1.8v1.60h-1.8z M517.20 399.14h1.8v1.60h-1.8zM534.00 399.14h1.8v1.60h-1.8z M517.20 402.96h1.8v1.60h-1.8zM534.00 402.96h1.8v1.60h-1.8z M517.20 406.79h1.8v1.60h-1.8zM534.00 406.79h1.8v1.60h-1.8z M517.20 410.61h1.8v1.60h-1.8zM534.00 410.61h1.8v1.60h-1.8z M517.20 414.44h1.8v1.60h-1.8zM534.00 414.44h1.8v1.60h-1.8z M517.20 418.26h1.8v1.60h-1.8zM534.00 418.26h1.8v1.60h-1.8z M517.20 422.09h1.8v1.60h-1.8zM534.00 422.09h1.8v1.60h-1.8z"/>
+    <rect x="519.0" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 524.1 391.0 A 2.4 2.4 0 0 0 528.9 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(528.9,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D6">
+    <path fill="#c4cfd9" d="M537.80 395.31h1.8v1.60h-1.8zM554.60 395.31h1.8v1.60h-1.8z M537.80 399.14h1.8v1.60h-1.8zM554.60 399.14h1.8v1.60h-1.8z M537.80 402.96h1.8v1.60h-1.8zM554.60 402.96h1.8v1.60h-1.8z M537.80 406.79h1.8v1.60h-1.8zM554.60 406.79h1.8v1.60h-1.8z M537.80 410.61h1.8v1.60h-1.8zM554.60 410.61h1.8v1.60h-1.8z M537.80 414.44h1.8v1.60h-1.8zM554.60 414.44h1.8v1.60h-1.8z M537.80 418.26h1.8v1.60h-1.8zM554.60 418.26h1.8v1.60h-1.8z M537.80 422.09h1.8v1.60h-1.8zM554.60 422.09h1.8v1.60h-1.8z"/>
+    <rect x="539.6" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 544.7 391.0 A 2.4 2.4 0 0 0 549.5 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(549.5,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D7">
+    <path fill="#c4cfd9" d="M558.40 395.31h1.8v1.60h-1.8zM575.20 395.31h1.8v1.60h-1.8z M558.40 399.14h1.8v1.60h-1.8zM575.20 399.14h1.8v1.60h-1.8z M558.40 402.96h1.8v1.60h-1.8zM575.20 402.96h1.8v1.60h-1.8z M558.40 406.79h1.8v1.60h-1.8zM575.20 406.79h1.8v1.60h-1.8z M558.40 410.61h1.8v1.60h-1.8zM575.20 410.61h1.8v1.60h-1.8z M558.40 414.44h1.8v1.60h-1.8zM575.20 414.44h1.8v1.60h-1.8z M558.40 418.26h1.8v1.60h-1.8zM575.20 418.26h1.8v1.60h-1.8z M558.40 422.09h1.8v1.60h-1.8zM575.20 422.09h1.8v1.60h-1.8z"/>
+    <rect x="560.2" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 565.3 391.0 A 2.4 2.4 0 0 0 570.1 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(570.1,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D8">
+    <path fill="#c4cfd9" d="M579.00 395.31h1.8v1.60h-1.8zM595.80 395.31h1.8v1.60h-1.8z M579.00 399.14h1.8v1.60h-1.8zM595.80 399.14h1.8v1.60h-1.8z M579.00 402.96h1.8v1.60h-1.8zM595.80 402.96h1.8v1.60h-1.8z M579.00 406.79h1.8v1.60h-1.8zM595.80 406.79h1.8v1.60h-1.8z M579.00 410.61h1.8v1.60h-1.8zM595.80 410.61h1.8v1.60h-1.8z M579.00 414.44h1.8v1.60h-1.8zM595.80 414.44h1.8v1.60h-1.8z M579.00 418.26h1.8v1.60h-1.8zM595.80 418.26h1.8v1.60h-1.8z M579.00 422.09h1.8v1.60h-1.8zM595.80 422.09h1.8v1.60h-1.8z"/>
+    <rect x="580.8" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 585.9 391.0 A 2.4 2.4 0 0 0 590.7 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(590.7,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D9">
+    <path fill="#c4cfd9" d="M599.60 395.31h1.8v1.60h-1.8zM616.40 395.31h1.8v1.60h-1.8z M599.60 399.14h1.8v1.60h-1.8zM616.40 399.14h1.8v1.60h-1.8z M599.60 402.96h1.8v1.60h-1.8zM616.40 402.96h1.8v1.60h-1.8z M599.60 406.79h1.8v1.60h-1.8zM616.40 406.79h1.8v1.60h-1.8z M599.60 410.61h1.8v1.60h-1.8zM616.40 410.61h1.8v1.60h-1.8z M599.60 414.44h1.8v1.60h-1.8zM616.40 414.44h1.8v1.60h-1.8z M599.60 418.26h1.8v1.60h-1.8zM616.40 418.26h1.8v1.60h-1.8z M599.60 422.09h1.8v1.60h-1.8zM616.40 422.09h1.8v1.60h-1.8z"/>
+    <rect x="601.4" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 606.5 391.0 A 2.4 2.4 0 0 0 611.3 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(611.3,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D10">
+    <path fill="#c4cfd9" d="M620.20 395.31h1.8v1.60h-1.8zM637.00 395.31h1.8v1.60h-1.8z M620.20 399.14h1.8v1.60h-1.8zM637.00 399.14h1.8v1.60h-1.8z M620.20 402.96h1.8v1.60h-1.8zM637.00 402.96h1.8v1.60h-1.8z M620.20 406.79h1.8v1.60h-1.8zM637.00 406.79h1.8v1.60h-1.8z M620.20 410.61h1.8v1.60h-1.8zM637.00 410.61h1.8v1.60h-1.8z M620.20 414.44h1.8v1.60h-1.8zM637.00 414.44h1.8v1.60h-1.8z M620.20 418.26h1.8v1.60h-1.8zM637.00 418.26h1.8v1.60h-1.8z M620.20 422.09h1.8v1.60h-1.8zM637.00 422.09h1.8v1.60h-1.8z"/>
+    <rect x="622.0" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 627.1 391.0 A 2.4 2.4 0 0 0 631.9 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(631.9,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D11">
+    <path fill="#c4cfd9" d="M640.80 395.31h1.8v1.60h-1.8zM657.60 395.31h1.8v1.60h-1.8z M640.80 399.14h1.8v1.60h-1.8zM657.60 399.14h1.8v1.60h-1.8z M640.80 402.96h1.8v1.60h-1.8zM657.60 402.96h1.8v1.60h-1.8z M640.80 406.79h1.8v1.60h-1.8zM657.60 406.79h1.8v1.60h-1.8z M640.80 410.61h1.8v1.60h-1.8zM657.60 410.61h1.8v1.60h-1.8z M640.80 414.44h1.8v1.60h-1.8zM657.60 414.44h1.8v1.60h-1.8z M640.80 418.26h1.8v1.60h-1.8zM657.60 418.26h1.8v1.60h-1.8z M640.80 422.09h1.8v1.60h-1.8zM657.60 422.09h1.8v1.60h-1.8z"/>
+    <rect x="642.6" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 647.7 391.0 A 2.4 2.4 0 0 0 652.5 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(652.5,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D12">
+    <path fill="#c4cfd9" d="M661.40 395.31h1.8v1.60h-1.8zM678.20 395.31h1.8v1.60h-1.8z M661.40 399.14h1.8v1.60h-1.8zM678.20 399.14h1.8v1.60h-1.8z M661.40 402.96h1.8v1.60h-1.8zM678.20 402.96h1.8v1.60h-1.8z M661.40 406.79h1.8v1.60h-1.8zM678.20 406.79h1.8v1.60h-1.8z M661.40 410.61h1.8v1.60h-1.8zM678.20 410.61h1.8v1.60h-1.8z M661.40 414.44h1.8v1.60h-1.8zM678.20 414.44h1.8v1.60h-1.8z M661.40 418.26h1.8v1.60h-1.8zM678.20 418.26h1.8v1.60h-1.8z M661.40 422.09h1.8v1.60h-1.8zM678.20 422.09h1.8v1.60h-1.8z"/>
+    <rect x="663.2" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 668.3 391.0 A 2.4 2.4 0 0 0 673.1 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(673.1,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D13">
+    <path fill="#c4cfd9" d="M682.00 395.31h1.8v1.60h-1.8zM698.80 395.31h1.8v1.60h-1.8z M682.00 399.14h1.8v1.60h-1.8zM698.80 399.14h1.8v1.60h-1.8z M682.00 402.96h1.8v1.60h-1.8zM698.80 402.96h1.8v1.60h-1.8z M682.00 406.79h1.8v1.60h-1.8zM698.80 406.79h1.8v1.60h-1.8z M682.00 410.61h1.8v1.60h-1.8zM698.80 410.61h1.8v1.60h-1.8z M682.00 414.44h1.8v1.60h-1.8zM698.80 414.44h1.8v1.60h-1.8z M682.00 418.26h1.8v1.60h-1.8zM698.80 418.26h1.8v1.60h-1.8z M682.00 422.09h1.8v1.60h-1.8zM698.80 422.09h1.8v1.60h-1.8z"/>
+    <rect x="683.8" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 688.9 391.0 A 2.4 2.4 0 0 0 693.7 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(693.7,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D14">
+    <path fill="#c4cfd9" d="M702.60 395.31h1.8v1.60h-1.8zM719.40 395.31h1.8v1.60h-1.8z M702.60 399.14h1.8v1.60h-1.8zM719.40 399.14h1.8v1.60h-1.8z M702.60 402.96h1.8v1.60h-1.8zM719.40 402.96h1.8v1.60h-1.8z M702.60 406.79h1.8v1.60h-1.8zM719.40 406.79h1.8v1.60h-1.8z M702.60 410.61h1.8v1.60h-1.8zM719.40 410.61h1.8v1.60h-1.8z M702.60 414.44h1.8v1.60h-1.8zM719.40 414.44h1.8v1.60h-1.8z M702.60 418.26h1.8v1.60h-1.8zM719.40 418.26h1.8v1.60h-1.8z M702.60 422.09h1.8v1.60h-1.8zM719.40 422.09h1.8v1.60h-1.8z"/>
+    <rect x="704.4" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 709.5 391.0 A 2.4 2.4 0 0 0 714.3 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(714.3,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_4116_B3_D15">
+    <path fill="#c4cfd9" d="M723.20 395.31h1.8v1.60h-1.8zM740.00 395.31h1.8v1.60h-1.8z M723.20 399.14h1.8v1.60h-1.8zM740.00 399.14h1.8v1.60h-1.8z M723.20 402.96h1.8v1.60h-1.8zM740.00 402.96h1.8v1.60h-1.8z M723.20 406.79h1.8v1.60h-1.8zM740.00 406.79h1.8v1.60h-1.8z M723.20 410.61h1.8v1.60h-1.8zM740.00 410.61h1.8v1.60h-1.8z M723.20 414.44h1.8v1.60h-1.8zM740.00 414.44h1.8v1.60h-1.8z M723.20 418.26h1.8v1.60h-1.8zM740.00 418.26h1.8v1.60h-1.8z M723.20 422.09h1.8v1.60h-1.8zM740.00 422.09h1.8v1.60h-1.8z"/>
+    <rect x="725.0" y="391.0" width="15.0" height="37.0" rx="2" fill="url(#dipBody)" stroke="#56616e" stroke-width="0.9"/>
+    <path d="M 730.1 391.0 A 2.4 2.4 0 0 0 734.9 391.0" fill="#0f141a" stroke="#56616e" stroke-width="0.8"/>
+    <text transform="translate(734.9,411.0) rotate(-90)" text-anchor="middle" fill="#d9e3ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.2" font-weight="700">4116</text>
+  </g>
+  <g id="MAIN_LS157_LO">
+    <path fill="#c4cfd9" d="M421.32 438.40h2.44v3.6h-2.44zM421.32 488.00h2.44v3.6h-2.44z M426.39 438.40h2.44v3.6h-2.44zM426.39 488.00h2.44v3.6h-2.44z M431.47 438.40h2.44v3.6h-2.44zM431.47 488.00h2.44v3.6h-2.44z M436.54 438.40h2.44v3.6h-2.44zM436.54 488.00h2.44v3.6h-2.44z M441.62 438.40h2.44v3.6h-2.44zM441.62 488.00h2.44v3.6h-2.44z M446.69 438.40h2.44v3.6h-2.44zM446.69 488.00h2.44v3.6h-2.44z M451.77 438.40h2.44v3.6h-2.44zM451.77 488.00h2.44v3.6h-2.44z M456.84 438.40h2.44v3.6h-2.44zM456.84 488.00h2.44v3.6h-2.44z"/>
+  <rect x="415.0" y="442.0" width="50.6" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 415.0 460.8 A 4.2 4.2 0 0 1 415.0 469.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="421.5" cy="482.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="441.8" y="455.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2×LS157</text>
+  <text x="441.8" y="467.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">LO MUX</text>
+  <text x="441.8" y="479.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">$0..$7F</text>
+  </g>
+  <g id="MAIN_LS157_HI">
+    <path fill="#c4cfd9" d="M477.52 438.40h2.44v3.6h-2.44zM477.52 488.00h2.44v3.6h-2.44z M482.59 438.40h2.44v3.6h-2.44zM482.59 488.00h2.44v3.6h-2.44z M487.67 438.40h2.44v3.6h-2.44zM487.67 488.00h2.44v3.6h-2.44z M492.74 438.40h2.44v3.6h-2.44zM492.74 488.00h2.44v3.6h-2.44z M497.82 438.40h2.44v3.6h-2.44zM497.82 488.00h2.44v3.6h-2.44z M502.89 438.40h2.44v3.6h-2.44zM502.89 488.00h2.44v3.6h-2.44z M507.97 438.40h2.44v3.6h-2.44zM507.97 488.00h2.44v3.6h-2.44z M513.04 438.40h2.44v3.6h-2.44zM513.04 488.00h2.44v3.6h-2.44z"/>
+  <rect x="471.2" y="442.0" width="50.6" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 471.2 460.8 A 4.2 4.2 0 0 1 471.2 469.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="477.7" cy="482.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="498.0" y="455.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2×LS157</text>
+  <text x="498.0" y="467.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">HI MUX</text>
+  <text x="498.0" y="479.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">CPU/CRT</text>
+  </g>
+  <g id="MAIN_LS245_VRAM">
+    <path fill="#c4cfd9" d="M533.46 438.40h1.95v3.6h-1.95zM533.46 488.00h1.95v3.6h-1.95z M537.52 438.40h1.95v3.6h-1.95zM537.52 488.00h1.95v3.6h-1.95z M541.58 438.40h1.95v3.6h-1.95zM541.58 488.00h1.95v3.6h-1.95z M545.64 438.40h1.95v3.6h-1.95zM545.64 488.00h1.95v3.6h-1.95z M549.70 438.40h1.95v3.6h-1.95zM549.70 488.00h1.95v3.6h-1.95z M553.76 438.40h1.95v3.6h-1.95zM553.76 488.00h1.95v3.6h-1.95z M557.82 438.40h1.95v3.6h-1.95zM557.82 488.00h1.95v3.6h-1.95z M561.88 438.40h1.95v3.6h-1.95zM561.88 488.00h1.95v3.6h-1.95z M565.94 438.40h1.95v3.6h-1.95zM565.94 488.00h1.95v3.6h-1.95z M570.00 438.40h1.95v3.6h-1.95zM570.00 488.00h1.95v3.6h-1.95z"/>
+  <rect x="527.4" y="442.0" width="50.6" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 527.4 460.8 A 4.2 4.2 0 0 1 527.4 469.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="533.9" cy="482.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="554.2" y="455.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2×LS245</text>
+  <text x="554.2" y="467.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">AD↔VD</text>
+  <text x="554.2" y="479.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">MA[15]</text>
+  </g>
+  <g id="MAIN_LS138_RAS">
+    <path fill="#c4cfd9" d="M589.92 438.40h2.44v3.6h-2.44zM589.92 488.00h2.44v3.6h-2.44z M594.99 438.40h2.44v3.6h-2.44zM594.99 488.00h2.44v3.6h-2.44z M600.07 438.40h2.44v3.6h-2.44zM600.07 488.00h2.44v3.6h-2.44z M605.14 438.40h2.44v3.6h-2.44zM605.14 488.00h2.44v3.6h-2.44z M610.22 438.40h2.44v3.6h-2.44zM610.22 488.00h2.44v3.6h-2.44z M615.29 438.40h2.44v3.6h-2.44zM615.29 488.00h2.44v3.6h-2.44z M620.37 438.40h2.44v3.6h-2.44zM620.37 488.00h2.44v3.6h-2.44z M625.44 438.40h2.44v3.6h-2.44zM625.44 488.00h2.44v3.6h-2.44z"/>
+  <rect x="583.6" y="442.0" width="50.6" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 583.6 460.8 A 4.2 4.2 0 0 1 583.6 469.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="590.1" cy="482.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="610.4" y="455.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS138</text>
+  <text x="610.4" y="467.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">2+2 BK</text>
+  <text x="610.4" y="479.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">RAS0..3</text>
+  </g>
+  <g id="MAIN_PRECHG_WAIT">
+    <path fill="#c4cfd9" d="M646.12 438.40h2.44v3.6h-2.44zM646.12 488.00h2.44v3.6h-2.44z M651.19 438.40h2.44v3.6h-2.44zM651.19 488.00h2.44v3.6h-2.44z M656.27 438.40h2.44v3.6h-2.44zM656.27 488.00h2.44v3.6h-2.44z M661.34 438.40h2.44v3.6h-2.44zM661.34 488.00h2.44v3.6h-2.44z M666.42 438.40h2.44v3.6h-2.44zM666.42 488.00h2.44v3.6h-2.44z M671.49 438.40h2.44v3.6h-2.44zM671.49 488.00h2.44v3.6h-2.44z M676.57 438.40h2.44v3.6h-2.44zM676.57 488.00h2.44v3.6h-2.44z M681.64 438.40h2.44v3.6h-2.44zM681.64 488.00h2.44v3.6h-2.44z"/>
+  <rect x="639.8" y="442.0" width="50.6" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 639.8 460.8 A 4.2 4.2 0 0 1 639.8 469.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="646.3" cy="482.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="666.6" y="455.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">175+153</text>
+  <text x="666.6" y="467.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">PRECHG</text>
+  <text x="666.6" y="479.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">WAIT#</text>
   </g>
   <g id="MAIN_LS244_MS">
-    <path fill="#c4cfd9" d="M422.72 430.40h3.17v3.6h-3.17zM422.72 480.00h3.17v3.6h-3.17z M429.32 430.40h3.17v3.6h-3.17zM429.32 480.00h3.17v3.6h-3.17z M435.92 430.40h3.17v3.6h-3.17zM435.92 480.00h3.17v3.6h-3.17z M442.52 430.40h3.17v3.6h-3.17zM442.52 480.00h3.17v3.6h-3.17z M449.12 430.40h3.17v3.6h-3.17zM449.12 480.00h3.17v3.6h-3.17z M455.72 430.40h3.17v3.6h-3.17zM455.72 480.00h3.17v3.6h-3.17z M462.32 430.40h3.17v3.6h-3.17zM462.32 480.00h3.17v3.6h-3.17z M468.92 430.40h3.17v3.6h-3.17zM468.92 480.00h3.17v3.6h-3.17z M475.52 430.40h3.17v3.6h-3.17zM475.52 480.00h3.17v3.6h-3.17z M482.12 430.40h3.17v3.6h-3.17zM482.12 480.00h3.17v3.6h-3.17z"/>
-  <rect x="416.0" y="434.0" width="76.0" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
-  <path d="M 416.0 452.8 A 4.2 4.2 0 0 1 416.0 461.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
-  <circle cx="422.5" cy="474.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
-  <text x="455.5" y="447.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS244</text>
-  <text x="455.5" y="459.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">$E1/$E2</text>
-  <text x="455.5" y="471.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">key?/ms</text>
+    <path fill="#c4cfd9" d="M702.06 438.40h1.95v3.6h-1.95zM702.06 488.00h1.95v3.6h-1.95z M706.12 438.40h1.95v3.6h-1.95zM706.12 488.00h1.95v3.6h-1.95z M710.18 438.40h1.95v3.6h-1.95zM710.18 488.00h1.95v3.6h-1.95z M714.24 438.40h1.95v3.6h-1.95zM714.24 488.00h1.95v3.6h-1.95z M718.30 438.40h1.95v3.6h-1.95zM718.30 488.00h1.95v3.6h-1.95z M722.36 438.40h1.95v3.6h-1.95zM722.36 488.00h1.95v3.6h-1.95z M726.42 438.40h1.95v3.6h-1.95zM726.42 488.00h1.95v3.6h-1.95z M730.48 438.40h1.95v3.6h-1.95zM730.48 488.00h1.95v3.6h-1.95z M734.54 438.40h1.95v3.6h-1.95zM734.54 488.00h1.95v3.6h-1.95z M738.60 438.40h1.95v3.6h-1.95zM738.60 488.00h1.95v3.6h-1.95z"/>
+  <rect x="696.0" y="442.0" width="50.6" height="46.0" rx="3" fill="url(#dipBody)" stroke="#56616e" stroke-width="1.0"/>
+  <path d="M 696.0 460.8 A 4.2 4.2 0 0 1 696.0 469.2" fill="#0f141a" stroke="#56616e" stroke-width="0.9"/>
+  <circle cx="702.5" cy="482.0" r="1.6" fill="#9aa7b4" fill-opacity="0.75"/>
+  <text x="722.8" y="455.8" text-anchor="middle" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">74LS244</text>
+  <text x="722.8" y="467.8" text-anchor="middle" fill="#b2bec9" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="8.3">$E1/$E2</text>
+  <text x="722.8" y="479.7" text-anchor="middle" fill="#94a3b2" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="600">key?/ms</text>
   </g>
-  <rect x="502" y="434" width="244" height="46" rx="4" fill="#0b2617" stroke="#5fa67b" stroke-width="1"/>
-  <text x="624" y="452" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">65,536 × 16-BIT CELLS (128KB)</text>
-  <text x="624" y="469" text-anchor="middle" fill="#c8e6d4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.6">$0800 OS+Apps (43KB) • $8000 VRAM (22KB)</text>
-  <text x="582.0" y="510.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">150ns 4164 DRAM (3.92 MHz) or 100ns HM6264 SRAM (7.83 MHz)</text>
+  <text x="582.0" y="513.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">32 Fast ($0..$7FFF) + 32 VRAM ($8000+) MK4116-2 • 3.92 MHz</text>
   <g id="MAIN_ULA_VIDEO">
     <path fill="#c4cfd9" d="M426.15 562.40h3.20v3.6h-3.20zM426.15 628.00h3.20v3.6h-3.20z M433.65 562.40h3.20v3.6h-3.20zM433.65 628.00h3.20v3.6h-3.20z M441.15 562.40h3.20v3.6h-3.20zM441.15 628.00h3.20v3.6h-3.20z M448.65 562.40h3.20v3.6h-3.20zM448.65 628.00h3.20v3.6h-3.20z M456.15 562.40h3.20v3.6h-3.20zM456.15 628.00h3.20v3.6h-3.20z M463.65 562.40h3.20v3.6h-3.20zM463.65 628.00h3.20v3.6h-3.20z M471.15 562.40h3.20v3.6h-3.20zM471.15 628.00h3.20v3.6h-3.20z M478.65 562.40h3.20v3.6h-3.20zM478.65 628.00h3.20v3.6h-3.20z M486.15 562.40h3.20v3.6h-3.20zM486.15 628.00h3.20v3.6h-3.20z M493.65 562.40h3.20v3.6h-3.20zM493.65 628.00h3.20v3.6h-3.20z M501.15 562.40h3.20v3.6h-3.20zM501.15 628.00h3.20v3.6h-3.20z M508.65 562.40h3.20v3.6h-3.20zM508.65 628.00h3.20v3.6h-3.20z M516.15 562.40h3.20v3.6h-3.20zM516.15 628.00h3.20v3.6h-3.20z M523.65 562.40h3.20v3.6h-3.20zM523.65 628.00h3.20v3.6h-3.20z M531.15 562.40h3.20v3.6h-3.20zM531.15 628.00h3.20v3.6h-3.20z M538.65 562.40h3.20v3.6h-3.20zM538.65 628.00h3.20v3.6h-3.20z M546.15 562.40h3.20v3.6h-3.20zM546.15 628.00h3.20v3.6h-3.20z M553.65 562.40h3.20v3.6h-3.20zM553.65 628.00h3.20v3.6h-3.20z M561.15 562.40h3.20v3.6h-3.20zM561.15 628.00h3.20v3.6h-3.20z M568.65 562.40h3.20v3.6h-3.20zM568.65 628.00h3.20v3.6h-3.20z"/>
   <rect x="416.0" y="566.0" width="166.0" height="62.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>
   <path d="M 416.0 592.8 A 4.2 4.2 0 0 1 416.0 601.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
   <circle cx="422.5" cy="622.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
   <text x="500.5" y="584.6" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U6 • ULA-VIDEO</text>
-  <text x="500.5" y="600.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">CLK÷4/÷13, ALE, Scanout</text>
-  <text x="500.5" y="616.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">818 gates • 76 FFs • 27p</text>
+  <text x="500.5" y="600.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">VD[15:0], LREF#, NTSC</text>
+  <text x="500.5" y="616.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">983 gates • 78 FFs • 40p</text>
   </g>
   <rect x="594" y="573" width="92" height="48" rx="12" fill="url(#xtalGrad)" stroke="#5c6975" stroke-width="1.5"/>
   <rect x="599" y="578" width="82" height="38" rx="9" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.9"/>
-  <text x="640" y="594" text-anchor="middle" fill="#111820" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">15.6672 MHz</text>
-  <text x="640" y="608" text-anchor="middle" fill="#253240" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3" font-weight="600">Y1 CRYSTAL</text>
+  <text x="640" y="594" text-anchor="middle" fill="#111820" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">15.67 / 14.32</text>
+  <text x="640" y="608" text-anchor="middle" fill="#253240" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3" font-weight="600">MHz Y1 XTAL</text>
   <rect x="698" y="564" width="50" height="66" rx="3" fill="#1d2228" stroke="#d4a843" stroke-width="1.3"/>
-  <text x="723" y="588" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="700">CRT</text>
-  <text x="723" y="602" text-anchor="middle" fill="#c8d4e0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">HS/VS</text>
-  <text x="723" y="615" text-anchor="middle" fill="#8ee3c8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">60.15Hz</text>
-  <text x="582.0" y="656.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">512 × 342 Monochrome Scanout from $8000 (v_wait_n DMA)</text>
+  <text x="723" y="588" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="700">CRT/BNC</text>
+  <text x="723" y="602" text-anchor="middle" fill="#c8d4e0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">TTL/75Ω</text>
+  <text x="723" y="615" text-anchor="middle" fill="#8ee3c8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.6">60p/525i</text>
+  <text x="582.0" y="656.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">512×342 on VD[15:0]: 60.15Hz TTL or 525i RS-170 CSYNC#</text>
   <g id="MAIN_ULA_RING_HOST">
     <path fill="#c4cfd9" d="M426.15 706.40h3.20v3.6h-3.20zM426.15 772.00h3.20v3.6h-3.20z M433.65 706.40h3.20v3.6h-3.20zM433.65 772.00h3.20v3.6h-3.20z M441.15 706.40h3.20v3.6h-3.20zM441.15 772.00h3.20v3.6h-3.20z M448.65 706.40h3.20v3.6h-3.20zM448.65 772.00h3.20v3.6h-3.20z M456.15 706.40h3.20v3.6h-3.20zM456.15 772.00h3.20v3.6h-3.20z M463.65 706.40h3.20v3.6h-3.20zM463.65 772.00h3.20v3.6h-3.20z M471.15 706.40h3.20v3.6h-3.20zM471.15 772.00h3.20v3.6h-3.20z M478.65 706.40h3.20v3.6h-3.20zM478.65 772.00h3.20v3.6h-3.20z M486.15 706.40h3.20v3.6h-3.20zM486.15 772.00h3.20v3.6h-3.20z M493.65 706.40h3.20v3.6h-3.20zM493.65 772.00h3.20v3.6h-3.20z M501.15 706.40h3.20v3.6h-3.20zM501.15 772.00h3.20v3.6h-3.20z M508.65 706.40h3.20v3.6h-3.20zM508.65 772.00h3.20v3.6h-3.20z M516.15 706.40h3.20v3.6h-3.20zM516.15 772.00h3.20v3.6h-3.20z M523.65 706.40h3.20v3.6h-3.20zM523.65 772.00h3.20v3.6h-3.20z M531.15 706.40h3.20v3.6h-3.20zM531.15 772.00h3.20v3.6h-3.20z M538.65 706.40h3.20v3.6h-3.20zM538.65 772.00h3.20v3.6h-3.20z M546.15 706.40h3.20v3.6h-3.20zM546.15 772.00h3.20v3.6h-3.20z M553.65 706.40h3.20v3.6h-3.20zM553.65 772.00h3.20v3.6h-3.20z M561.15 706.40h3.20v3.6h-3.20zM561.15 772.00h3.20v3.6h-3.20z M568.65 706.40h3.20v3.6h-3.20zM568.65 772.00h3.20v3.6h-3.20z"/>
   <rect x="416.0" y="710.0" width="166.0" height="62.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>

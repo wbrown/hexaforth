@@ -232,8 +232,12 @@ struct Harness {
         return console.find(needle) != std::string::npos;
     }
 
-    // Reconstructs one full video frame exclusively from the hsync, vsync,
-    // vde and vid_px pins of soc.v, between two rising edges of vsync.
+    // capture_frame reconstructs one full video frame exclusively from the
+    // external hsync, vsync, csync_n, vde and vid_px pins.  Progressive mode
+    // scans one field with hsync low on every vsync rising edge.  RS-170 525i
+    // mode scans two half-line interlaced fields of 238,875 dots (262.5 by 910
+    // dots per field and 525 hsyncs per frame) with hsync low before even
+    // field 0 and hsync high before odd field 1.
     bool capture_frame(std::vector<uint8_t> &frame, long &dots, int &hsyncs, int &rows, int &bad_cols) {
         frame.assign((size_t)DISP_W * DISP_H, 0);
         dots = 0;  hsyncs = 0;  rows = 0;  bad_cols = 0;
@@ -244,10 +248,17 @@ struct Harness {
         while (guard < limit) {
             step();
             guard++;
-            if (!prev_vs && top.vsync) break;
+            if (!prev_vs && top.vsync && !top.hsync) break;
             prev_vs = top.vsync;
         }
         if (guard >= limit) return false;
+
+        std::vector<std::vector<uint8_t>> f0_rows, f1_rows;
+        std::vector<uint8_t> cur_row((size_t)DISP_W, 0);
+        long f0_dots = 0;
+        long bad_csync = 0;
+        bool interlaced = false;
+        int field = 0;
 
         prev_vs = top.vsync;
         int prev_hs = top.hsync;
@@ -260,22 +271,57 @@ struct Harness {
             dots++;
             if (!prev_hs && top.hsync) hsyncs++;
             prev_hs = top.hsync;
+#ifdef TOP_ULA
+            if ((int)top.csync_n != (int)(!(top.hsync ^ top.vsync))) bad_csync++;
+#endif
 
             if (top.vde) {
-                if (!in_row) { in_row = true; col = 0; }
-                if (rows < DISP_H && col < DISP_W)
-                    frame[(size_t)rows * DISP_W + col] = top.vid_px ? 1 : 0;
+                if (!in_row) {
+                    in_row = true;
+                    col = 0;
+                    std::fill(cur_row.begin(), cur_row.end(), 0);
+                }
+                if (col < DISP_W) cur_row[(size_t)col] = top.vid_px ? 1 : 0;
                 col++;
             } else if (in_row) {
                 in_row = false;
                 if (col != DISP_W) bad_cols++;
-                rows++;
+                if (field == 0) f0_rows.push_back(cur_row);
+                else            f1_rows.push_back(cur_row);
             }
 
-            if (!prev_vs && top.vsync) break;
+            if (!prev_vs && top.vsync) {
+                if (field == 0 && top.hsync) {
+                    interlaced = true;
+                    f0_dots = dots;
+                    field = 1;
+                } else {
+                    break;
+                }
+            }
             prev_vs = top.vsync;
         }
-        return guard < limit && rows == DISP_H && bad_cols == 0;
+        if (guard >= limit || bad_cols != 0 || bad_csync != 0) return false;
+
+        if (!interlaced) {
+            rows = (int)f0_rows.size();
+            if (rows != DISP_H) return false;
+            for (int y = 0; y < DISP_H; y++)
+                memcpy(&frame[(size_t)y * DISP_W], f0_rows[(size_t)y].data(), (size_t)DISP_W);
+            return true;
+        }
+
+        rows = (int)(f0_rows.size() + f1_rows.size());
+        long f1_dots = dots - f0_dots;
+        if ((int)f0_rows.size() != DISP_H / 2 || (int)f1_rows.size() != DISP_H / 2)
+            return false;
+        if (f0_dots != 238875 || f1_dots != 238875 || hsyncs != 525)
+            return false;
+        for (int r = 0; r < DISP_H / 2; r++) {
+            memcpy(&frame[(size_t)(2 * r) * DISP_W],     f0_rows[(size_t)r].data(), (size_t)DISP_W);
+            memcpy(&frame[(size_t)(2 * r + 1) * DISP_W], f1_rows[(size_t)r].data(), (size_t)DISP_W);
+        }
+        return rows == DISP_H;
     }
 
     // Reads pixel (x, y) from soc.v's internal memory array, for checking
@@ -600,7 +646,7 @@ static int run_desktop(const char *disks_spec, bool boot_log = false) {
     double t_boot = mono_sec() - t_start;
     uint64_t boot_sys_clk = h->cycles / CLK_DIV;
     uint64_t boot_insns   = h->executed;
-    h->ticks(200000ull * CLK_DIV);
+    h->ticks(500000ull * CLK_DIV);
 
     // Capture Frame 1 off hsync/vsync/vde/vid_px and verify exact match with
     // display memory and non-empty menu bar.
@@ -655,15 +701,16 @@ static int run_desktop(const char *disks_spec, bool boot_log = false) {
         double t_app = mono_sec() - t_app0;
         uint64_t app_sys_clk = (h->cycles / CLK_DIV) - app_clk0;
         uint64_t app_insns   = h->executed - app_ins0;
-        printf("\n[ula-time] cold boot to desktop (58 bin + 25 src blocks): %llu sys_clk (%.2f s @ 3.92 MHz), %llu insns\n",
-               (unsigned long long)boot_sys_clk, (double)boot_sys_clk / 3916800.0,
+        const double hz = 15667200.0 / (double)CLK_DIV;
+        printf("\n[ula-time] cold boot to desktop (58 bin + 25 src blocks): %llu sys_clk (%.2f s @ %.2f MHz), %llu insns\n",
+               (unsigned long long)boot_sys_clk, (double)boot_sys_clk / hz, hz / 1e6,
                (unsigned long long)boot_insns);
-        printf("[ula-time] Forth menu app compile (33 src blocks: term.fs, text.fs and winplace.fs): %llu sys_clk (%.2f s @ 3.92 MHz), %llu insns\n",
-               (unsigned long long)app_sys_clk, (double)app_sys_clk / 3916800.0,
+        printf("[ula-time] Forth menu app compile (33 src blocks: term.fs, text.fs and winplace.fs): %llu sys_clk (%.2f s @ %.2f MHz), %llu insns\n",
+               (unsigned long long)app_sys_clk, (double)app_sys_clk / hz, hz / 1e6,
                (unsigned long long)app_insns);
         fprintf(stderr, "[ula-host] boot %.2f s wall (%.1f%% realtime), Forth app %.2f s wall (%.1f%% realtime)\n",
-                t_boot, ((double)boot_sys_clk / 3916800.0) * 100.0 / (t_boot > 1e-6 ? t_boot : 1e-6),
-                t_app,  ((double)app_sys_clk  / 3916800.0) * 100.0 / (t_app  > 1e-6 ? t_app  : 1e-6));
+                t_boot, ((double)boot_sys_clk / hz) * 100.0 / (t_boot > 1e-6 ? t_boot : 1e-6),
+                t_app,  ((double)app_sys_clk  / hz) * 100.0 / (t_app  > 1e-6 ? t_app  : 1e-6));
         h->ticks(10000000ull * CLK_DIV);
     } else {
         h->ticks(30000000ull * CLK_DIV);

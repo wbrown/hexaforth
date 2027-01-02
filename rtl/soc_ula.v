@@ -20,19 +20,29 @@ module ula_sram16 #(
     parameter INIT      = ""
 ) (
     input  wire        clk,
-    input  wire [15:0] addr,
-    inout  wire [15:0] data,
-    input  wire        oe,
-    input  wire        we
+    input  wire [15:0] lo_addr,
+    inout  wire [15:0] ad_data,
+    input  wire        lo_oe,
+    input  wire        lo_we,
+    input  wire [14:0] hi_addr,
+    output wire [15:0] vd_out,
+    input  wire        hi_oe,
+    input  wire        hi_we,
+    input  wire        ls245_b2a
 );
     reg [15:0] m [0:(1<<AB)-1] /* verilator public_flat_rd */;
     initial if (INIT != "") $readmemh(INIT, m);
 
-    assign data = oe ? m[addr[AB-1:0]] : 16'bz;
+    wire [15:0] hi_full = {1'b1, hi_addr};
+    assign vd_out  = hi_oe ? m[hi_full[AB-1:0]] : 16'hffff;
+    assign ad_data = lo_oe     ? m[lo_addr[AB-1:0]] :
+                     ls245_b2a ? vd_out             : 16'bz;
 
     always @(posedge clk) begin
-        if (we && (ROM_CELLS == 0 || addr[AB-1:0] >= ROM_CELLS))
-            m[addr[AB-1:0]] <= data;
+        if (lo_we && (ROM_CELLS == 0 || lo_addr[AB-1:0] >= ROM_CELLS))
+            m[lo_addr[AB-1:0]] <= ad_data;
+        if (hi_we)
+            m[hi_full[AB-1:0]] <= ad_data;
     end
 endmodule
 
@@ -311,6 +321,9 @@ module soc_ula #(
     parameter LAT        = 1,
     parameter DIV        = 4,
     parameter PIX_DIV    = 1,
+    parameter BANK_ILV   = 0,
+    parameter SPLIT_VRAM = 0,
+    parameter NTSC       = 0,
     parameter MSEC       = 3917,
     parameter INPUT      = 1
 ) (
@@ -326,6 +339,7 @@ module soc_ula #(
 
     output wire        hsync,
     output wire        vsync,
+    output wire        csync_n,
     output wire        vde,
     output wire        vid_px,
 
@@ -355,13 +369,20 @@ module soc_ula #(
 
     // 40-pin ULA external board wires.
     wire [15:0] ad;
+    wire [15:0] vd_bus;
+    wire [6:0]  va_mux;
+    wire        v_bank;
     wire        ale;
     wire        dev_n;
     wire        we_n;
     wire        v_wait_n;
+    wire        lref_n;
     wire        io_wait_n;
-    wire        wait_n = v_wait_n && io_wait_n;
+    wire        dram_wait_n;
+    wire        wait_n = ((SPLIT_VRAM != 0) ? 1'b1 : v_wait_n) && io_wait_n && dram_wait_n;
     wire        rx_avail;
+    wire        ntsc_strap = (NTSC != 0);
+    assign      csync_n    = !(hsync ^ vsync);
 
     // Track dot_clk sub-phase aligned with ula_vid_ring's clk_out rising edge
     // so testbench strobes fire once per CPU sys_clk cycle.
@@ -444,13 +465,78 @@ module soc_ula #(
     wire dev_lat_n = rst ? 1'b1 : ctrl_lat_q[1];
     wire int_lat   = rst ? 1'b0 : ctrl_lat_q[2];
 
-    // Single-port 128KB main memory (2716 boot ROM + 4164/HM6264 RAM) and
-    // discrete 74LS138 + 74LS244 board I/O decoders (0xe1 key?, 0xe2 msecs,
-    // and 4-bit hcmd[3:0] to ula_ring_host.v).
-    wire data_ph  = !rst && !boot0_active && !ale;
-    wire ram_oe   = data_ph && dev_lat_n &&  we_lat_n && !int_lat;
-    wire ram_we   = data_ph && dev_lat_n && !we_lat_n;
-    wire io_act   = data_ph && v_wait_n && !dev_lat_n;
+    // 128KB main memory (4KB 2716 boot ROM + 64 x MK4116-2, Intel 2118-3,
+    // MK4116-3, 16 x 4164-15 or SRAM):
+    //   - When SPLIT_VRAM = 1, the 64 MK4116-2 chips partition along MA[15]
+    //     into two independent 64KB (32-chip) buses, each 2-way interleaved
+    //     on MA[0]: Lower 64KB (0x0000..0x7FFF, code + VAR_BASE + headers) on
+    //     AD[15:0] with 3-row/HBLANK RAS#-only refresh (lref_n), and Upper
+    //     64KB (0x8000..0xFFFF, 512x342 framebuffer + heap) on VD[15:0] behind
+    //     two 74LS245 transceivers and two 74LS157 CRT/CPU address muxes so
+    //     CRT scanout steals CPU cycles only on 0x8000..0xFFFF accesses.
+    //   - When SPLIT_VRAM = 0, all 128KB shares AD[15:0] (optional 4-way
+    //     MA[1:0] interleave when BANK_ILV = 1).
+    reg [6:0] v_row_lat;
+    always @(posedge dot_clk) begin
+        if (rst)                   v_row_lat <= 7'd0;
+        else if (!v_wait_n && ale) v_row_lat <= va_mux;
+    end
+    wire [14:0] crt_hi_addr = {va_mux, v_row_lat, v_bank};
+
+    wire data_ph    = !rst && !boot0_active && !ale;
+    wire raw_ram_oe = data_ph && dev_lat_n &&  we_lat_n && !int_lat;
+    wire raw_ram_we = data_ph && dev_lat_n && !we_lat_n;
+    wire hits_dram  = (ROM_CELLS == 0) ? 1'b1 : ((ma_q >= ROM_CELLS) || !we_lat_n);
+    wire dram_req   = (raw_ram_oe || raw_ram_we) && hits_dram;
+
+    reg [3:0] bank_busy;
+    wire cpu_hi_req = (SPLIT_VRAM != 0) && dram_req &&  ma_q[15];
+    wire cpu_lo_req = (SPLIT_VRAM != 0) && dram_req && !ma_q[15];
+    wire hi_busy    = !v_wait_n || (ntsc_strap && !lref_n) || ((BANK_ILV != 0) && bank_busy[{1'b1, ma_q[0]}]);
+    wire lo_busy    = !lref_n   || ((BANK_ILV != 0) && bank_busy[{1'b0, ma_q[0]}]);
+
+    wire dram_hit_busy = (SPLIT_VRAM != 0)
+        ? ((cpu_hi_req && hi_busy) || (cpu_lo_req && lo_busy))
+        : ((BANK_ILV != 0) && v_wait_n && dram_req && bank_busy[ma_q[1:0]]);
+    assign dram_wait_n = !dram_hit_busy;
+
+    wire cpu_bus_ok = (SPLIT_VRAM != 0) || v_wait_n;
+    wire cpu_ram_oe = raw_ram_oe && dram_wait_n && cpu_bus_ok;
+    wire cpu_ram_we = raw_ram_we && dram_wait_n && cpu_bus_ok;
+    wire dram_fired = dram_req   && dram_wait_n && cpu_bus_ok;
+
+    always @(posedge sys_clk) begin
+        if (rst) begin
+            bank_busy <= 4'b0000;
+        end else if (SPLIT_VRAM != 0) begin
+            if (!lref_n)
+                bank_busy[1:0] <= (BANK_ILV != 0) ? 2'b11 : 2'b00;
+            else if ((BANK_ILV != 0) && dram_fired && !ma_q[15])
+                bank_busy[1:0] <= ma_q[0] ? 2'b10 : 2'b01;
+            else
+                bank_busy[1:0] <= 2'b00;
+
+            if (!v_wait_n)
+                bank_busy[3:2] <= (BANK_ILV != 0) ? (v_bank ? 2'b10 : 2'b01) : 2'b00;
+            else if (ntsc_strap && !lref_n)
+                bank_busy[3:2] <= (BANK_ILV != 0) ? 2'b11 : 2'b00;
+            else if ((BANK_ILV != 0) && dram_fired && ma_q[15])
+                bank_busy[3:2] <= ma_q[0] ? 2'b10 : 2'b01;
+            else
+                bank_busy[3:2] <= 2'b00;
+        end else if (BANK_ILV != 0) begin
+            if (!v_wait_n)
+                bank_busy <= (4'b0001 << {v_row_lat[0], v_bank});
+            else if (dram_fired)
+                bank_busy <= (4'b0001 << ma_q[1:0]);
+            else
+                bank_busy <= 4'b0000;
+        end else begin
+            bank_busy <= 4'b0000;
+        end
+    end
+
+    wire io_act   = data_ph && cpu_bus_ok && !dev_lat_n;
     wire sp_rd    = io_act &&  we_lat_n && (ma_q[15:1] == 15'h0068);
     wire key_oe   = io_act &&  we_lat_n && (ma_q == 16'h00e1);
     wire msecs_oe = io_act &&  we_lat_n && (ma_q == 16'h00e2);
@@ -488,12 +574,29 @@ module soc_ula #(
         end
     end
 
+    wire        uni_crt_oe  = (SPLIT_VRAM == 0) && !v_wait_n && !ale;
+    wire [15:0] lo_addr_mux = uni_crt_oe ? {1'b1, crt_hi_addr} : ma_q;
+    wire        lo_oe_mux   = (SPLIT_VRAM != 0) ? (cpu_ram_oe && !ma_q[15])
+                                                : (uni_crt_oe || cpu_ram_oe);
+    wire        lo_we_mux   = (SPLIT_VRAM != 0) ? (cpu_ram_we && !ma_q[15])
+                                                : cpu_ram_we;
+    wire [14:0] hi_addr_mux = (!v_wait_n) ? crt_hi_addr : ma_q[14:0];
+    wire        hi_oe_mux   = (SPLIT_VRAM != 0) && ((!v_wait_n && !ale) || (cpu_ram_oe && ma_q[15]));
+    wire        hi_we_mux   = (SPLIT_VRAM != 0) && (cpu_ram_we && ma_q[15]);
+    wire        ls245_b2a   = (SPLIT_VRAM != 0) && (cpu_ram_oe && ma_q[15]);
+    wire [15:0] video_vd_in = (SPLIT_VRAM != 0) ? vd_bus : ad;
+
     ula_sram16 #(.AB(AB), .ROM_CELLS(ROM_CELLS), .INIT(INIT)) mem (
         .clk(sys_clk),
-        .addr(ma_q),
-        .data(ad),
-        .oe(ram_oe),
-        .we(ram_we)
+        .lo_addr(lo_addr_mux),
+        .ad_data(ad),
+        .lo_oe(lo_oe_mux),
+        .lo_we(lo_we_mux),
+        .hi_addr(hi_addr_mux),
+        .vd_out(vd_bus),
+        .hi_oe(hi_oe_mux),
+        .hi_we(hi_we_mux),
+        .ls245_b2a(ls245_b2a)
     );
 
     wire is_exec_ctl =
@@ -502,11 +605,13 @@ module soc_ula #(
         (ctl == 11'h019) ||
         ((ctl[10:7] == 4'b0000) && (ctl[6:4] >= 3'd4) && (ctl[6:4] <= 3'd6));
 
-    wire mem_stolen = (dev_lat_n && !we_lat_n) || !v_wait_n;
+    wire cpu_v_stolen = (SPLIT_VRAM == 0) && !v_wait_n;
+    wire mem_stolen   = (dev_lat_n && !we_lat_n && dram_wait_n && cpu_bus_ok) ||
+                        cpu_v_stolen || !dram_wait_n;
 
     wire cpu_exec   /* verilator public_flat_rd */ = !rst && !ale && is_exec_ctl && sys_tick;
     wire rbusy      /* verilator public_flat_rd */ = mem_stolen && sys_tick;
-    wire we         /* verilator public_flat_rd */ = ram_we && sys_tick;
+    wire we         /* verilator public_flat_rd */ = cpu_ram_we && sys_tick;
     wire [15:0] waddr /* verilator public_flat_rd */ = ma_q;
     wire key_polled /* verilator public_flat_rd */ = io_act && we_lat_n &&
                                                      ((ma_q == 16'h00e0) || (ma_q == 16'h00e1));
@@ -521,13 +626,24 @@ module soc_ula #(
     wire       r3_l, r3_v, r3_r;
 
     // 40-pin <1,000-gate CRT Video & System Timing ULA (ula_video.v).
+    wire       lbank_busy_pin  = ntsc_strap ? (|bank_busy) : (bank_busy[0] | bank_busy[1]);
+    wire [1:0] ubank_busy_pins = (SPLIT_VRAM != 0)
+        ? bank_busy[3:2]
+        : {bank_busy[3] | bank_busy[1], bank_busy[2] | bank_busy[0]};
+
     ula_video #(.DIV(DIV), .PIX_DIV(PIX_DIV)) video_ula (
         .dot_clk(dot_clk),
         .clk_out(sys_clk),
         .rst_n(rst_n),
-        .ad(ad),
+        .ntsc(ntsc_strap),
+        .vd(video_vd_in),
+        .va_mux(va_mux),
+        .v_bank(v_bank),
+        .lbank_busy(lbank_busy_pin),
+        .ubank_busy(ubank_busy_pins),
         .ale(ale),
         .v_wait_n(v_wait_n),
+        .lref_n(lref_n),
         .hsync(hsync),
         .vsync(vsync),
         .vde(vde),
