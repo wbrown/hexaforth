@@ -185,7 +185,7 @@ The target `board` runs `util/board_svg.c` against Yosys's synthesis reports and
 
 Discrete TTL has zero mask cost before the first machine and a high parts and assembly cost on every machine. Full-custom NMOS has a high design and mask cost before the first machine and a low unit cost only in mass production. An uncommitted logic array or gate array customizes only the final one or two metal interconnect layers on stockpiled base wafers and starts to save money against discrete TTL at about 1,000 pieces.
 
-All prices in the two tables and notes below are in nominal 1979 to 1982 US dollars or British pounds, unadjusted for inflation (`£1` traded between `\$1.75` and `\$2.35` across 1979 to 1982):
+All prices in the three tables and notes below are in nominal 1979 to 1982 US dollars or British pounds, unadjusted for inflation (`£1` traded between `\$1.75` and `\$2.35` across 1979 to 1982):
 
 | Technology | Upfront NRE | Unit price |
 |---|---|---|
@@ -214,6 +214,25 @@ A 16-bit workstation with three peripheral stations uses seven distinct single-l
 - **Volume multiplication from identical slices and stations:** Every 25,000 16-bit systems consume 100,000 slice ULAs and 75,000 copies each of `rtl/ula_hf8_ctl.v`, `rtl/ula_hf8_dp.v` and `rtl/ula_ring_io.v`. All four repeated masks reach high-volume ULA pricing (\$2 to \$4 per plastic 40-pin DIP in nominal 1980 to 1982 dollars) at a quarter to a third of the system volume a single-use custom chip needs.
 - **No crossover penalty at 100,000 systems:** Five full-custom NMOS chips do not beat the ULA chipset on total amortized cost per machine even at 100,000 systems. A 1984 to 1985 revision can collapse the host CPU ULAs onto one 4,000- to 8,000-gate CMOS gate array and each station onto one `rtl/ula_periph.v` gate array from the same gate-level logic without hand-drawn NMOS masks.
 - **Zero-NRE width scaling:** Widening a full-custom 16-bit NMOS processor to 32 bits required a new multi-year VLSI design (68000 to 68020, 8086 to 80386). Widening the ULA workstation to 32 bits or 64 bits places 8 or 16 copies of the existing 4-bit slice ULA on the board with zero new mask NRE.
+
+### Complete 1979 workstation bill of materials
+
+`rtl/soc_ula.v`, `rtl/ttl_parts.v` and `util/board_svg.c` enumerate every package across the 16-bit main PCB and the three strapped `ula_station8` peripheral cards. The table below prices the complete four-board electronics set and OEM peripherals in nominal US dollars for a 1,000-system 1979 startup run (`64` `4116` `16K` by 1 DRAMs and `2716` EPROMs) and a 25,000-system 1982 volume run (`16` `4164-15` `64K` by 1 DRAMs and `2316E` mask ROMs):
+
+| Subsystem | Parts across 4 PCBs | 1979 @ 1k (\$) | 1982 @ 25k (\$) |
+|---|---|---|---|
+| 40-pin ULAs + NRE | `16` single-metal 40-pin DIPs across 7 masks (`4` `ula_slice4`, `1` `ula_ctrl`, `1` `ula_video`, `1` `ula_ring_host`, `3` each of `ula_hf8_ctl`, `ula_hf8_dp`, `ula_ring_io`) | 200 to 350 | 45 to 75 |
+| 128KB main + CRT RAM | `64` `4116` (`16K` by 1, 150 to 200 ns) in 1979; `16` `4164-15` (`64K` by 1, 150 ns) in 1982 | 380 to 575 | 80 to 110 |
+| Stack + station SRAM | `8` `2148` or `2114L-2` (`1K` by 4) stack SRAMs + `13` `2114A-2` (`1` host event FIFO + `12` across 3 stations) | 85 to 185 | 40 to 65 |
+| Firmware ROMs | `5` `2K` by 8 ROMs (`2` host 4KB kernel + `3` shared `periph8` images): `2716` UV-EPROM in 1979; `2316E` mask ROM in 1982 | 75 to 125 | 20 to 30 |
+| TTL, drivers + PCBs | `3` `74S373`, `10` `74LS193`, `5` `74LS374`, `1` `74LS244`, `2` `74LS393`, `1` `74LS138`, DRAM mux/`74LS` glue, `MC1488`/`1489`, `7438`, `15.6672 MHz` crystal, 10-pin IDC cables, 4 two-layer FR-4 PCBs | 70 to 115 | 55 to 85 |
+| 4-PCB electronics | complete 16-bit 128KB CPU, CRT video, 2-bit ring and 3 Forth peripheral controllers | 810 to 1,350 | 240 to 365 |
+| OEM peripherals | 12- to 15-inch TTL monochrome CRT (\$110 to \$175), Shugart `SA800`/`SA850` 8-inch drive (\$280 to \$450, or 5.25-inch `SA400` at \$175), keyboard + quadrature mouse (\$90 to \$160), PSU + enclosure (\$110 to \$180) | 590 to 965 | 430 to 680 |
+| Turnkey workstation | complete self-hosted bitmapped workstation ready to ship | 1,400 to 2,315 | 670 to 1,045 |
+
+- **DRAM dominates the 1979 electronics bill:** Four 16-chip banks of `16K` by 1 `4116` DRAMs provide 128KB in 1979 across 64 three-rail packages and `74LS157` `RAS#`/`CAS#` address selectors. Those 64 DRAMs account for nearly half of the 1979 four-board cost and cost more than all 16 forty-pin ULAs and their amortized seven-mask NRE combined. Single-supply `64K` by 1 `4164-15` DRAMs collapse that 128KB array to the 16 sockets on `doc/ula-board.svg` by 1981 to 1982.
+- **Stack SRAM speed grade tracks clock choice:** Standard 200 ns `2114L-2` static RAMs serve the 256-cell stacks at the `3.9168 MHz` (`255 ns`) DRAM clock at the low end of the SRAM range. Fast 70 ns `2148` HMOS static RAMs support the `7.8336 MHz` (`128 ns`) board at the high end.
+- **Workstation pricing five years before the Macintosh:** A \$1,400 to \$2,315 turnkey manufacturing cost in 1979 supports a \$3,995 to \$4,995 list price at a 2.2- to 2.5-times OEM hardware margin. Contemporary Alto, PERQ and Star bitmapped workstations sold for \$18,000 to \$32,000. Apple's 1983 Lisa sold for \$9,995.
 
 ## Devices
 
