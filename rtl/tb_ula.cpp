@@ -87,14 +87,10 @@ struct Mark { uint64_t cycles, executed; };
 #endif
 
 struct Slices {
-    static uint64_t t(const Vula_test_board___024root *r)     { return EACH_NIB(r, slice_ula__DOT__T); }
-    static uint64_t n(const Vula_test_board___024root *r)     { return EACH_NIB(r, slice_ula__DOT__N); }
-    static uint64_t s3(const Vula_test_board___024root *r)    { return EACH_NIB(r, slice_ula__DOT__s3); }
-    static uint64_t dwbuf(const Vula_test_board___024root *r) { return EACH_NIB(r, slice_ula__DOT__dwbuf); }
+    static uint64_t t(const Vula_test_board___024root *r)           { return EACH_NIB(r, slice_ula__DOT__T); }
+    static uint64_t n(const Vula_test_board___024root *r)           { return EACH_NIB(r, slice_ula__DOT__N); }
     static uint64_t dmem(const Vula_test_board___024root *r, int a) { return EACH_ARR(r, d_sram__DOT__m, a); }
-    static uint64_t rr(const Vula_test_board___024root *r)    { return EACH_NIB(r, slice_ula__DOT__R); }
-    static uint64_t r2(const Vula_test_board___024root *r)    { return EACH_NIB(r, slice_ula__DOT__r2); }
-    static uint64_t rwbuf(const Vula_test_board___024root *r) { return EACH_NIB(r, slice_ula__DOT__rwbuf); }
+    static uint64_t rr(const Vula_test_board___024root *r)          { return EACH_NIB(r, slice_ula__DOT__R); }
     static uint64_t rmem(const Vula_test_board___024root *r, int a) { return EACH_ARR(r, r_sram__DOT__m, a); }
 };
 
@@ -209,29 +205,23 @@ struct Machine {
     }
 
     int dsp() const {
-        return top.rootp->ula_test_board__DOT__cpu_bus__DOT__ctrl_ula__DOT__dsp;
+        return top.rootp->ula_test_board__DOT__cpu_bus__DOT__dsp_val;
     }
 
     int rsp() const {
-        return top.rootp->ula_test_board__DOT__cpu_bus__DOT__ctrl_ula__DOT__rsp;
+        return top.rootp->ula_test_board__DOT__cpu_bus__DOT__rsp_val;
     }
 
     int64_t dcell(int i) const {
         int sp = dsp();
         if (i == sp - 1) return (int64_t)Slices::t(top.rootp);
         if (i == sp - 2) return (int64_t)Slices::n(top.rootp);
-        if (i == sp - 3) return (int64_t)Slices::s3(top.rootp);
-        if (i == sp - 4 && top.rootp->ula_test_board__DOT__cpu_bus__DOT__sdec__DOT__d_pend)
-            return (int64_t)Slices::dwbuf(top.rootp);
         return (int64_t)Slices::dmem(top.rootp, i & 0xff);
     }
 
     int64_t rcell(int i) const {
         int sp = rsp();
         if (i == sp - 1) return (int64_t)Slices::rr(top.rootp);
-        if (i == sp - 2) return (int64_t)Slices::r2(top.rootp);
-        if (i == sp - 3 && top.rootp->ula_test_board__DOT__cpu_bus__DOT__sdec__DOT__r_pend)
-            return (int64_t)Slices::rwbuf(top.rootp);
         return (int64_t)Slices::rmem(top.rootp, i & 0xff);
     }
 };

@@ -1,15 +1,17 @@
-// soc_ula.v - 1979 16-bit workstation board simulation: four 40-pin 4-bit
-// Datapath Slice ULAs (ula_slice4.v), one 40-pin Control ULA (ula_ctrl.v),
-// eight 2148 1Kx4 stack SRAMs, four 74LS193 stack counters, 74S373
-// transparent bus latches, single-port 128KB main memory (4KB 2716 boot ROM
-// + RAM), one 40-pin Video and 2-bit Parcel Ring Companion ULA
-// (ula_vid_ring.v), and three 1979 ~950-gate 8-bit Hexaforth peripheral
-// station boards (ula_station8: ula_hf8_ctl + ula_hf8_dp + ula_ring_io)
-// running one identical 2KB 2716 Forth EPROM (forth/periph8.fs).
+// soc_ula.v - 1979 16-bit workstation board simulation: four <1,000-gate
+// 40-pin 4-bit Datapath Slice ULAs (ula_slice4.v), one <1,000-gate 40-pin
+// Control ULA (ula_ctrl.v), eight 2148 1Kx4 stack SRAMs, four 74LS193 stack
+// counters, 74S373 transparent bus latches, single-port 128KB main memory
+// (4KB 2716 boot ROM + RAM), one <1,000-gate 40-pin CRT Video & System Timing
+// ULA (ula_video.v), one <1,000-gate 40-pin 2-Bit Parcel Ring Host ULA
+// (ula_ring_host.v) backed by one discrete 2114A + 74LS393 event FIFO, and
+// three 1979 <1,000-gate 8-bit Hexaforth peripheral station boards
+// (ula_station8: ula_hf8_ctl + ula_hf8_dp + ula_ring_io) running one identical
+// 2KB 2716 Forth EPROM (forth/periph8.fs).
 //
-// Top-level clk is the 15.6672 MHz dot crystal feeding ula_vid_ring.v.
-// ula_vid_ring.v divides dot_clk by DIV (2, 4 or 13) onto clk_out and
-// communicates with the 5-ULA bit-sliced CPU and single-port RAM strictly
+// Top-level clk is the 15.6672 MHz dot crystal feeding ula_video.v.
+// ula_video.v divides dot_clk by DIV (4 or 13) onto clk_out and communicates
+// with the 5-ULA bit-sliced CPU, ula_ring_host.v and single-port RAM strictly
 // across the shared 16-bit multiplexed AD[15:0] bus and 40-pin DIP boundaries.
 
 module ula_sram16 #(
@@ -356,7 +358,9 @@ module soc_ula #(
     wire        ale;
     wire        dev_n;
     wire        we_n;
-    wire        wait_n;
+    wire        v_wait_n;
+    wire        io_wait_n;
+    wire        wait_n = v_wait_n && io_wait_n;
     wire        rx_avail;
 
     // Track dot_clk sub-phase aligned with ula_vid_ring's clk_out rising edge
@@ -399,6 +403,7 @@ module soc_ula #(
     // 40-pin bit-sliced CPU subsystem (4 x ula_slice4 + 1 x ula_ctrl +
     // 8 x 2148 stack SRAMs + 4 x 74LS193 stack counters).
     wire [10:0] ctl;
+    wire [15:0] ioa_out;
     reg         boot0_active;
     always @(posedge sys_clk) begin
         if (rst) boot0_active <= 1'b1;
@@ -413,10 +418,10 @@ module soc_ula #(
         .ad(ad),
         .ale(ale),
         .wait_n(wait_n),
-        .rx_avail(rx_avail),
         .dev_n(dev_n),
         .we_n(we_n),
-        .ctl_out(ctl)
+        .ctl_out(ctl),
+        .ioa_out(ioa_out)
     );
 
     // External 74S373 transparent address/control latches (G = ALE).
@@ -439,12 +444,49 @@ module soc_ula #(
     wire dev_lat_n = rst ? 1'b1 : ctrl_lat_q[1];
     wire int_lat   = rst ? 1'b0 : ctrl_lat_q[2];
 
-    // Single-port 128KB main memory (2716 boot ROM + 4164/HM6264 RAM):
-    // 16-bit AD bus, zero extra ports.
-    wire ram_oe   = !rst && !boot0_active && !ale && dev_lat_n &&  we_lat_n && !int_lat;
-    wire ram_we   = !rst && !boot0_active && !ale && dev_lat_n && !we_lat_n;
-    wire msecs_oe = !rst && !boot0_active && !ale && dev_lat_n &&  we_lat_n &&  int_lat && (ma_q == 16'hffe2);
-    assign ad = msecs_oe ? msecs : 16'bz;
+    // Single-port 128KB main memory (2716 boot ROM + 4164/HM6264 RAM) and
+    // discrete 74LS138 + 74LS244 board I/O decoders (0xe1 key?, 0xe2 msecs,
+    // and 4-bit hcmd[3:0] to ula_ring_host.v).
+    wire data_ph  = !rst && !boot0_active && !ale;
+    wire ram_oe   = data_ph && dev_lat_n &&  we_lat_n && !int_lat;
+    wire ram_we   = data_ph && dev_lat_n && !we_lat_n;
+    wire io_act   = data_ph && v_wait_n && !dev_lat_n;
+    wire sp_rd    = io_act &&  we_lat_n && (ma_q[15:1] == 15'h0068);
+    wire key_oe   = io_act &&  we_lat_n && (ma_q == 16'h00e1);
+    wire msecs_oe = io_act &&  we_lat_n && (ma_q == 16'h00e2);
+
+    assign ad = key_oe   ? {16{rx_avail}} :
+                msecs_oe ? msecs : 16'bz;
+
+    wire is_ring_c1 = (ma_q == 16'h00c1) && (ioa_out[15:3] == 13'h00be);
+    reg [3:0] hcmd;
+    always @* begin
+        hcmd = 4'd0;
+        if (io_act) begin
+            if (we_lat_n) begin
+                if (ma_q == 16'h00e0) begin
+                    hcmd = 4'd1; // CMD_CON_RD
+                end else if (is_ring_c1) begin
+                    case (ioa_out[2:0])
+                        3'd0: hcmd = 4'd2; // CMD_ID_RD
+                        3'd1: hcmd = 4'd6; // CMD_ZERO_RD
+                        3'd6: hcmd = 4'd4; // CMD_EVS_RD
+                        3'd7: hcmd = 4'd5; // CMD_EVW_RD
+                        default: hcmd = 4'd3; // CMD_DEV_RD ($05f2..$05f5)
+                    endcase
+                end else if (!sp_rd && !key_oe && !msecs_oe) begin
+                    hcmd = 4'd6; // CMD_ZERO_RD
+                end
+            end else if (ma_q == 16'h00f1) begin
+                hcmd = 4'd8; // CMD_CON_WR
+            end else if (is_ring_c1) begin
+                if (ioa_out[2:0] == 3'd0)
+                    hcmd = 4'd9; // CMD_ENUM_WR
+                else if ((ioa_out[2:0] >= 3'd2) && (ioa_out[2:0] <= 3'd5))
+                    hcmd = ioa_out[0] ? 4'd11 : 4'd10; // CMD_LAST_WR : CMD_DEV_WR
+            end
+        end
+    end
 
     ula_sram16 #(.AB(AB), .ROM_CELLS(ROM_CELLS), .INIT(INIT)) mem (
         .clk(sys_clk),
@@ -455,45 +497,68 @@ module soc_ula #(
     );
 
     wire is_exec_ctl =
-        (ctl[10:9] != 2'b00) ||
-        (ctl[10:7] == 4'h2) ||
-        ((ctl >= 11'h040) && (ctl <= 11'h05b));
+        ctl[10] ||
+        (ctl[10:8] == 3'b001) ||
+        (ctl == 11'h019) ||
+        ((ctl[10:7] == 4'b0000) && (ctl[6:4] >= 3'd4) && (ctl[6:4] <= 3'd6));
 
-    wire mem_stolen = dev_lat_n && (!we_lat_n || !wait_n);
-    wire io_chk_cyc = !rst && !ale && (ctl >= 11'h030) && (ctl <= 11'h033);
+    wire mem_stolen = (dev_lat_n && !we_lat_n) || !v_wait_n;
 
     wire cpu_exec   /* verilator public_flat_rd */ = !rst && !ale && is_exec_ctl && sys_tick;
     wire rbusy      /* verilator public_flat_rd */ = mem_stolen && sys_tick;
     wire we         /* verilator public_flat_rd */ = ram_we && sys_tick;
     wire [15:0] waddr /* verilator public_flat_rd */ = ma_q;
-    wire key_polled /* verilator public_flat_rd */ = io_chk_cyc && ((ad == 16'h00e0) || (ad == 16'h00e1));
+    wire key_polled /* verilator public_flat_rd */ = io_act && we_lat_n &&
+                                                     ((ma_q == 16'h00e0) || (ma_q == 16'h00e1));
     assign halted = !rst && !ale && (ctl == 11'h01f);
 
     // 10-pin 2-bit parcel ring links:
-    //   vid_ring_ula -> st1 (UART) -> st2 (Shugart SA850) -> [st3 (PS/2+mouse)] -> vid_ring_ula.
+    //   ring_host_ula -> st1 (UART) -> st2 (Shugart SA850) -> [st3 (PS/2+mouse)] -> ring_host_ula.
     wire [1:0] r0_d, r1_d, r2_d, r3_d;
     wire       r0_l, r0_v, r0_r;
     wire       r1_l, r1_v, r1_r;
     wire       r2_l, r2_v, r2_r;
     wire       r3_l, r3_v, r3_r;
 
-    // The 40-pin Video and 2-bit Parcel Ring Companion ULA.
-    ula_vid_ring #(.DIV(DIV), .PIX_DIV(PIX_DIV), .TERM_ID(4'd1)) vid_ring_ula (
+    // 40-pin <1,000-gate CRT Video & System Timing ULA (ula_video.v).
+    ula_video #(.DIV(DIV), .PIX_DIV(PIX_DIV)) video_ula (
         .dot_clk(dot_clk),
         .clk_out(sys_clk),
         .rst_n(rst_n),
         .ad(ad),
         .ale(ale),
-        .dev_n(dev_n),
-        .we_n(we_n),
-        .wait_n(wait_n),
-        .rx_avail(rx_avail),
+        .v_wait_n(v_wait_n),
         .hsync(hsync),
         .vsync(vsync),
         .vde(vde),
-        .vid_px(vid_px),
+        .vid_px(vid_px)
+    );
+
+    // 40-pin <1,000-gate 2-Bit Parcel Ring Host ULA (ula_ring_host.v) paired
+    // with one external 2114A 1,024x4 SRAM + 74LS393 event FIFO.
+    wire [1:0] ev_d;
+    wire       ev_we, ev_re;
+
+    ttl_ev_fifo ev_fifo (
+        .clk(sys_clk),
+        .rst_n(rst_n),
+        .ed(ev_d),
+        .ev_we(ev_we),
+        .ev_re(ev_re)
+    );
+
+    ula_ring_host #(.TERM_ID(4'd1)) ring_host_ula (
+        .clk(sys_clk),
+        .rst_n(rst_n),
+        .ad(ad),
+        .hcmd(hcmd),
+        .io_wait_n(io_wait_n),
+        .rx_avail(rx_avail),
         .rout_d(r0_d), .rout_last(r0_l), .rout_valid(r0_v), .rout_ready(r0_r),
-        .rin_d(r3_d),  .rin_last(r3_l),  .rin_valid(r3_v),  .rin_ready(r3_r)
+        .rin_d(r3_d),  .rin_last(r3_l),  .rin_valid(r3_v),  .rin_ready(r3_r),
+        .ed(ev_d),
+        .ev_we(ev_we),
+        .ev_re(ev_re)
     );
 
     wire term_tx_pend, term_rx_take, raw_disk_we;
@@ -649,10 +714,10 @@ module soc_ula #(
         end else if (boot_log) begin
             if (term_tx_pend) console_started <= 1'b1;
 
-            if (!enum_said && vid_ring_ula.enum_done) begin
+            if (!enum_said && ring_host_ula.enum_done) begin
                 enum_said <= 1'b1;
                 $display("[ula-ring] OP_ENUM complete: %0d stations numbered on 10-pin 2-bit parcel ring",
-                         vid_ring_ula.station_cnt);
+                         ring_host_ula.station_cnt);
             end
             if (!st1_vec_said && (st1_uart.ram0_m[10'h048] == 8'd1)) begin
                 st1_vec_said <= 1'b1;

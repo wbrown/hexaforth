@@ -662,7 +662,7 @@ Each compiler implements these in its own way:
 | File | What it is |
 |---|---|
 | `hexaforth.v`, `hf_mem.v`, `soc.v` | the CPU, the memory, and the complete FPGA system with the clock counter, raster video scanout and 16-bit parallel parcel ring |
-| `soc_ula.v`, `ula_slice4.v`, `ula_ctrl.v`, `ttl_parts.v`, `ula_vid_ring.v`, `ula_ring_tap2.v` | the 1979 16-bit multiplexed-bus workstation board, the 40-pin 4-bit datapath slice ULA, the 40-pin control ULA, discrete `2148` SRAM, `74LS193` counter and `74S373` latch models, the 40-pin zero-RAM video and 2-bit parcel-ring companion ULA, and the 10-pin 2-bit cut-through parcel ring tap |
+| `soc_ula.v`, `ula_slice4.v`, `ula_ctrl.v`, `ttl_parts.v`, `ula_video.v`, `ula_ring_host.v`, `ula_hf8_ctl.v`, `ula_hf8_dp.v`, `ula_ring_io.v`, `ula_periph.v`, `ula_ring_tap2.v` | the 1979 16-bit multiplexed-bus workstation board, the under-1,000-gate 40-pin 4-bit datapath slice, control, CRT video and 2-bit ring host ULAs, discrete `2148`, `2114A`, `74LS193` and `74S373` models, the three under-1,000-gate 8-bit peripheral station ULAs, the consolidated 16-bit peripheral ULA, and the 10-pin 2-bit cut-through parcel ring tap |
 | `hf_video.v` | monochrome raster video scanout from main memory onto `hsync`, `vsync`, `vde` and `vid_px` |
 | `hf_ring_tap.v`, `hf_ring_host.v` | the shared cut-through station tap and the host adapter on the parcel ring |
 | `hf_ring_term.v`, `hf_ring_disk.v`, `hf_ring_kbd.v`, `hf_ring_mouse.v` | the UART terminal, block disk, PS/2 keyboard and quadrature mouse stations on the parcel ring |

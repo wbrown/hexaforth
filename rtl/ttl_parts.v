@@ -63,144 +63,114 @@ module ttl_74s373 (
     end
 endmodule
 
-// Decodes stack SRAM WE# and 74LS193 counter strobes directly from ctl[10:0]
-// so ula_ctrl needs zero separate stack-counter package pins.
-module ttl_stack_dec (
-    input  wire        clk,
-    input  wire        rst_n,
-    input  wire [10:0] ctl,
-
-    output reg         ds_we_n,
-    output reg         ds_up,
-    output reg         ds_dn,
-    output reg         ds_load_n,
-
-    output reg         rs_we_n,
-    output reg         rs_up,
-    output reg         rs_dn,
-    output reg         rs_load_n
+// Discrete 2114A 1,024x4 asynchronous static RAM + two 74LS393 dual 4-bit
+// ripple counters forming the 1,024-dibit event FIFO attached to the 4-pin
+// event port (ed[1:0], ev_we, ev_re) of ula_ring_host.v.
+module ttl_ev_fifo (
+    input  wire       clk,
+    input  wire       rst_n,
+    inout  wire [1:0] ed,
+    input  wire       ev_we,
+    input  wire       ev_re
 );
-    localparam KEEP = 3'd0,
-               PUSH = 3'd1,
-               POP1 = 3'd2,
-               POP2_PRE  = 3'd3,
-               POP2_EXEC = 3'd4,
-               LOAD_PTR  = 3'd5,
-               FLUSH_BUF = 3'd6,
-               IDLE_HOLD = 3'd7;
+    reg [1:0] m [0:1023];
+    reg [9:0] wptr;
+    reg [9:0] rptr;
 
-    reg d_pend /* verilator public_flat_rd */;
-    reg r_pend /* verilator public_flat_rd */;
-
-    reg [2:0] dop, rop;
-
-    always @* begin
-        dop = IDLE_HOLD;
-        rop = IDLE_HOLD;
-
-        if (ctl[10:9] != 2'b00) begin
-            // Fast 1-cycle ALU execution: route16 in ctl[3:0].
-            rop = KEEP;
-            case (ctl[3:0])
-                4'd0:  begin dop = KEEP; rop = KEEP; end
-                4'd1:  begin dop = PUSH; rop = KEEP; end
-                4'd2:  begin dop = POP1; rop = KEEP; end
-                4'd3:  begin dop = PUSH; rop = POP1; end
-                4'd4:  begin dop = KEEP; rop = POP1; end
-                4'd5:  begin dop = PUSH; rop = POP1; end
-                4'd6:  begin dop = POP1; rop = POP1; end
-                4'd7:  begin dop = POP1; rop = PUSH; end
-                4'd8:  begin dop = KEEP; rop = PUSH; end
-                4'd9:  begin dop = KEEP; rop = KEEP; end
-                4'd10: begin dop = POP1; rop = KEEP; end
-                4'd11: begin dop = KEEP; rop = KEEP; end
-                4'd12: begin dop = POP1; rop = POP1; end
-                4'd13: begin dop = POP1; rop = POP1; end
-                4'd14: begin dop = KEEP; rop = POP1; end
-                4'd15: begin dop = KEEP; rop = PUSH; end
-            endcase
-        end else if (ctl[10:7] == 4'h2) begin
-            // CTL_PD_EXEC: dd = ctl[3:2], rr = ctl[1:0].
-            case (ctl[3:2])
-                2'd0: dop = KEEP;
-                2'd1: dop = PUSH;
-                2'd2: dop = POP2_EXEC;
-                2'd3: dop = POP1;
-            endcase
-            case (ctl[1:0])
-                2'd0: rop = KEEP;
-                2'd1: rop = PUSH;
-                2'd2: rop = POP2_EXEC;
-                2'd3: rop = POP1;
-            endcase
-        end else if (ctl[10:7] == 4'h0) begin
-            case (ctl[6:0])
-                7'h11: begin dop = FLUSH_BUF; rop = FLUSH_BUF; end
-                7'h18: begin dop = IDLE_HOLD; rop = IDLE_HOLD; end
-                7'h19: begin dop = POP2_PRE;  rop = IDLE_HOLD; end
-                7'h1a: begin dop = IDLE_HOLD; rop = POP2_PRE;  end
-                7'h1b: begin dop = POP2_PRE;  rop = POP2_PRE;  end
-                7'h1c: begin dop = LOAD_PTR;  rop = IDLE_HOLD; end
-                7'h1d: begin dop = IDLE_HOLD; rop = LOAD_PTR;  end
-
-                7'h40, 7'h41: begin dop = PUSH; rop = KEEP; end // LIT_PUSH
-                7'h42, 7'h43: begin dop = KEEP; rop = KEEP; end // LIT_ADD
-                7'h44, 7'h45: begin dop = POP1; rop = KEEP; end // VAR_ST
-                7'h46, 7'h47: begin dop = PUSH; rop = KEEP; end // VAR_LD
-                7'h48, 7'h49: begin dop = PUSH; rop = KEEP; end // LLIT_PUSH
-                7'h4a, 7'h4b: begin dop = KEEP; rop = KEEP; end // LLIT_ADD
-                7'h50, 7'h51, 7'h52, 7'h53: begin dop = KEEP; rop = KEEP; end // UBR
-                7'h54, 7'h55, 7'h56, 7'h57: begin dop = POP1; rop = KEEP; end // ZBR
-                7'h58, 7'h59, 7'h5a, 7'h5b: begin dop = KEEP; rop = PUSH; end // CALL
-
-                7'h60: begin dop = PUSH;      rop = IDLE_HOLD; end // SP_PUSH
-                7'h61: begin dop = POP1;      rop = IDLE_HOLD; end // SP_POP
-                7'h62: begin dop = IDLE_HOLD; rop = PUSH;      end // RSP_PUSH
-                7'h63: begin dop = IDLE_HOLD; rop = POP1;      end // RSP_POP
-                default: ;
-            endcase
-        end
-
-        ds_we_n   = 1'b1;
-        ds_up     = 1'b0;
-        ds_dn     = 1'b0;
-        ds_load_n = 1'b1;
-        case (dop)
-            KEEP, FLUSH_BUF: if (d_pend) ds_we_n = 1'b0;
-            PUSH:            begin if (d_pend) ds_we_n = 1'b0; ds_up = 1'b1; end
-            POP1, POP2_PRE, POP2_EXEC: ds_dn = 1'b1;
-            LOAD_PTR:        begin if (d_pend) ds_we_n = 1'b0; ds_load_n = 1'b0; end
-            default: ;
-        endcase
-
-        rs_we_n   = 1'b1;
-        rs_up     = 1'b0;
-        rs_dn     = 1'b0;
-        rs_load_n = 1'b1;
-        case (rop)
-            KEEP, FLUSH_BUF: if (r_pend) rs_we_n = 1'b0;
-            PUSH:            begin if (r_pend) rs_we_n = 1'b0; rs_up = 1'b1; end
-            POP1, POP2_PRE, POP2_EXEC: rs_dn = 1'b1;
-            LOAD_PTR:        begin if (r_pend) rs_we_n = 1'b0; rs_load_n = 1'b0; end
-            default: ;
-        endcase
-    end
+    assign ed = (!ev_we) ? m[rptr] : 2'bz;
 
     always @(posedge clk) begin
         if (!rst_n) begin
-            d_pend <= 1'b0;
-            r_pend <= 1'b0;
-        end else begin
-            case (dop)
-                PUSH: d_pend <= 1'b1;
-                KEEP, FLUSH_BUF, POP1, POP2_PRE, POP2_EXEC, LOAD_PTR: d_pend <= 1'b0;
-                default: ;
-            endcase
-            case (rop)
-                PUSH: r_pend <= 1'b1;
-                KEEP, FLUSH_BUF, POP1, POP2_PRE, POP2_EXEC, LOAD_PTR: r_pend <= 1'b0;
-                default: ;
-            endcase
+            wptr <= 10'd0;
+            rptr <= 10'd0;
+        end else if (ev_we) begin
+            m[wptr] <= ed;
+            wptr    <= wptr + 10'd1;
+        end else if (ev_re) begin
+            rptr    <= rptr + 10'd1;
+        end
+    end
+endmodule
+
+// Decodes stack SRAM WE# and 74LS193 counter strobes directly from ctl[10:0]
+// so ula_ctrl needs zero separate stack-counter package pins.
+module ttl_stack_dec (
+    input  wire        dot_clk,
+    input  wire        sys_clk,
+    input  wire        rst_n,
+    input  wire        ale,
+    input  wire [10:0] ctl,
+
+    output wire        ds_we_n,
+    output wire        ds_up,
+    output wire        ds_dn,
+    output wire        ds_load_n,
+
+    output wire        rs_we_n,
+    output wire        rs_up,
+    output wire        rs_dn,
+    output wire        rs_load_n
+);
+    wire is_fast = ctl[10];
+    wire is_pdmv = !ctl[10] && ctl[8];
+    wire is_p0   = (ctl[10:7] == 4'b0000);
+
+    wire d_push  = (is_fast && (ctl[8:7] == 2'd1)) ||
+                   (is_pdmv && (ctl[3:2] == 2'd1));
+    wire d_pop   = (is_fast && ctl[8]) ||
+                   (is_pdmv && ctl[3]) ||
+                   (is_p0 && ((ctl[6:4] == 3'd5) ||
+                              (ctl[6:0] == 7'h19) ||
+                              (ctl[6:0] == 7'h1a) ||
+                              ((ctl[6:4] == 3'd7) && ctl[0])));
+    wire d_load  = is_p0 && ((ctl[6:0] == 7'h1c) || (ctl[6:0] == 7'h34));
+
+    wire r_push  = (is_pdmv && (ctl[1:0] == 2'd1)) ||
+                   (is_p0 && (ctl[6:4] == 3'd6));
+    wire r_pop   = (is_fast && ctl[6]) ||
+                   (is_pdmv && ctl[1]) ||
+                   (is_p0 && ((ctl[6:0] == 7'h1b) ||
+                              ((ctl[6:4] == 3'd7) && ctl[1])));
+    wire r_load  = is_p0 && ((ctl[6:0] == 7'h1d) || (ctl[6:0] == 7'h35));
+
+    reg armed;
+    reg d_we_act;
+    reg r_we_act;
+    reg pend_d_dn;
+    reg pend_r_dn;
+
+    wire step_now = rst_n && !sys_clk && !ale && !armed;
+    wire post_now = rst_n &&  sys_clk &&  armed;
+
+    assign ds_up     = step_now && d_push;
+    assign ds_load_n = !(step_now && d_load);
+    assign ds_dn     = post_now && pend_d_dn;
+    assign ds_we_n   = !(rst_n && d_we_act);
+
+    assign rs_up     = step_now && r_push;
+    assign rs_load_n = !(step_now && r_load);
+    assign rs_dn     = post_now && pend_r_dn;
+    assign rs_we_n   = !(rst_n && r_we_act);
+
+    always @(posedge dot_clk) begin
+        if (!rst_n) begin
+            armed     <= 1'b0;
+            d_we_act  <= 1'b0;
+            r_we_act  <= 1'b0;
+            pend_d_dn <= 1'b0;
+            pend_r_dn <= 1'b0;
+        end else if (step_now) begin
+            armed     <= 1'b1;
+            d_we_act  <= d_push;
+            r_we_act  <= r_push;
+            pend_d_dn <= d_pop;
+            pend_r_dn <= r_pop;
+        end else if (post_now) begin
+            armed     <= 1'b0;
+            d_we_act  <= 1'b0;
+            r_we_act  <= 1'b0;
+            pend_d_dn <= 1'b0;
+            pend_r_dn <= 1'b0;
         end
     end
 endmodule
@@ -221,10 +191,10 @@ module ula_cpu_bus #(
     inout  wire [W-1:0] ad,
     input  wire         ale,
     input  wire         wait_n,
-    input  wire         rx_avail,
     output wire         dev_n,
     output wire         we_n,
-    output wire [10:0]  ctl_out
+    output wire [10:0]  ctl_out,
+    output wire [15:0]  ioa_out
 );
     localparam NS = W / 4;
 
@@ -240,27 +210,23 @@ module ula_cpu_bus #(
     wire [NS-1:0] cmp_vec;
 
     // Adder carry-in on slice 0 is 1 during subtraction comparisons (=, <, u<).
-    wire is_fast_sub = (ctl[10:7] == 4'hc) || (ctl[10:7] == 4'hd) || (ctl[10:7] == 4'he);
-    reg [3:0] pd_op_mirror;
-    always @(posedge sys_clk) begin
-        if (!rst_n) pd_op_mirror <= 4'd0;
-        else if (ctl[10:7] == 4'h1) pd_op_mirror <= ctl[5:2];
-    end
-    wire is_pd_phase = (ctl[10:7] == 4'h2) || (ctl == 11'h036) || (ctl == 11'h037);
-    wire is_pd_sub   = is_pd_phase && ((pd_op_mirror == 4'd8) || (pd_op_mirror == 4'd9) || (pd_op_mirror == 4'd10));
+    wire is_sub = (ctl[10] || (!ctl[10] && ctl[9] && !ctl[8])) &&
+                  (ctl[5:4] == 2'b10) && (ctl[3:2] != 2'b11);
 
-    assign c_chain[0]   = is_fast_sub || is_pd_sub;
-    assign p_chain[0]   = 1'b1;
-    assign z_chain[NS]  = 1'b1;
-    assign shl_chain[0] = 1'b0;
+    assign c_chain[0]    = is_sub;
+    assign p_chain[0]    = 1'b1;
+    assign z_chain[NS]   = 1'b1;
+    assign shl_chain[0]  = 1'b0;
     assign shr_chain[NS] = 1'b0;
 
     wire ds_we_n, ds_up, ds_dn, ds_load_n;
     wire rs_we_n, rs_up, rs_dn, rs_load_n;
 
     ttl_stack_dec sdec (
-        .clk(sys_clk),
+        .dot_clk(dot_clk),
+        .sys_clk(sys_clk),
         .rst_n(rst_n),
+        .ale(ale),
         .ctl(ctl),
         .ds_we_n(ds_we_n), .ds_up(ds_up), .ds_dn(ds_dn), .ds_load_n(ds_load_n),
         .rs_we_n(rs_we_n), .rs_up(rs_up), .rs_dn(rs_dn), .rs_load_n(rs_load_n)
@@ -272,26 +238,60 @@ module ula_cpu_bus #(
     wire       ra_co0_n, ra_bo0_n, ra_co1_n, ra_bo1_n;
 
     ttl_74ls193 da_lo (
-        .clk(sys_clk), .clr(1'b0), .load_n(ds_load_n),
+        .clk(dot_clk), .clr(1'b0), .load_n(ds_load_n),
         .up(ds_up), .down(ds_dn), .d(ad[3:0]),
         .q(da[3:0]), .co_n(da_co0_n), .bo_n(da_bo0_n)
     );
     ttl_74ls193 da_hi (
-        .clk(sys_clk), .clr(1'b0), .load_n(ds_load_n),
+        .clk(dot_clk), .clr(1'b0), .load_n(ds_load_n),
         .up(!da_co0_n), .down(!da_bo0_n), .d(ad[7:4]),
         .q(da[7:4]), .co_n(da_co1_n), .bo_n(da_bo1_n)
     );
 
     ttl_74ls193 ra_lo (
-        .clk(sys_clk), .clr(1'b0), .load_n(rs_load_n),
+        .clk(dot_clk), .clr(1'b0), .load_n(rs_load_n),
         .up(rs_up), .down(rs_dn), .d(ad[3:0]),
         .q(ra[3:0]), .co_n(ra_co0_n), .bo_n(ra_bo0_n)
     );
     ttl_74ls193 ra_hi (
-        .clk(sys_clk), .clr(1'b0), .load_n(rs_load_n),
+        .clk(dot_clk), .clr(1'b0), .load_n(rs_load_n),
         .up(!ra_co0_n), .down(!ra_bo0_n), .d(ad[7:4]),
         .q(ra[7:4]), .co_n(ra_co1_n), .bo_n(ra_bo1_n)
     );
+
+    // Discrete 74LS374 16-bit I/O address latch (port 0xc0) and 74LS283 +
+    // 74LS244 stack depth readback buffers (ports 0xd0 = da + 3, 0xd1 = ra + 2).
+    reg        c0_wr_lat;
+    reg        sp_rd_lat;
+    reg        sp_rd_d1;
+    reg [15:0] ioa_reg;
+    assign ioa_out = ioa_reg;
+
+    always @(posedge dot_clk) begin
+        if (!rst_n) begin
+            c0_wr_lat <= 1'b0;
+            sp_rd_lat <= 1'b0;
+            sp_rd_d1  <= 1'b0;
+        end else if (ale) begin
+            c0_wr_lat <= wait_n && !dev_n && !we_n && (ad == {{(W-8){1'b0}}, 8'hc0});
+            sp_rd_lat <= wait_n && !dev_n &&  we_n &&
+                         ((ad == {{(W-8){1'b0}}, 8'hd0}) || (ad == {{(W-8){1'b0}}, 8'hd1}));
+            sp_rd_d1  <= ad[0];
+        end
+    end
+
+    always @(posedge sys_clk) begin
+        if (!rst_n)
+            ioa_reg <= 16'd0;
+        else if (!ale && wait_n && c0_wr_lat)
+            ioa_reg <= ad[15:0];
+    end
+
+    wire [7:0] dsp_val /* verilator public_flat_rd */ = da + 8'd3;
+    wire [7:0] rsp_val /* verilator public_flat_rd */ = ra + 8'd2;
+    wire       drv_sp  = rst_n && !ale && sp_rd_lat;
+
+    assign ad = drv_sp ? {{(W-8){1'b0}}, (sp_rd_d1 ? rsp_val : dsp_val)} : {W{1'bz}};
 
     // One 40-pin Workstation Control ULA.
     ula_ctrl ctrl_ula (
@@ -300,7 +300,6 @@ module ula_cpu_bus #(
         .ad(ad[15:0]),
         .ale(ale),
         .wait_n(wait_n),
-        .rx_avail(rx_avail),
         .dev_n(dev_n),
         .we_n(we_n),
         .ctl(ctl),
@@ -369,16 +368,16 @@ module ula_cpu_bus #(
 
             wire ctl_fetches_ins =
                 (ctl == 11'h014) ||
-                ((ctl[10:9] != 2'b00) && ctl[4]) ||
-                ((ctl[10:7] == 4'h2) && ctl[6]) ||
-                ((ctl >= 11'h040) && (ctl <= 11'h05b) && ctl[0]);
+                (ctl[10] && ctl[9]) ||
+                ((ctl[10:8] == 3'b001) && ctl[7]) ||
+                ((ctl[10:7] == 4'b0000) && (ctl[6:4] >= 3'd4) && ctl[3]);
 
             always @(posedge dot_clk) begin
                 if (!rst_n) begin
                     int_lat <= 1'b0;
                     int_tag <= 16'd0;
-                end else if (ale && wait_n) begin
-                    int_lat <= (ctl == 11'h00d) || (ctl == 11'h00c) || (ctl == 11'h000);
+                end else if (ale) begin
+                    int_lat <= wait_n && ((ctl == 11'h00d) || (ctl == 11'h00c) || (ctl == 11'h000));
                     int_tag <= ad[15:0];
                 end
             end
@@ -388,7 +387,8 @@ module ula_cpu_bus #(
                 else if (ctl_fetches_ins) ext_ir <= ad[15:0];
             end
 
-            wire is_llit_cyc = !ale && (ctl == 11'h017) && int_lat && (int_tag[15:4] == 12'hff1);
+            wire is_llit_cyc  = !ale && (ctl == 11'h017) && int_lat && (int_tag[15:4] == 12'hff1);
+            wire is_boot_cyc  = !ale && ((ctl == 11'h01c) || (ctl == 11'h01d));
             wire is_vaddr_ale = ale && wait_n && (ctl == 11'h00c);
             wire is_int_ale   = ale && wait_n && (ctl == 11'h00d);
 
@@ -402,7 +402,7 @@ module ula_cpu_bus #(
                                  {(W-16){1'b0}};
             end
 
-            assign ad[W-1:16] = (is_vaddr_ale || is_int_ale) ? {(W-16){1'b0}} :
+            assign ad[W-1:16] = (is_vaddr_ale || is_int_ale || is_boot_cyc) ? {(W-16){1'b0}} :
                                 is_llit_cyc ? llit_hi : {(W-16){1'bz}};
         end
     endgenerate
@@ -509,21 +509,26 @@ module ula_test_board #(
             dev_lat_n <= dev_n;
             we_lat_n  <= we_n;
             int_lat   <= (ctl == 11'h00d);
-            ins_lat   <= (ctl >= 11'h001) && (ctl <= 11'h004);
+            ins_lat   <= (ctl >= 11'h001) && (ctl <= 11'h005);
         end
     end
 
-    wire io_rx_sel = !dev_lat_n &&  we_lat_n && (ma_q[15:0] == 16'hffe0);
-    wire io_tx_sel = !dev_lat_n && !we_lat_n && (ma_q[15:0] == 16'hfff1);
-    wire io_other_rd = !dev_lat_n && we_lat_n && (ma_q[15:0] != 16'hffe0);
-    wire wait_n = rst ? 1'b1 :
+    wire io_sp_sel  = !dev_lat_n &&  we_lat_n &&
+                      ((ma_q == {{(W-8){1'b0}}, 8'hd0}) || (ma_q == {{(W-8){1'b0}}, 8'hd1}));
+    wire io_rx_sel  = !dev_lat_n &&  we_lat_n && (ma_q == {{(W-8){1'b0}}, 8'he0});
+    wire io_key_sel = !dev_lat_n &&  we_lat_n && (ma_q == {{(W-8){1'b0}}, 8'he1});
+    wire io_ms_sel  = !dev_lat_n &&  we_lat_n && (ma_q == {{(W-8){1'b0}}, 8'he2});
+    wire io_tx_sel  = !dev_lat_n && !we_lat_n && (ma_q == {{(W-8){1'b0}}, 8'hf1});
+    wire io_zero_rd = !dev_lat_n &&  we_lat_n &&
+                      !io_sp_sel && !io_rx_sel && !io_key_sel && !io_ms_sel;
+
+    wire wait_n = (rst || ale) ? 1'b1 :
                   io_rx_sel ? rx_valid :
                   io_tx_sel ? tx_ready : 1'b1;
 
-    wire ram_oe   = !rst && !boot0_active && !ale && dev_lat_n &&  we_lat_n && !int_lat;
-    wire ram_we   = !rst && !boot0_active && !ale && dev_lat_n && !we_lat_n;
-    wire msecs_oe = !rst && !boot0_active && !ale && dev_lat_n &&  we_lat_n &&  int_lat && (ma_q[15:0] == 16'hffe2);
-    wire io_rd_oe = !rst && !boot0_active && !ale && (io_rx_sel || io_other_rd);
+    wire data_ph = !rst && !boot0_active && !ale;
+    wire ram_oe  = data_ph && dev_lat_n &&  we_lat_n && !int_lat;
+    wire ram_we  = data_ph && dev_lat_n && !we_lat_n;
 
     assign mem_addr  = ins_lat ? (ma_q >> ISB) : ma_q;
     assign mem_slot  = ins_lat ? (ma_q[1:0] & SLOTS) : 2'd0;
@@ -531,15 +536,17 @@ module ula_test_board #(
     assign mem_we    = ram_we && sys_tick;
     assign mem_wdata = ad;
 
-    wire [W-1:0] io_rd_word = io_rx_sel ? {{(W-8){1'b0}}, rx_data} : {W{1'b0}};
-    assign ad = ram_oe   ? mem_rdata :
-                msecs_oe ? msecs :
-                io_rd_oe ? io_rd_word : {W{1'bz}};
+    assign ad = (data_ph && ram_oe)     ? mem_rdata :
+                (data_ph && io_ms_sel)  ? msecs :
+                (data_ph && io_key_sel) ? {W{rx_valid}} :
+                (data_ph && io_rx_sel)  ? {{(W-8){1'b0}}, rx_data} :
+                (data_ph && io_zero_rd) ? {W{1'b0}} : {W{1'bz}};
 
     assign tx_valid = !rst && !ale && io_tx_sel && tx_ready && sys_tick;
     assign tx_data  = ad[7:0];
     assign rx_ready = !rst && !ale && io_rx_sel && rx_valid && sys_tick;
 
+    wire [15:0] unused_ioa;
     ula_cpu_bus #(.W(W)) cpu_bus (
         .dot_clk(dot_clk),
         .sys_clk(sys_clk),
@@ -547,16 +554,17 @@ module ula_test_board #(
         .ad(ad),
         .ale(ale),
         .wait_n(wait_n),
-        .rx_avail(rx_valid),
         .dev_n(dev_n),
         .we_n(we_n),
-        .ctl_out(ctl)
+        .ctl_out(ctl),
+        .ioa_out(unused_ioa)
     );
 
     wire is_exec_ctl =
-        (ctl[10:9] != 2'b00) ||
-        (ctl[10:7] == 4'h2) ||
-        ((ctl >= 11'h040) && (ctl <= 11'h05b));
+        ctl[10] ||
+        (ctl[10:8] == 3'b001) ||
+        (ctl == 11'h019) ||
+        ((ctl[10:7] == 4'b0000) && (ctl[6:4] >= 3'd4) && (ctl[6:4] <= 3'd6));
 
     assign cpu_exec_out = !rst && !ale && is_exec_ctl && sys_tick;
     assign halted       = !rst && !ale && (ctl == 11'h01f);

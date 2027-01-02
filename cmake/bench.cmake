@@ -680,8 +680,8 @@ if(16 IN_LIST MACHINES)
 
     # The 1979 40-pin bit-sliced ULA workstation board (rtl/soc_ula.v:
     # 4 x ula_slice4, 1 x ula_ctrl, 8 x 2148 stack SRAMs, 4 x 74LS193 stack
-    # counters, 74S373 address latches, single-port 128KB memory, 1 x
-    # ula_vid_ring and 10-pin 2-bit parcel ring) plus uncontended 16-bit and
+    # counters, 74S373 address latches, single-port 128KB memory, ula_video,
+    # ula_ring_host and 10-pin 2-bit parcel ring) plus uncontended 16-bit and
     # 32-bit bit-sliced CPU drawing figures: bench-ula.
     function(ula_cpu_draw_bench NAME LABEL)
         string(REGEX MATCH "CELL_BITS=([0-9]+)" HAS "${SIZES_OF_${NAME}}")
@@ -779,4 +779,21 @@ if(16 IN_LIST MACHINES)
     get_property(ULA_KEPT GLOBAL PROPERTY ULA_KEPT)
     add_custom_target(ula-figures DEPENDS ${ULA_FIGURES})
     figures(bench-ula ULA)
+
+    set(JB_ULA ${BB}/ula-boot-time)
+    add_custom_command(
+            OUTPUT            ${JB_ULA}.txt
+            COMMAND           ${MKDIR} ${BB}
+            COMMAND           ${COPY} ${BUILD}/ring-16/boot/desk.img ${JB_ULA}.img
+            COMMAND           ${RB}/ula-boot-16/tb_soc --boot-log desktop "${JB_ULA}.img,${PICTURES}"
+                                > ${JB_ULA}.txt 2> ${JB_ULA}.err
+            COMMAND           ${REMOVE} ${JB_ULA}.img
+            DEPENDS           verilog-ula-boot-16 ${RB}/ula-boot-16/tb_soc
+                              boot-system-ring-16 ${BUILD}/ring-16/boot/desk.img pictures ${PICTURES}
+            VERBATIM)
+    add_custom_target(ula-boot-time
+            COMMAND           ${CAT} ${JB_ULA}.txt ${JB_ULA}.err
+            COMMAND           ${KEEP} ula-boot-time ${BUILD}/ring-16/boot/nuc.hex ${JB_ULA}.txt
+            DEPENDS           ${JB_ULA}.txt
+            VERBATIM)
 endif()

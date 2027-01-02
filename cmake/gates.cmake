@@ -93,9 +93,12 @@ tee -o ${GB}/${LABEL}.stat stat
     gates(ula-ctrl IN ${RTL} TOP ula_ctrl ULA_PINS 38
           READ "read_verilog ula_ctrl.v"
           AFTER rtl/ula_ctrl.v)
-    gates(ula-vid-ring IN ${RTL} TOP ula_vid_ring ULA_PINS 38
-          READ "read_verilog ula_vid_ring.v"
-          AFTER rtl/ula_vid_ring.v)
+    gates(ula-video IN ${RTL} TOP ula_video ULA_PINS 38
+          READ "read_verilog ula_video.v"
+          AFTER rtl/ula_video.v)
+    gates(ula-ring-host IN ${RTL} TOP ula_ring_host ULA_PINS 38
+          READ "read_verilog ula_ring_host.v"
+          AFTER rtl/ula_ring_host.v)
     gates(ula-ring-tap2 IN ${RTL} TOP ula_ring_tap2
           READ "read_verilog ula_ring_tap2.v"
           AFTER rtl/ula_ring_tap2.v)

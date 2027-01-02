@@ -1,20 +1,11 @@
-// ula_ctrl.v - 40-pin plastic DIP Workstation Control ULA (38 signal pins
-// plus VCC and GND, zero internal RAM blocks, zero multipliers, zero latches).
+// ula_ctrl.v - 40-pin plastic DIP Workstation Control ULA (37 signal pins
+// plus 1 NC, VCC and GND, zero internal RAM blocks, zero multipliers, zero
+// transparent latches).
 //
-// Sequences the bit-sliced CPU array (4, 8 or 16 copies of ula_slice4.v)
-// across the shared multiplexed AD bus: latches 16-bit instructions from
-// AD[15:0], drives 1-cycle broadcast control words onto ctl[10:0] for common
-// Forth primitives, sequences single-bank 2148 stack POP2 refills, 1-bit
-// shifts, shift-and-add multiplies, variable addresses, long literals, port
-// reads/writes and cooperative task-switch stack-depth loads.
-//
-// Pin budget (38 signal pins + VCC + GND = 40 pins):
-//   16  ad[15:0]                       multiplexed instruction / address / data bus
-//    5  ale, wait_n, rx_avail, dev_n, we_n
-//   11  ctl[10:0]                      broadcast control bus to ula_slice4 & 74LS193
-//    3  z_all, cmp_msb, q0_in          feedback from slice array
-//    1  flag_out                       comparison / branch / key? flag to slice array
-//    2  clk, rst_n
+// Fits a <1,000-gate 1979 single-layer-metal 40-pin ULA (CDI HCS-1200 /
+// Ferranti 5C class).  Sequences the bit-sliced CPU array (4, 8 or 16 copies
+// of ula_slice4.v) across the shared multiplexed AD bus using direct-field
+// 11-bit broadcast control words and DEV# I/O bus cycles.
 
 module ula_ctrl (
     input  wire        clk,
@@ -23,82 +14,64 @@ module ula_ctrl (
     inout  wire [15:0] ad,
     input  wire        ale,
     input  wire        wait_n,
-    input  wire        rx_avail,
     output wire        dev_n,
     output wire        we_n,
 
-    output reg  [10:0] ctl,
+    output wire [10:0] ctl,
 
     input  wire        z_all,
     input  wire        cmp_msb,
     input  wire        q0_in,
-    output reg         flag_out
+    output wire        flag_out
 );
-    // -------------------------------------------------------- state registers
-    localparam S_BOOT0   = 4'd0,
-               S_BOOT1   = 4'd1,
-               S_BOOT2   = 4'd2,
-               S_RUN     = 4'd3,
-               S_SH_STEP = 4'd4,
-               S_MUL_STP = 4'd5,
-               S_IO_RD   = 4'd6,
-               S_IO_WR1  = 4'd7,
-               S_IO_WR2  = 4'd8,
-               S_IO_BUSW = 4'd9,
-               S_PD_EX   = 4'd10,
-               S_SP      = 4'd11,
-               S_RSP     = 4'd12,
-               S_FLUSH   = 4'd13,
-               S_HALT    = 4'd14;
+    localparam [3:0] S_BOOT0   = 4'd0,
+                     S_BOOT1   = 4'd1,
+                     S_BOOT2   = 4'd2,
+                     S_RUN     = 4'd3,
+                     S_SH_STEP = 4'd4,
+                     S_MUL_STP = 4'd5,
+                     S_IO_WR1  = 4'd6,
+                     S_IO_BUSW = 4'd7,
+                     S_PD_EX   = 4'd8,
+                     S_POP2    = 4'd9,
+                     S_STK     = 4'd10,
+                     S_HALT    = 4'd11;
 
-    reg [3:0]  state /* verilator public_flat_rd */;
-    reg [1:0]  w_strap;     // 00: 16-bit, 01: 32-bit, 10: 64-bit (latched in S_BOOT0)
-    reg [15:0] ir    /* verilator public_flat_rd */;
-    reg        have_cur /* verilator public_flat_rd */;
-
+    (* fsm_encoding = "none" *) reg [3:0] state;
+    reg        have_cur;
     reg        have_a;
-    reg        have_b;
-    reg        have_slow;
-    reg        have_pop2;
-    reg        have_io_in;
+    reg        have_op;
 
+    reg [1:0]  w_strap;
+    reg [15:0] ir;
     reg [5:0]  sh_cnt;
-    reg [7:0]  io_port;
-    reg        io_small;
-
-    reg [7:0]  dsp /* verilator public_flat_rd */;
-    reg [7:0]  rsp /* verilator public_flat_rd */;
-    reg [7:0]  newdepth;
-    reg [2:0]  dstep;
-
-    reg        we_q /* verilator public_flat_rd */;
-    reg        we_is_var;
-    reg [15:0] we_vaddr;
+    reg        enter_sp_w;
+    reg        is_d0;
 
     // -------------------------------------------------------- instruction decode
-    wire        is_lit   = ir[15];
-    wire        is_var   = is_lit && (ir[13:12] == 2'd3);
-    wire        is_vf    = is_var && !ir[14];
-    wire        is_vs    = is_var &&  ir[14];
-    wire        is_slit  = is_lit && (ir[13:12] == 2'd0);
-    wire        is_llit  = is_lit && (ir[13:12] == 2'd1 || ir[13:12] == 2'd2);
+    wire        is_lit  = ir[15];
+    wire        is_var  = is_lit && (ir[13:12] == 2'd3);
+    wire        is_vf   = is_var && !ir[14];
+    wire        is_vs   = is_var &&  ir[14];
+    wire        is_slit = is_lit && (ir[13:12] == 2'd0);
+    wire        is_llit = is_lit && (ir[13:12] != 2'd0) && !is_var;
 
-    wire [15:0] vaddr16  = (w_strap == 2'd0) ? {4'b0010, ir[11:0]} :
-                           (w_strap == 2'd1) ? {4'b0001, ir[11:0]} :
-                                               {3'b000, ir[11], ~ir[11], ir[10:0]};
+    wire [15:0] vaddr16 = (w_strap == 2'd0) ? {4'b0010, ir[11:0]} :
+                          (w_strap == 2'd1) ? {4'b0001, ir[11:0]} :
+                                              {3'b000, ir[11], ~ir[11], ir[10:0]};
 
-    wire [1:0]  op_type  = ir[14:13];
-    wire        is_ubr   = !is_lit && (op_type == 2'd0);
-    wire        is_zbr   = !is_lit && (op_type == 2'd1);
-    wire        is_call  = !is_lit && (op_type == 2'd2);
-    wire        is_alu   = !is_lit && (op_type == 2'd3);
+    wire [1:0]  op_type = ir[14:13];
+    wire        is_ubr  = !is_lit && (op_type == 2'd0);
+    wire        is_zbr  = !is_lit && (op_type == 2'd1);
+    wire        is_call = !is_lit && (op_type == 2'd2);
+    wire        is_alu  = !is_lit && (op_type == 2'd3);
 
-    wire        ret      = ir[12];
-    wire [1:0]  in_mux   = ir[11:10];
-    wire [1:0]  out_mux  = ir[9:8];
-    wire [3:0]  alu_op   = ir[7:4];
-    wire [1:0]  dfield   = ir[3:2];
-    wire [1:0]  rfield   = ir[1:0];
+    wire        ret     = ir[12];
+    wire [1:0]  in_mux  = ir[11:10];
+    wire [1:0]  out_mux = ir[9:8];
+    wire [3:0]  alu_op  = ir[7:4];
+    wire [1:0]  dfield  = ir[3:2];
+    wire [1:0]  rfield  = ir[1:0];
 
     wire        need_a    = (is_alu && (in_mux == 2'd2)) || is_vf;
     wire        need_b    = (is_alu && (alu_op == 4'd14)) || is_llit;
@@ -106,569 +79,255 @@ module ula_ctrl (
     wire        is_mul    = is_alu && (alu_op == 4'd7);
     wire        is_io_rd  = is_alu && (alu_op == 4'd15);
     wire        is_io_wr  = is_alu && (out_mux == 2'd2);
+    wire        is_alu_st = is_alu && (out_mux == 2'd3);
     wire        need_pop2 = is_alu && ((dfield == 2'd2) || (rfield == 2'd2));
 
-    // Check whether {out_mux, dfield, rfield, ret} fits in route16.
-    reg        has_fast_route;
-    reg [3:0]  fast_route;
+    wire [1:0] eff_in_mux = (is_mul || is_shift) ? 2'd2 : in_mux;
+    reg  [3:0] alu_op4;
     always @* begin
-        has_fast_route = 1'b1;
-        fast_route     = 4'd0;
-        case ({ret, out_mux, dfield, rfield})
-            7'b0_00_00_00: fast_route = 4'd0;
-            7'b0_00_01_00: fast_route = 4'd1;
-            7'b0_00_11_00: fast_route = 4'd2;
-            7'b0_00_01_11: fast_route = 4'd3;
-            7'b1_00_00_11: fast_route = 4'd4;
-            7'b1_00_01_11: fast_route = 4'd5;
-            7'b1_00_11_11: fast_route = 4'd6;
-            7'b0_01_11_01: fast_route = 4'd7;
-            7'b0_01_00_01: fast_route = 4'd8;
-            7'b0_01_00_00: fast_route = 4'd9;
-            7'b0_11_11_00: fast_route = 4'd10;
-            7'b0_11_00_00: fast_route = 4'd11;
-            7'b1_11_11_11: fast_route = 4'd12;
-            7'b0_00_11_11: fast_route = 4'd13;
-            7'b0_00_00_11: fast_route = 4'd14;
-            7'b0_00_00_01: fast_route = 4'd15;
-            default:       has_fast_route = 1'b0;
-        endcase
-    end
-
-    // Map alu_op to op4 (0..14).
-    reg [3:0] alu_op4;
-    reg       has_fast_op;
-    always @* begin
-        has_fast_op = 1'b1;
         case (alu_op)
-            4'd0:  alu_op4 = 4'd0;
-            4'd1:  alu_op4 = 4'd1;
-            4'd2:  alu_op4 = 4'd2;
-            4'd3:  alu_op4 = 4'd3;
-            4'd4:  alu_op4 = 4'd4;
-            4'd5:  alu_op4 = 4'd5;
-            4'd6:  alu_op4 = 4'd6;
-            4'd8:  alu_op4 = 4'd7;
-            4'd9:  alu_op4 = 4'd8;
-            4'd10: alu_op4 = 4'd9;
-            4'd11: alu_op4 = 4'd10;
-            4'd7, 4'd12, 4'd13: alu_op4 = 4'd11; // acc
-            4'd14, 4'd15: begin alu_op4 = 4'd12; has_fast_op = 1'b0; end // b_val
-            default: alu_op4 = 4'd0;
+            4'd0, 4'd7, 4'd12, 4'd13: alu_op4 = 4'd0;
+            4'd1:                     alu_op4 = 4'd1;
+            4'd2:                     alu_op4 = 4'd2;
+            4'd3:                     alu_op4 = 4'd12;
+            4'd4:                     alu_op4 = 4'd4;
+            4'd5:                     alu_op4 = 4'd5;
+            4'd6:                     alu_op4 = 4'd6;
+            4'd8:                     alu_op4 = 4'd7;
+            4'd9:                     alu_op4 = 4'd8;
+            4'd10:                    alu_op4 = 4'd9;
+            4'd11:                    alu_op4 = 4'd10;
+            default:                  alu_op4 = 4'd3;
         endcase
     end
 
-    wire can_fast_alu = is_alu && !is_io_wr && has_fast_route && has_fast_op;
-    wire enter_sp_w   = is_io_wr && io_small &&
-                        ((io_port == 8'hd0) || (io_port == 8'hd1));
+    wire can_fast_alu = is_alu && (out_mux == 2'd0) &&
+                        (rfield == (ret ? 2'd3 : 2'd0));
 
-    // -------------------------------------------------------- sequencing
-    wire bus_free = !we_q && wait_n;
-    wire is_halt_ins = (state == S_RUN) && have_cur && (ir == 16'd0);
+    // Flat S_RUN stage decode.
+    wire in_run      = (state == S_RUN);
+    wire is_halt_ins = in_run && have_cur && (ir == 16'd0);
+    wire r_act       = in_run && have_cur && (ir != 16'd0);
 
-    reg        do_fetch_ins;
-    reg        do_mem_a;
-    reg        do_mem_b;
-    reg        do_int_bus;
-    reg [15:0] int_ale_tag;
-    reg        do_ext_io;
-    reg        do_ext_io_we;
-    reg [15:0] ext_io_addr;
-    reg        ext_io_use_ioa;
+    wire want_a      = need_a && !have_a;
+    wire want_op     = (need_b || is_shift || is_mul || is_io_rd) && !have_op;
+    wire r_rdy       = r_act && !want_a && !want_op;
+
+    wire stg_fetch0  = in_run && !have_cur;
+    wire stg_mem_a   = r_act && want_a;
+    wire stg_llit_b  = r_act && !want_a && !have_op && is_llit;
+    wire stg_mem_b   = r_act && !want_a && !have_op && !is_llit && need_b;
+    wire stg_sh      = r_act && !want_a && !have_op && is_shift;
+    wire stg_mul     = r_act && !want_a && !have_op && is_mul;
+    wire stg_ird     = r_act && !want_a && !have_op && is_io_rd;
+    wire stg_iwr     = r_rdy && is_io_wr;
+    wire stg_eval_b  = r_rdy && is_alu && !is_io_wr && !can_fast_alu;
+
+    wire run_vs      = in_run && have_cur && is_vs;
+    wire pd_st       = (state == S_PD_EX) && is_alu_st;
+    wire do_mem_we   = run_vs || pd_st;
+
+    wire act_latch_a  = stg_mem_a && wait_n;
+    wire act_latch_b  = (stg_llit_b || stg_mem_b || stg_ird) && wait_n;
+    wire act_load_sh  = stg_sh    && wait_n;
+    wire act_load_mul = stg_mul;
+    wire act_io_wr    = stg_iwr   && wait_n;
+
+    wire io_wr_ext    = (state == S_IO_BUSW);
+    wire do_ext_io    = stg_ird || io_wr_ext;
+    wire do_ext_io_we = io_wr_ext;
+
+    wire run_fast_1   = r_rdy && (is_slit || is_llit || is_vf || can_fast_alu);
+    wire run_br_c     = r_rdy && (is_ubr || is_zbr || is_call);
+    wire run_fast_ex  = run_fast_1 || run_br_c;
+    wire run_vs_ex    = r_rdy && is_vs && wait_n;
+    wire pd_ex_fire   = (state == S_PD_EX) && (!is_alu_st || wait_n);
+    wire act_exec     = run_fast_ex || run_vs_ex || pd_ex_fire;
+
+    wire do_fetch_ins = wait_n && (
+                        stg_fetch0 ||
+                        (run_fast_ex && !(is_alu && need_pop2)) ||
+                        (pd_ex_fire && !is_alu_st && !need_pop2 && !enter_sp_w) ||
+                        ((state == S_POP2) && !enter_sp_w));
+
+    wire [1:0] fast_dd  = is_lit ? ((is_vf || !ir[14]) ? 2'd1 : 2'd0) : dfield;
+    wire       fast_ret = !is_lit && ret;
+    wire [3:0] fast_op4 = is_slit ? (ir[14] ? 4'd13 : 4'd11) :
+                          is_llit ? (ir[14] ? 4'd14 : 4'd3)  :
+                          is_vf   ? 4'd0                     : alu_op4;
+    wire [1:0] fast_in  = is_vf ? 2'd2 : (is_lit ? 2'd1 : eff_in_mux);
 
     reg [10:0] data_ctl;
-    reg [10:0] ale_ctl;
-    reg        ctrl_ad_oe;
-    reg [15:0] ctrl_ad_val;
-
-    wire [15:0] llit_lo16 = (ir[13:12] == 2'd1) ? {ir[3:0], 12'd0} : 16'd0;
-
     always @* begin
-        do_fetch_ins   = 1'b0;
-        do_mem_a       = 1'b0;
-        do_mem_b       = 1'b0;
-        do_int_bus     = 1'b0;
-        int_ale_tag    = 16'hff00;
-        do_ext_io      = 1'b0;
-        do_ext_io_we   = 1'b0;
-        ext_io_addr    = 16'h0000;
-        ext_io_use_ioa = 1'b0;
-        data_ctl       = 11'h010; // CTL_NOP
-        ctrl_ad_oe     = 1'b0;
-        ctrl_ad_val    = 16'd0;
-
+        data_ctl = 11'h010;
         case (state)
-            S_BOOT0: begin
-                data_ctl = 11'h010;
-            end
-            S_BOOT1: begin
-                do_int_bus  = 1'b1;
-                data_ctl    = 11'h01c; // CTL_LOAD_DSP (-4 = 0xfc)
-                ctrl_ad_oe  = !ale;
-                ctrl_ad_val = 16'h00fc;
-            end
-            S_BOOT2: begin
-                do_int_bus  = 1'b1;
-                data_ctl    = 11'h01d; // CTL_LOAD_RSP (-3 = 0xfd)
-                ctrl_ad_oe  = !ale;
-                ctrl_ad_val = 16'h00fd;
-            end
+            S_BOOT1: data_ctl = 11'h01c;
+            S_BOOT2: data_ctl = 11'h01d;
 
             S_RUN: begin
-                if (!have_cur) begin
-                    if (bus_free) begin
-                        do_fetch_ins = 1'b1;
-                        data_ctl     = 11'h014; // CTL_FETCH
-                    end
-                end else if (is_halt_ins) begin
-                    data_ctl = 11'h011; // CTL_FLUSH before S_HALT
-                end else if (need_a && !have_a) begin
-                    if (bus_free) begin
-                        do_mem_a = 1'b1;
-                        data_ctl = 11'h015; // CTL_LATCH_A
-                    end
-                end else if (is_llit && !have_b) begin
-                    if (bus_free) begin
-                        do_int_bus  = 1'b1;
-                        int_ale_tag = {12'hff1, 2'b00, ir[13:12]};
-                        data_ctl    = 11'h017; // CTL_LATCH_B
-                        ctrl_ad_oe  = !ale;
-                        ctrl_ad_val = llit_lo16;
-                    end
-                end else if (!is_llit && need_b && !have_b) begin
-                    if (bus_free) begin
-                        do_mem_b = 1'b1;
-                        data_ctl = 11'h017; // CTL_LATCH_B
-                    end
-                end else if (is_shift && !have_slow) begin
-                    if (bus_free) begin
-                        do_int_bus = 1'b1;
-                        data_ctl   = 11'h020 | {9'd0, in_mux}; // CTL_LOAD_SH
-                    end
-                end else if (is_mul && !have_slow) begin
-                    data_ctl = 11'h028 | {9'd0, in_mux}; // CTL_LOAD_MUL
-                end else if (is_io_rd && !have_io_in) begin
-                    if (bus_free) begin
-                        do_int_bus = 1'b1;
-                        data_ctl   = 11'h030 | {9'd0, in_mux}; // CTL_IO_CHK_IN
-                    end
-                end else if (is_io_wr) begin
-                    if (bus_free) begin
-                        do_int_bus = 1'b1;
-                        data_ctl   = 11'h034 | {10'd0, (alu_op == 4'd1)}; // CTL_IO_CHK_PORT
-                    end
-                end else if (need_pop2 && !have_pop2) begin
-                    data_ctl = 11'h018 | {9'd0, (rfield == 2'd2), (dfield == 2'd2)}; // CTL_POP2_PRE
-                end else if (is_slit) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = (ir[14] ? 11'h042 : 11'h040) | {10'd0, bus_free};
-                end else if (is_llit) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = (ir[14] ? 11'h04a : 11'h048) | {10'd0, bus_free};
-                end else if (is_vs) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = 11'h044 | {10'd0, bus_free};
-                end else if (is_vf) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = 11'h046 | {10'd0, bus_free};
-                end else if (is_ubr) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = 11'h050 | {9'd0, ir[12], bus_free};
-                end else if (is_zbr) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = 11'h054 | {9'd0, ir[12], bus_free};
-                end else if (is_call) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = 11'h058 | {9'd0, ir[12], bus_free};
-                end else if (can_fast_alu) begin
-                    do_fetch_ins = bus_free;
-                    data_ctl     = {alu_op4 + 4'd4, in_mux, bus_free, fast_route};
-                end else begin
-                    // Load predecode into slices, then execute in S_PD_EX.
-                    data_ctl = 11'h080 | {4'd0, ret, alu_op4, in_mux};
-                end
+                if (stg_fetch0 && wait_n) data_ctl = 11'h014;
+                else if (act_latch_a)     data_ctl = 11'h015;
+                else if (act_latch_b)     data_ctl = 11'h017;
+                else if (act_load_sh)     data_ctl = {9'h008, in_mux};
+                else if (act_load_mul)    data_ctl = {9'h00a, in_mux};
+                else if (act_io_wr)       data_ctl = {9'h00c, 1'b0, (alu_op != 4'd1)};
+                else if (run_vs_ex)       data_ctl = 11'h019;
+                else if (stg_eval_b)      data_ctl = {5'b01000, alu_op4, eff_in_mux};
+                else if (run_br_c)        data_ctl = {4'h0, 1'b1, op_type, wait_n, ir[12], 2'b01};
+                else if (run_fast_1)      data_ctl = {1'b1, do_fetch_ins, fast_dd, fast_ret, fast_op4, fast_in};
             end
 
-            S_SH_STEP: begin
-                data_ctl = (alu_op == 4'd12) ? 11'h024 : 11'h025;
+            S_SH_STEP: data_ctl = (alu_op == 4'd12) ? 11'h03a : 11'h03e;
+            S_MUL_STP: data_ctl = q0_in ? 11'h02e : 11'h02c;
+            S_IO_WR1:  data_ctl = {5'b01000, alu_op4, eff_in_mux};
+            S_IO_BUSW: if (wait_n) data_ctl = 11'h036;
+
+            S_PD_EX:   if (pd_ex_fire)
+                           data_ctl = {3'b001, do_fetch_ins, ret, out_mux, dfield, rfield};
+
+            S_POP2:    data_ctl = {7'h07, do_fetch_ins,
+                                   ((rfield == 2'd2) && (out_mux != 2'd1)),
+                                   (rfield == 2'd2), (dfield == 2'd2)};
+
+            S_STK: begin
+                if (sh_cnt[2])      data_ctl = is_d0 ? 11'h324 : 11'h321;
+                else if (sh_cnt[1]) data_ctl = sh_cnt[0] ? (wait_n ? (is_d0 ? 11'h034 : 11'h035) : 11'h010)
+                                                         : (is_d0 ? 11'h01a : 11'h01b);
+                else                data_ctl = is_d0 ? 11'h32c : 11'h323;
             end
 
-            S_MUL_STP: begin
-                data_ctl = q0_in ? 11'h02d : 11'h02c;
-            end
-
-            S_IO_RD: begin
-                if (!io_small) begin
-                    data_ctl = 11'h039; // CTL_ZERO_B
-                end else begin
-                    case (io_port)
-                        8'he1: data_ctl = 11'h03a; // b_val <= {4{rx_avail}}
-                        8'hd0, 8'hd1: begin
-                            if (bus_free) begin
-                                do_int_bus  = 1'b1;
-                                int_ale_tag = {8'hff, io_port};
-                                data_ctl    = 11'h016; // CTL_LATCH_B_LO12
-                                ctrl_ad_oe  = !ale;
-                                ctrl_ad_val = {8'd0, io_port[0] ? rsp : dsp};
-                            end
-                        end
-                        8'he2: begin
-                            if (bus_free) begin
-                                do_int_bus  = 1'b1;
-                                int_ale_tag = 16'hffe2;
-                                data_ctl    = 11'h017; // CTL_LATCH_B (board drives msecs)
-                            end
-                        end
-                        8'he0: begin
-                            if (!we_q) begin
-                                do_ext_io    = 1'b1;
-                                do_ext_io_we = 1'b0;
-                                ext_io_addr  = 16'hffe0;
-                                data_ctl     = wait_n ? 11'h016 : 11'h010;
-                            end
-                        end
-                        8'hc1: begin
-                            if (!we_q) begin
-                                do_ext_io      = 1'b1;
-                                do_ext_io_we   = 1'b0;
-                                ext_io_use_ioa = 1'b1;
-                                data_ctl       = wait_n ? 11'h017 : 11'h010;
-                            end
-                        end
-                        default: data_ctl = 11'h039;
-                    endcase
-                end
-            end
-
-            S_IO_WR1: begin
-                // Load pd into slices before inspecting/routing OUT to port.
-                data_ctl = 11'h080 | {4'd0, ret, alu_op4, in_mux};
-            end
-
-            S_IO_WR2: begin
-                if (io_small && (io_port == 8'hc0)) begin
-                    data_ctl = 11'h036; // CTL_LATCH_IOA_PD
-                end else if (io_small && ((io_port == 8'hd0) || (io_port == 8'hd1) ||
-                                          (io_port == 8'hf1) || (io_port == 8'hc1))) begin
-                    if (bus_free) begin
-                        do_int_bus = 1'b1;
-                        data_ctl   = 11'h037; // CTL_DRIVE_OUT_PD
-                    end
-                end else begin
-                    data_ctl = 11'h010;
-                end
-            end
-
-            S_IO_BUSW: begin
-                if (!we_q) begin
-                    do_ext_io      = 1'b1;
-                    do_ext_io_we   = 1'b1;
-                    ext_io_addr    = 16'hfff1;
-                    ext_io_use_ioa = (io_port == 8'hc1);
-                    data_ctl       = 11'h038; // CTL_IO_WR_DATA
-                end
-            end
-
-            S_PD_EX: begin
-                if (need_pop2 && !have_pop2) begin
-                    data_ctl = 11'h018 | {9'd0, (rfield == 2'd2), (dfield == 2'd2)};
-                end else begin
-                    do_fetch_ins = bus_free && !enter_sp_w;
-                    data_ctl     = 11'h100 | {4'd0, do_fetch_ins, out_mux, dfield, rfield};
-                end
-            end
-
-            S_SP: begin
-                if (dstep < 3'd3) begin
-                    data_ctl = 11'h060; // CTL_SP_PUSH
-                end else if (dstep == 3'd3) begin
-                    if (bus_free) begin
-                        do_int_bus  = 1'b1;
-                        data_ctl    = 11'h01c; // CTL_LOAD_DSP
-                        ctrl_ad_oe  = !ale;
-                        ctrl_ad_val = {8'd0, newdepth - 8'd1};
-                    end
-                end else begin
-                    data_ctl = 11'h061; // CTL_SP_POP
-                end
-            end
-
-            S_RSP: begin
-                if (dstep < 3'd2) begin
-                    data_ctl = 11'h062; // CTL_RSP_PUSH
-                end else if (dstep == 3'd2) begin
-                    if (bus_free) begin
-                        do_int_bus  = 1'b1;
-                        data_ctl    = 11'h01d; // CTL_LOAD_RSP
-                        ctrl_ad_oe  = !ale;
-                        ctrl_ad_val = {8'd0, newdepth - 8'd1};
-                    end
-                end else begin
-                    data_ctl = 11'h063; // CTL_RSP_POP
-                end
-            end
-
-            S_FLUSH: data_ctl = 11'h011;
             S_HALT:  data_ctl = 11'h01f;
-            default: data_ctl = 11'h010;
+            default: ;
         endcase
-
-        // ALE phase address selection.
-        ale_ctl = 11'h000;
-        if (ale && wait_n) begin
-            if (we_q) begin
-                if (we_is_var) begin
-                    ale_ctl     = 11'h000;
-                    ctrl_ad_oe  = 1'b1;
-                    ctrl_ad_val = we_vaddr;
-                end else begin
-                    ale_ctl = 11'h006; // CTL_ALE_WADDR
-                end
-            end else if (do_ext_io) begin
-                if (ext_io_use_ioa) begin
-                    ale_ctl = 11'h007; // CTL_ALE_IOA
-                end else begin
-                    ale_ctl     = 11'h000;
-                    ctrl_ad_oe  = 1'b1;
-                    ctrl_ad_val = ext_io_addr;
-                end
-            end else if (do_mem_a) begin
-                if (is_vf) begin
-                    ale_ctl     = 11'h00c; // CTL_ALE_VADDR
-                    ctrl_ad_oe  = 1'b1;
-                    ctrl_ad_val = vaddr16;
-                end else begin
-                    ale_ctl = 11'h005; // CTL_ALE_T
-                end
-            end else if (do_mem_b) begin
-                ale_ctl = 11'h008 | {9'd0, in_mux}; // CTL_ALE_IN
-            end else if (do_fetch_ins) begin
-                if (!have_cur) begin
-                    ale_ctl = 11'h001; // CTL_ALE_FPC
-                end else if (is_ubr || is_call || is_zbr) begin
-                    ale_ctl = ir[12] ? 11'h003 : 11'h002;
-                end else if (is_alu && ret) begin
-                    ale_ctl = 11'h004; // CTL_ALE_R
-                end else begin
-                    ale_ctl = 11'h001; // CTL_ALE_FPC
-                end
-            end else if (state != S_BOOT0) begin
-                // Idle or internal bus cycle: disable external RAM OE.
-                ale_ctl     = 11'h00d; // CTL_ALE_INT
-                ctrl_ad_oe  = 1'b1;
-                ctrl_ad_val = int_ale_tag;
-            end
-        end
-
-        ctl = ale ? ale_ctl : data_ctl;
-
-        // Comparison / branch / port 0xe1 boolean flag broadcast.
-        if (ale && wait_n && (ale_ctl == 11'h002 || ale_ctl == 11'h003)) begin
-            flag_out = is_zbr ? z_all : 1'b1;
-        end else if ((data_ctl >= 11'h054) && (data_ctl <= 11'h057)) begin
-            flag_out = z_all;
-        end else if (is_alu && (alu_op == 4'd15)) begin
-            flag_out = rx_avail;
-        end else if (is_alu && (alu_op == 4'd9)) begin
-            flag_out = z_all;
-        end else begin
-            flag_out = cmp_msb;
-        end
     end
 
+    // Separate flat ALE decode (during DEV# cycles slices drive port address).
+    wire is_vaddr_cyc = run_vs || (stg_mem_a && is_vf);
+    wire is_br_fetch  = do_fetch_ins && have_cur && in_run &&
+                        (is_ubr || is_zbr || is_call);
+    wire is_ret_fetch = do_fetch_ins && have_cur &&
+                        (in_run || (state == S_PD_EX)) && is_alu && ret;
+
+    reg [3:0] ale_lo4;
+    always @* begin
+        if (do_mem_we)         ale_lo4 = run_vs ? 4'hc : 4'h9;
+        else if (stg_ird)      ale_lo4 = {2'b10, in_mux};   // slices drive port in_val
+        else if (io_wr_ext)    ale_lo4 = 4'h9;              // slices drive port T (= t1)
+        else if (stg_mem_a)    ale_lo4 = is_vf ? 4'hc : 4'h9;
+        else if (stg_mem_b)    ale_lo4 = {2'b10, in_mux};
+        else if (do_fetch_ins) ale_lo4 = (!have_cur || (state == S_POP2)) ? 4'h2 :
+                                         is_ret_fetch ? 4'h3 :
+                                         (is_br_fetch && ir[12]) ? 4'h5 : 4'h1;
+        else                   ale_lo4 = (state == S_BOOT0) ? 4'h0 : 4'hd;
+    end
+
+    assign ctl = ale ? (wait_n ? {7'd0, ale_lo4} : 11'h000) : data_ctl;
+
+    // Minimal AD[15:0] driver (only vaddr16, llit_lo16, boot 00fd/00fe, and int tag).
+    wire [7:0]  tag_lo8     = (state == S_BOOT1) ? 8'hfd :
+                              (state == S_BOOT2) ? 8'hfe :
+                              stg_llit_b         ? {6'b000100, ir[13:12]} : 8'h00;
+    wire        is_boot12   = (state == S_BOOT1) || (state == S_BOOT2);
+    wire        ale_drv_v   = ale && wait_n && is_vaddr_cyc;
+    wire        ale_drv_tag = ale && wait_n && (ale_lo4 == 4'hd);
+    wire        dat_drv_ll  = !ale && act_latch_b && stg_llit_b;
+    wire        dat_drv_bt  = !ale && is_boot12;
+    wire [15:0] llit_lo16   = (ir[13:12] == 2'd1) ? {ir[3:0], 12'd0} : 16'd0;
+
+    wire ctrl_ad_oe = ale_drv_v || ale_drv_tag || dat_drv_ll || dat_drv_bt;
+    wire [15:0] ctrl_ad_val = ale_drv_v  ? vaddr16   :
+                              dat_drv_ll ? llit_lo16 :
+                              {(is_boot12 ? 8'h00 : 8'hff), tag_lo8};
+
+    assign ad = (rst_n && ctrl_ad_oe) ? ctrl_ad_val : 16'bz;
+
     wire vid_ale = ale && !wait_n;
-    assign dev_n = vid_ale ? 1'b1 : (do_ext_io ? 1'b0 : 1'b1);
-    assign we_n  = vid_ale ? 1'b1 : (we_q ? 1'b0 : (do_ext_io ? !do_ext_io_we : 1'b1));
-    assign ad    = (rst_n && ctrl_ad_oe) ? ctrl_ad_val : 16'bz;
+    assign dev_n = vid_ale ? 1'b1 : !do_ext_io;
+    assign we_n  = vid_ale ? 1'b1 : !(do_mem_we || do_ext_io_we);
+
+    assign flag_out = (ale && wait_n) ? (is_br_fetch && (!is_zbr || z_all)) :
+                      (in_run && is_zbr) ? z_all :
+                      (is_alu && (alu_op == 4'd9)) ? z_all : cmp_msb;
+
+    wire stk_hold = (sh_cnt[2:0] == 3'd3) && !wait_n;
 
     // -------------------------------------------------------- sequential logic
-    wire is_exec_ctl =
-        (data_ctl[10:9] != 2'b00) ||
-        (data_ctl[10:7] == 4'h2) ||
-        ((data_ctl >= 11'h040) && (data_ctl <= 11'h05b));
-
-    wire [7:0] d_delta =
-        (is_slit || is_llit) ? (ir[14] ? 8'd0 : 8'd1) :
-        is_vf                ? 8'd1  :
-        (is_vs || is_zbr)    ? 8'hff :
-        is_alu               ? ((dfield == 2'd1) ? 8'd1 :
-                                (dfield == 2'd3) ? 8'hff :
-                                (dfield == 2'd2) ? 8'hfe : 8'd0) : 8'd0;
-
-    wire [7:0] r_delta =
-        is_call ? 8'd1 :
-        is_alu  ? ((rfield == 2'd1) ? 8'd1 :
-                   (rfield == 2'd3) ? 8'hff :
-                   (rfield == 2'd2) ? 8'hfe : 8'd0) : 8'd0;
-
     always @(posedge clk) begin
         if (!rst_n) begin
             state      <= S_BOOT0;
-            w_strap    <= 2'd0;
-            ir         <= 16'd0;
             have_cur   <= 1'b0;
             have_a     <= 1'b0;
-            have_b     <= 1'b0;
-            have_slow  <= 1'b0;
-            have_pop2  <= 1'b0;
-            have_io_in <= 1'b0;
-            sh_cnt     <= 6'd0;
-            io_port    <= 8'd0;
-            io_small   <= 1'b0;
-            dsp        <= 8'd0;
-            rsp        <= 8'd0;
-            newdepth   <= 8'd0;
-            dstep      <= 3'd0;
-            we_q       <= 1'b0;
-            we_is_var  <= 1'b0;
-            we_vaddr   <= 16'd0;
+            have_op    <= 1'b0;
+            enter_sp_w <= 1'b0;
         end else begin
-            // Registered single-port RAM store tracking.
-            if (is_exec_ctl && ((is_alu && (out_mux == 2'd3)) || is_vs)) begin
-                we_q      <= 1'b1;
-                we_is_var <= is_vs;
-                we_vaddr  <= vaddr16;
+            if (act_io_wr)
+                enter_sp_w <= z_all && (ad[15:1] == 15'h0068);
+            else if (state == S_STK)
+                enter_sp_w <= 1'b0;
+            if (act_exec) begin
+                have_a  <= 1'b0;
+                have_op <= 1'b0;
             end else begin
-                we_q      <= 1'b0;
-                we_is_var <= 1'b0;
+                if (act_latch_a) have_a <= 1'b1;
+                if (act_latch_b ||
+                    (act_load_sh && (ad[5:0] == 6'd0)) ||
+                    ((state == S_SH_STEP) && ((sh_cnt == 6'd1) || z_all)) ||
+                    ((state == S_MUL_STP) && z_all))
+                    have_op <= 1'b1;
             end
 
-            // Stack depth updates on normal instruction execution.
-            if (is_exec_ctl) begin
-                dsp <= dsp + d_delta;
-                rsp <= rsp + r_delta;
-                have_a     <= 1'b0;
-                have_b     <= 1'b0;
-                have_slow  <= 1'b0;
-                have_pop2  <= 1'b0;
-                have_io_in <= 1'b0;
-            end
-
-            // Instruction prefetch latch.
-            if (do_fetch_ins) begin
-                ir       <= ad;
+            if (do_fetch_ins)
                 have_cur <= 1'b1;
-            end else if (is_exec_ctl) begin
+            else if ((act_exec && !(is_alu && need_pop2)) || (state == S_POP2))
                 have_cur <= 1'b0;
-            end
 
             case (state)
-                S_BOOT0: begin
-                    w_strap <= ad[15:14];
-                    state   <= S_BOOT1;
-                end
+                S_BOOT0: state <= S_BOOT1;
                 S_BOOT1: state <= S_BOOT2;
                 S_BOOT2: state <= S_RUN;
 
                 S_RUN: begin
-                    if (is_halt_ins) begin
-                        state <= S_HALT;
-                    end else if (data_ctl == 11'h015) begin
-                        have_a <= 1'b1;
-                    end else if (data_ctl == 11'h017) begin
-                        have_b <= 1'b1;
-                    end else if ((data_ctl >= 11'h020) && (data_ctl <= 11'h023)) begin
-                        sh_cnt <= ad[5:0];
-                        if (ad[5:0] == 6'd0) have_slow <= 1'b1;
-                        else                 state     <= S_SH_STEP;
-                    end else if ((data_ctl >= 11'h028) && (data_ctl <= 11'h02b)) begin
-                        state <= S_MUL_STP;
-                    end else if ((data_ctl >= 11'h030) && (data_ctl <= 11'h033)) begin
-                        io_port  <= ad[7:0];
-                        io_small <= z_all && (ad[15:8] == 8'd0);
-                        state    <= S_IO_RD;
-                    end else if ((data_ctl == 11'h034) || (data_ctl == 11'h035)) begin
-                        io_port  <= ad[7:0];
-                        io_small <= z_all && (ad[15:8] == 8'd0);
-                        state    <= S_IO_WR1;
-                    end else if ((data_ctl >= 11'h018) && (data_ctl <= 11'h01b)) begin
-                        have_pop2 <= 1'b1;
-                    end else if (data_ctl[10:7] == 4'h1) begin
-                        state <= S_PD_EX;
-                    end
+                    if (is_halt_ins)                           state <= S_HALT;
+                    else if (act_load_sh && (ad[5:0] != 6'd0)) state <= S_SH_STEP;
+                    else if (act_load_mul)                     state <= S_MUL_STP;
+                    else if (act_io_wr)                        state <= S_IO_WR1;
+                    else if (stg_eval_b)                       state <= S_PD_EX;
+                    else if (act_exec && is_alu && need_pop2)  state <= S_POP2;
                 end
 
-                S_SH_STEP: begin
-                    if ((sh_cnt == 6'd1) || z_all) begin
-                        sh_cnt    <= 6'd0;
-                        have_slow <= 1'b1;
-                        state     <= S_RUN;
-                    end else begin
-                        sh_cnt <= sh_cnt - 6'd1;
-                    end
-                end
+                S_SH_STEP: if ((sh_cnt == 6'd1) || z_all) state <= S_RUN;
+                S_MUL_STP: if (z_all)                     state <= S_RUN;
 
-                S_MUL_STP: begin
-                    if (z_all) begin
-                        have_slow <= 1'b1;
-                        state     <= S_RUN;
-                    end
-                end
-
-                S_IO_RD: begin
-                    if ((data_ctl == 11'h039) || (data_ctl == 11'h03a) ||
-                        (data_ctl == 11'h016) || (data_ctl == 11'h017)) begin
-                        have_io_in <= 1'b1;
-                        state      <= S_RUN;
-                    end
-                end
-
-                S_IO_WR1: state <= S_IO_WR2;
-
-                S_IO_WR2: begin
-                    if (io_small && (io_port == 8'hc0)) begin
-                        state <= S_PD_EX;
-                    end else if (io_small && ((io_port == 8'hd0) || (io_port == 8'hd1))) begin
-                        if (data_ctl == 11'h037) begin
-                            newdepth <= ad[7:0];
-                            state    <= S_PD_EX;
-                        end
-                    end else if (io_small && ((io_port == 8'hf1) || (io_port == 8'hc1))) begin
-                        if (data_ctl == 11'h037) state <= S_IO_BUSW;
-                    end else begin
-                        state <= S_PD_EX;
-                    end
-                end
-
-                S_IO_BUSW: begin
-                    if (!we_q && wait_n) state <= S_PD_EX;
-                end
+                S_IO_WR1:  state <= enter_sp_w ? S_PD_EX : S_IO_BUSW;
+                S_IO_BUSW: if (wait_n) state <= S_PD_EX;
 
                 S_PD_EX: begin
-                    if ((data_ctl >= 11'h018) && (data_ctl <= 11'h01b)) begin
-                        have_pop2 <= 1'b1;
-                    end else begin
-                        if (is_io_wr && io_small && (io_port == 8'hd0)) begin
-                            dstep <= 3'd0;
-                            state <= S_SP;
-                        end else if (is_io_wr && io_small && (io_port == 8'hd1)) begin
-                            dstep <= 3'd0;
-                            state <= S_RSP;
-                        end else begin
-                            state <= S_RUN;
-                        end
+                    if (pd_ex_fire) begin
+                        if (need_pop2)       state <= S_POP2;
+                        else if (enter_sp_w) state <= S_STK;
+                        else                 state <= S_RUN;
                     end
                 end
 
-                S_SP: begin
-                    if ((dstep != 3'd3) || (data_ctl == 11'h01c)) begin
-                        dstep <= dstep + 3'd1;
-                        if (dstep == 3'd3) dsp <= newdepth;
-                        if (dstep == 3'd6) state <= S_RUN;
-                    end
-                end
+                S_POP2: state <= enter_sp_w ? S_STK : S_RUN;
 
-                S_RSP: begin
-                    if ((dstep != 3'd2) || (data_ctl == 11'h01d)) begin
-                        dstep <= dstep + 3'd1;
-                        if (dstep == 3'd2) rsp <= newdepth;
-                        if (dstep == 3'd4) state <= S_RUN;
-                    end
-                end
-
-                S_FLUSH: state <= S_HALT;
+                S_STK: if (!sh_cnt[2] && !sh_cnt[1] && (sh_cnt[0] == !is_d0)) state <= S_RUN;
                 default: ;
             endcase
         end
+    end
+
+    always @(posedge clk) begin
+        if (state == S_BOOT0) w_strap <= ad[15:14];
+        if (do_fetch_ins)     ir      <= ad;
+
+        if (act_io_wr) is_d0 <= !ad[0];
+
+        if (act_load_sh)
+            sh_cnt <= ad[5:0];
+        else if (((state == S_PD_EX) && !need_pop2) || (state == S_POP2))
+            sh_cnt <= is_d0 ? 6'd5 : 6'd4;
+        else if ((state == S_SH_STEP) || ((state == S_STK) && !stk_hold))
+            sh_cnt <= sh_cnt - 6'd1;
     end
 endmodule

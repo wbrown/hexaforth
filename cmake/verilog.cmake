@@ -113,9 +113,9 @@ set(SOC_RTL_DEPENDS rtl/soc.v rtl/hexaforth.v rtl/hf_mem.v rtl/hf_video.v
                     rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
 
 set(SOC_ULA_VERILOG soc_ula.v ula_slice4.v ula_ctrl.v ttl_parts.v
-                    ula_vid_ring.v ula_hf8_ctl.v ula_hf8_dp.v ula_ring_io.v)
+                    ula_video.v ula_ring_host.v ula_hf8_ctl.v ula_hf8_dp.v ula_ring_io.v)
 set(SOC_ULA_DEPENDS rtl/soc_ula.v rtl/ula_slice4.v rtl/ula_ctrl.v rtl/ttl_parts.v
-                    rtl/ula_vid_ring.v rtl/ula_hf8_ctl.v rtl/ula_hf8_dp.v rtl/ula_ring_io.v)
+                    rtl/ula_video.v rtl/ula_ring_host.v rtl/ula_hf8_ctl.v rtl/ula_hf8_dp.v rtl/ula_ring_io.v)
 
 # A way the CPU is built, and its tests.
 function(verilog CELL LAT)                              # and KROM, if the kernel is in a ROM
@@ -423,10 +423,10 @@ endfunction()
 verilog_ring_boot(ring 64 0)
 verilog_ring_boot(ring-16 16 1)
 
-# Phase 1 1979 16-bit multiplexed-bus board (rtl/soc_ula.v): 74S373 transparent
-# address latch, single-port 128KB main memory, the 40-pin Video and 2-bit
-# Parcel Ring Companion ULA (rtl/ula_vid_ring.v), and 10-pin 2-bit parcel ring
-# stations (rtl/ula_ring_tap2.v).
+# 1979 16-bit multiplexed-bus workstation board (rtl/soc_ula.v): 74S373
+# transparent address latch, single-port 128KB main memory, <1,000-gate 40-pin
+# CRT Video ULA (rtl/ula_video.v), <1,000-gate 40-pin 2-Bit Parcel Ring Host
+# ULA (rtl/ula_ring_host.v), and <1,000-gate 8-bit peripheral stations.
 function(verilog_ula_video TAG DIV_VAL MSEC_VAL)
     if(NOT 16 IN_LIST MACHINES)
         return()
