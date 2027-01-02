@@ -33,6 +33,7 @@ typedef Vsoc TopSoc;
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -49,7 +50,7 @@ typedef Vsoc TopSoc;
 #define MARK_CLK   30       // rtl/clock.fs marker before a 16-bit millisecond reading
 #define MARK_BENCH 30       // bench/*.fs timing marker
 #ifdef TOP_ULA
-#define AFTER      32       // 2-bit ring takes 16 clocks to shift 2-parcel OP_PUTC
+#define AFTER      1050     // 2-bit ring + Forth peripheral UART station + 8N1 shift
 #else
 #define AFTER      16       // maximum cycles from a reading to MARK_CLK arriving
 #endif
@@ -76,6 +77,9 @@ struct Harness {
     std::vector<std::vector<uint8_t>> disks;
     std::vector<std::string> disk_paths;
     std::vector<bool> disk_dirty;
+    uint32_t cached_disk_key = 0xFFFFFFFFu;
+    uint16_t cached_disk_blocks = 0;
+    uint16_t cached_disk_rdata = 0;
 
     int qx_phase = 0, qy_phase = 0;
     int hw_x = 0, hw_y = 0;
@@ -115,6 +119,7 @@ struct Harness {
             disk_paths.push_back(path);
             disk_dirty.push_back(false);
         }
+        cached_disk_key = 0xFFFFFFFFu;
         return true;
     }
 
@@ -130,14 +135,20 @@ struct Harness {
     }
 
     void update_disk_inputs() {
-        size_t drv = (top.disk_blk >> 12) & 15;
-        size_t blk = top.disk_blk & 0xfff;
-        top.disk_blocks = (drv < disks.size()) ? (uint16_t)(disks[drv].size() / DISK_BLOCK) : 0;
-        size_t off = blk * DISK_BLOCK + (size_t)top.disk_word * 2;
-        uint16_t w = 0;
-        if (drv < disks.size() && off + 1 < disks[drv].size())
-            w = (uint16_t)(disks[drv][off] | (disks[drv][off + 1] << 8));
-        top.disk_rdata = w;
+        uint32_t key = ((uint32_t)top.disk_blk << 16) | (uint32_t)top.disk_word;
+        if (key != cached_disk_key) {
+            cached_disk_key = key;
+            size_t drv = (top.disk_blk >> 12) & 15;
+            size_t blk = top.disk_blk & 0xfff;
+            cached_disk_blocks = (drv < disks.size()) ? (uint16_t)(disks[drv].size() / DISK_BLOCK) : 0;
+            size_t off = blk * DISK_BLOCK + (size_t)top.disk_word * 2;
+            uint16_t w = 0;
+            if (drv < disks.size() && off + 1 < disks[drv].size())
+                w = (uint16_t)(disks[drv][off] | (disks[drv][off + 1] << 8));
+            cached_disk_rdata = w;
+        }
+        top.disk_blocks = cached_disk_blocks;
+        top.disk_rdata = cached_disk_rdata;
         top.disk_rvalid = 1;
     }
 
@@ -160,10 +171,14 @@ struct Harness {
         top.rx_valid = rx_at < rx_in.size();
         top.rx_data  = rx_at < rx_in.size() ? rx_in[rx_at] : 0;
         update_disk_inputs();
+        uint16_t blk0 = top.disk_blk, word0 = top.disk_word;
+        uint8_t rd0 = top.disk_rd;
         top.clk = 0;
         top.eval();
-        update_disk_inputs();
-        top.eval();
+        if (top.disk_blk != blk0 || top.disk_word != word0 || top.disk_rd != rd0) {
+            update_disk_inputs();
+            top.eval();
+        }
 
         if (top.disk_we) {
             size_t drv = (top.disk_blk >> 12) & 15;
@@ -175,6 +190,7 @@ struct Harness {
                 disks[drv][off]     = (uint8_t)(top.disk_wdata & 0xff);
                 disks[drv][off + 1] = (uint8_t)((top.disk_wdata >> 8) & 0xff);
                 disk_dirty[drv] = true;
+                cached_disk_key = 0xFFFFFFFFu;
             }
         }
 
@@ -201,10 +217,17 @@ struct Harness {
 
     bool wait_for(const char *needle, uint64_t max_cycles) {
         size_t from = 0;
+        size_t prev_len = console.size();
+        size_t nlen = strlen(needle);
+        if (console.find(needle, 0) != std::string::npos) return true;
+        if (prev_len > nlen) from = prev_len - nlen;
         for (uint64_t i = 0; i < max_cycles && !top.halted; i++) {
             step();
-            if (console.find(needle, from) != std::string::npos) return true;
-            if (console.size() > strlen(needle)) from = console.size() - strlen(needle);
+            if (console.size() != prev_len) {
+                prev_len = console.size();
+                if (console.find(needle, from) != std::string::npos) return true;
+                if (prev_len > nlen) from = prev_len - nlen;
+            }
         }
         return console.find(needle) != std::string::npos;
     }
@@ -374,10 +397,15 @@ struct Harness {
     // Steps the 5-wire quadrature mouse pins to screen pixel (px, py).
     void mouse_to(int px, int py) {
         static const int GRAY[4] = {0, 1, 3, 2};
-        int tx = ((px * 32768 + DISP_W - 1) / DISP_W + 15) & ~15;
-        int ty = ((py * 32768 + DISP_H - 1) / DISP_H + 15) & ~15;
-        if (tx > 32752) tx = 32752;
-        if (ty > 32752) ty = 32752;
+#ifdef TOP_ULA
+        const int step = 64;
+#else
+        const int step = 16;
+#endif
+        int tx = ((px * 32768 + DISP_W - 1) / DISP_W + (step - 1)) & ~(step - 1);
+        int ty = ((py * 32768 + DISP_H - 1) / DISP_H + (step - 1)) & ~(step - 1);
+        if (tx > 32768 - step) tx = 32768 - step;
+        if (ty > 32768 - step) ty = 32768 - step;
         if (tx < 0) tx = 0;
         if (ty < 0) ty = 0;
 
@@ -385,25 +413,37 @@ struct Harness {
             if (hw_x != tx) {
                 int dir = (tx > hw_x) ? 1 : -1;
                 qx_phase = (qx_phase + dir) & 3;
-                hw_x += dir * 16;
+                hw_x += dir * step;
                 top.mx_a = (GRAY[qx_phase] >> 1) & 1;
                 top.mx_b = GRAY[qx_phase] & 1;
             }
             if (hw_y != ty) {
                 int dir = (ty > hw_y) ? 1 : -1;
                 qy_phase = (qy_phase + dir) & 3;
-                hw_y += dir * 16;
+                hw_y += dir * step;
                 top.my_a = (GRAY[qy_phase] >> 1) & 1;
                 top.my_b = GRAY[qy_phase] & 1;
             }
+#ifdef TOP_ULA
+            ticks(1200 * CLK_DIV);
+#else
             ticks(6 * CLK_DIV);
+#endif
         }
+#ifdef TOP_ULA
+        ticks(14000 * CLK_DIV);
+#else
         ticks(256 * CLK_DIV);
+#endif
     }
 
     void mouse_button(bool down) {
         top.m_btn = down ? 1 : 0;
+#ifdef TOP_ULA
+        ticks(5000 * CLK_DIV);
+#else
         ticks(256 * CLK_DIV);
+#endif
     }
 };
 
@@ -525,7 +565,10 @@ static int run_ipl(const char *ipl_path) {
     h->rx_in.insert(h->rx_in.end(), payload.begin(), payload.end());
     h->rx_in.insert(h->rx_in.end(), check_cmd, check_cmd + strlen(check_cmd));
 
-    while (!h->top.halted && h->cycles < 200000000ull * CLK_DIV) h->step();
+    while (!h->top.halted && h->cycles < 300000000ull * CLK_DIV) h->step();
+#ifdef TOP_ULA
+    if (h->top.halted) h->ticks(8000 * CLK_DIV);
+#endif
     bool ok = h->top.halted && h->console.find("85  ok") != std::string::npos;
     printf("%s diskless bare ROM loaded %zu IPL bytes over ring terminal and computed 85\n",
            ok ? "ok  " : "FAIL", payload.size());
@@ -533,16 +576,30 @@ static int run_ipl(const char *ipl_path) {
     return !ok;
 }
 
-static int run_desktop(const char *disks_spec) {
+static double mono_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+static int run_desktop(const char *disks_spec, bool boot_log = false) {
     Harness *h = new Harness;
     if (!h->load_disks(disks_spec) || h->disks.empty()) return 2;
+    if (boot_log) h->echo_stdout = true;
+    double t_start = mono_sec();
     h->reset();
+#ifdef TOP_ULA
+    if (boot_log) h->top.rootp->soc_ula__DOT__boot_log = 1;
+#endif
 
     if (!h->wait_for("desktop\r\n", 250000000ull * CLK_DIV) || h->console.find("error") != std::string::npos) {
         printf("FAIL bare ROM did not reach desktop over the ring disk; console said:\n%s\n",
                h->console.c_str());
         return 1;
     }
+    double t_boot = mono_sec() - t_start;
+    uint64_t boot_sys_clk = h->cycles / CLK_DIV;
+    uint64_t boot_insns   = h->executed;
     h->ticks(200000ull * CLK_DIV);
 
     // Capture Frame 1 off hsync/vsync/vde/vid_px and verify exact match with
@@ -576,16 +633,40 @@ static int run_desktop(const char *disks_spec) {
     h->mouse_button(false);
     h->ticks(150000ull * CLK_DIV);
     h->mouse_to(30, 108);
+    double t_app0 = mono_sec();
+    uint64_t app_clk0 = h->cycles / CLK_DIV;
+    uint64_t app_ins0 = h->executed;
     h->mouse_button(true);
     h->mouse_button(false);
 
-    // Wait for term.fs ("Forth") compilation and window draw to settle.
+    // Wait for term.fs ("Forth", 12 blocks + text.fs 19 + winplace.fs 2)
+    // compilation and window draw to settle.
     if (!h->wait_for("winplace.fs", 120000000ull * CLK_DIV)) {
         printf("FAIL picking Forth from the menu did not compile term.fs; console said:\n%s\n",
                h->console.c_str());
         return 1;
     }
-    h->ticks(30000000ull * CLK_DIV);
+    if (boot_log) {
+        size_t wp_pos = h->console.rfind("winplace.fs");
+        for (uint64_t i = 0; i < 30000000ull * CLK_DIV && !h->top.halted; i++) {
+            if (h->console.find("...........", wp_pos) != std::string::npos) break;
+            h->step();
+        }
+        double t_app = mono_sec() - t_app0;
+        uint64_t app_sys_clk = (h->cycles / CLK_DIV) - app_clk0;
+        uint64_t app_insns   = h->executed - app_ins0;
+        printf("\n[ula-time] cold boot to desktop (58 bin + 25 src blocks): %llu sys_clk (%.2f s @ 3.92 MHz), %llu insns, %.2f s wall (%.1f%% realtime)\n",
+               (unsigned long long)boot_sys_clk, (double)boot_sys_clk / 3916800.0,
+               (unsigned long long)boot_insns, t_boot,
+               ((double)boot_sys_clk / 3916800.0) * 100.0 / (t_boot > 1e-6 ? t_boot : 1e-6));
+        printf("[ula-time] Forth menu app compile (33 src blocks: term.fs, text.fs and winplace.fs): %llu sys_clk (%.2f s @ 3.92 MHz), %llu insns, %.2f s wall (%.1f%% realtime)\n",
+               (unsigned long long)app_sys_clk, (double)app_sys_clk / 3916800.0,
+               (unsigned long long)app_insns, t_app,
+               ((double)app_sys_clk / 3916800.0) * 100.0 / (t_app > 1e-6 ? t_app : 1e-6));
+        h->ticks(10000000ull * CLK_DIV);
+    } else {
+        h->ticks(30000000ull * CLK_DIV);
+    }
 
     // Type Forth commands via real 11-bit PS/2 Set-2 waveforms on ps2_clk
     // and ps2_data: store two lopsided markers ($5a3c and 17*5 = 85) into
@@ -635,6 +716,9 @@ static int run_desktop(const char *disks_spec) {
     const char *bye_cmd = "bye\n";
     h->rx_in.insert(h->rx_in.end(), bye_cmd, bye_cmd + strlen(bye_cmd));
     while (!h->top.halted && h->cycles < 500000000ull * CLK_DIV) h->step();
+#ifdef TOP_ULA
+    if (h->top.halted) h->ticks(8000 * CLK_DIV);
+#endif
 
     bool disk_ok = (cell0 == 0x5a3c) && (cell1 == 85);
     bool drag_ok = (mismatch2 == 0) && (moved_px > 200);
@@ -655,6 +739,9 @@ static int run_bench(const char *disks_spec, const char *mem_out) {
     h->bench_marks = true;
     h->reset();
     while (!h->top.halted && h->cycles < 2000000000ull * CLK_DIV) h->step();
+#ifdef TOP_ULA
+    if (h->top.halted) h->ticks(8000 * CLK_DIV);
+#endif
     fprintf(stderr, "\n");
     for (size_t i = 1; i < h->marks.size(); i++) {
         const BenchMark &a = h->marks[i - 1], &b = h->marks[i];
@@ -678,7 +765,9 @@ int main(int argc, char **argv) {
     if (argc == 3 && !strcmp(argv[1], "clock")) return run_clock(argv[2]);
     if (argc == 5 && !strcmp(argv[1], "video")) return run_video(argv[2], argv[3], argv[4]);
     if (argc == 3 && !strcmp(argv[1], "ipl")) return run_ipl(argv[2]);
-    if (argc == 3 && !strcmp(argv[1], "desktop")) return run_desktop(argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "desktop")) return run_desktop(argv[2], false);
+    if (argc == 4 && !strcmp(argv[1], "--boot-log") && !strcmp(argv[2], "desktop"))
+        return run_desktop(argv[3], true);
     if ((argc == 3 || argc == 4) && !strcmp(argv[1], "bench"))
         return run_bench(argv[2], argc == 4 ? argv[3] : nullptr);
     if (argc != 1) {

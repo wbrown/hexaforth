@@ -243,8 +243,10 @@ module ula_vid_ring #(
     reg [1:0]  con_cnt;
     assign rx_avail = (con_cnt != 2'd0);
 
-    reg [23:0] evq0, evq1, evq2, evq3;
-    reg [2:0]  ev_cnt;
+    (* mem2reg *) reg [23:0] evq [0:7];
+    reg [2:0]  ev_rd;
+    reg [2:0]  ev_wr;
+    reg [3:0]  ev_cnt;
     reg [1:0]  ev_word;
     reg [1:0]  ev_in_type;
     reg [6:0]  ev_in_code;
@@ -279,9 +281,10 @@ module ula_vid_ring #(
     wire tx_idle  = !rout_busy && !enum_req && !enum_step && !putc_step;
     wire wr_can   = tx_idle && (dev_open || (credit_pend == 2'd0));
 
-    wire [15:0] ev_type_w = {14'd0, evq0[23:22]};
-    wire [15:0] ev_code_w = (evq0[21:15] == 7'h7f) ? 16'h0110 : {9'd0, evq0[21:15]};
-    wire [15:0] ev_val_w  = {1'b0, evq0[14:0]};
+    wire [23:0] ev_head   = evq[ev_rd];
+    wire [15:0] ev_type_w = {14'd0, ev_head[23:22]};
+    wire [15:0] ev_code_w = (ev_head[21:15] == 7'h7f) ? 16'h0110 : {9'd0, ev_head[21:15]};
+    wire [15:0] ev_val_w  = {1'b0, ev_head[14:0]};
     wire [15:0] ev_cur_w  = (ev_word == 2'd0) ? ev_type_w :
                             (ev_word == 2'd1) ? ev_code_w : ev_val_w;
 
@@ -312,10 +315,10 @@ module ula_vid_ring #(
                         io_rdata = dev_rx_d;
                         io_ready = io_we_q ? wr_can : dev_rx_v;
                     end
-                    3'd6: io_rdata = (ev_cnt != 3'd0) ? 16'hffff : 16'h0000;
+                    3'd6: io_rdata = (ev_cnt != 4'd0) ? 16'hffff : 16'h0000;
                     3'd7: begin
                         io_rdata = ev_cur_w;
-                        io_ready = (ev_cnt != 3'd0);
+                        io_ready = (ev_cnt != 4'd0);
                     end
                 endcase
             end
@@ -331,7 +334,7 @@ module ula_vid_ring #(
     wire enum_wr = io_sel_q &&  io_we_q && io_ring_q &&
                    (io_reg_q == 3'd0) && wr_can && !dev_open;
     wire ev_step = io_sel_q && !io_we_q && io_ring_q &&
-                   (io_reg_q == 3'd7) && (ev_cnt != 3'd0);
+                   (io_reg_q == 3'd7) && (ev_cnt != 4'd0);
     wire ev_pop  = ev_step && (ev_word == 2'd2);
 
     wire dev_space     = !dev_rx_v || dev_pop;
@@ -356,7 +359,7 @@ module ula_vid_ring #(
     wire dev_push = rbeat7 && rin_valid && rin_ready && !rx_drop &&
                     want_dev_push;
     wire ev_push  = rbeat7 && rin_valid && rin_ready && !rx_drop &&
-                    (rx_mode == H_EV3) && ((ev_cnt < 3'd4) || ev_pop);
+                    (rx_mode == H_EV3) && ((ev_cnt < 4'd8) || ev_pop);
     wire [23:0] ev_packed = {ev_in_type, ev_in_code, rpkt[14:0]};
 
     wire cred_fire = !rout_busy && !enum_step && !putc_step && !enum_req &&
@@ -373,11 +376,17 @@ module ula_vid_ring #(
             con_q0      <= 8'd0;
             con_q1      <= 8'd0;
             con_cnt     <= 2'd0;
-            evq0        <= 24'd0;
-            evq1        <= 24'd0;
-            evq2        <= 24'd0;
-            evq3        <= 24'd0;
-            ev_cnt      <= 3'd0;
+            evq[0]      <= 24'd0;
+            evq[1]      <= 24'd0;
+            evq[2]      <= 24'd0;
+            evq[3]      <= 24'd0;
+            evq[4]      <= 24'd0;
+            evq[5]      <= 24'd0;
+            evq[6]      <= 24'd0;
+            evq[7]      <= 24'd0;
+            ev_rd       <= 3'd0;
+            ev_wr       <= 3'd0;
+            ev_cnt      <= 4'd0;
             ev_word     <= 2'd0;
             ev_in_type  <= 2'd0;
             ev_in_code  <= 7'd0;
@@ -409,7 +418,7 @@ module ula_vid_ring #(
                                 if (!rin_last) begin
                                     if (is_enum_h)     rx_mode <= H_ENUM;
                                     else if (is_key_h) rx_mode <= H_KEY;
-                                    else if (is_ev_h && ((ev_cnt < 3'd4) || ev_pop))
+                                    else if (is_ev_h && ((ev_cnt < 4'd8) || ev_pop))
                                                        rx_mode <= H_EV1;
                                     else if (is_dev_h) rx_mode <= H_DEV;
                                     else               rx_drop <= 1'b1;
@@ -457,27 +466,18 @@ module ula_vid_ring #(
             if (ev_step) begin
                 ev_word <= (ev_word == 2'd2) ? 2'd0 : (ev_word + 2'd1);
             end
-            if (ev_push && ev_pop) begin
-                case (ev_cnt)
-                    3'd1: evq0 <= ev_packed;
-                    3'd2: begin evq0 <= evq1; evq1 <= ev_packed; end
-                    3'd3: begin evq0 <= evq1; evq1 <= evq2; evq2 <= ev_packed; end
-                    default: begin evq0 <= evq1; evq1 <= evq2; evq2 <= evq3; evq3 <= ev_packed; end
-                endcase
-            end else if (ev_push) begin
-                case (ev_cnt)
-                    3'd0: evq0 <= ev_packed;
-                    3'd1: evq1 <= ev_packed;
-                    3'd2: evq2 <= ev_packed;
-                    default: evq3 <= ev_packed;
-                endcase
-                ev_cnt <= ev_cnt + 3'd1;
-            end else if (ev_pop) begin
-                evq0   <= evq1;
-                evq1   <= evq2;
-                evq2   <= evq3;
-                ev_cnt <= ev_cnt - 3'd1;
+            if (ev_push) begin
+                evq[ev_wr] <= ev_packed;
+                ev_wr      <= ev_wr + 3'd1;
             end
+            if (ev_pop) begin
+                ev_rd <= ev_rd + 3'd1;
+            end
+            case ({ev_push, ev_pop})
+                2'b10: ev_cnt <= ev_cnt + 4'd1;
+                2'b01: ev_cnt <= ev_cnt - 4'd1;
+                default: ;
+            endcase
 
             if (dev_push) begin
                 dev_rx_d <= rpkt;

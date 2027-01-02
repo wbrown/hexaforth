@@ -727,11 +727,12 @@ if(16 IN_LIST MACHINES)
                 COMMAND           memimage ${NUC} ${B} 16
                 COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
                                     -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GPIX_DIV=${PIX_VAL} -GMSEC=${MSEC_CLK} -GINPUT=0
-                                    "-GINIT=\"${B}/mem.hex\""
+                                    "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
                                     --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
                 WORKING_DIRECTORY ${RTL}
                 COMMENT           "The 1979 40-pin ULA board benchmark ${TAG} (${B}/tb_soc.log)"
                 DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp memimage machine-ring-16 ${NUC}
+                                  periph8-rom ${RB}/ula-hf8/rom/mem.hex
                 VERBATIM)
 
         set(JD ${B}/draw)

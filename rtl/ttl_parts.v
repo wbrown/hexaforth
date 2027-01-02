@@ -935,3 +935,245 @@ module ula_periph_ring_board #(
     );
 endmodule
 
+// 1979 ~950-gate single-layer-metal 40-pin ULA peripheral station board:
+//   - 1 x ula_hf8_ctl (842 gates, 40-pin DIP): 16-bit instruction fetch/control
+//   - 1 x ula_hf8_dp  (939 gates, 40-pin DIP): 8-bit parallel ALU, T/B, page
+//   - 1 x ula_ring_io (985 gates, 40-pin DIP): 2-bit ring tap + UART/PS2/MFM
+//   - 2 x ttl_74ls193 4-bit up/down stack counters + 74LS257/74LS244 mux
+//   - 1 x 74LS374 octal output latch (pout[7:0])
+//   - 1 x 2716 2Kx8 EPROM ($000..$7FF) + 4 x 2114A 1Kx4 SRAMs ($800..$FFF)
+module ula_station8 #(
+    parameter ROM_INIT = ""
+) (
+    input  wire       clk,
+    input  wire       rst_n,
+
+    input  wire [1:0] rin_d,
+    input  wire       rin_last,
+    input  wire       rin_valid,
+    output wire       rin_ready,
+
+    output wire [1:0] rout_d,
+    output wire       rout_last,
+    output wire       rout_valid,
+    input  wire       rout_ready,
+
+    input  wire [1:0] strap,
+    inout  wire [7:0] gpio,
+    output wire [7:0] pout
+);
+    wire [3:0] ma_hi /* verilator split_var */;
+    wire [7:0] ma_lo /* verilator split_var */;
+    wire [7:0] md    /* verilator split_var */;
+    wire       rom_ce_n, ram0_ce_n, ram1_ce_n, mwe_n;
+    wire       io_cs_n, io_wait_n;
+    wire [7:0] uop   /* verilator split_var */;
+    wire       t_zero, t_bit7;
+    wire       d_up, d_dn, r_up, r_dn, stk_oe_n, stk_rsel;
+    wire       lat_we_n, lat_oe_n;
+
+    wire [3:0] da, ra;
+    wire       da_co_n, da_bo_n, ra_co_n, ra_bo_n;
+
+    ttl_74ls193 da_cnt (
+        .clk(clk), .clr(!rst_n), .load_n(1'b1),
+        .up(d_up), .down(d_dn), .d(4'd0),
+        .q(da), .co_n(da_co_n), .bo_n(da_bo_n)
+    );
+
+    ttl_74ls193 ra_cnt (
+        .clk(clk), .clr(!rst_n), .load_n(1'b1),
+        .up(r_up), .down(r_dn), .d(4'd0),
+        .q(ra), .co_n(ra_co_n), .bo_n(ra_bo_n)
+    );
+
+    // Discrete 74LS257 + 74LS244 stack address driver ($800..$81E DS, $820..$83F RS).
+    assign ma_hi = !stk_oe_n ? 4'h8 : 4'bz;
+    assign ma_lo = !stk_oe_n ? {2'b00, stk_rsel, (stk_rsel ? ra : da), (stk_rsel && uop[0])} : 8'bz;
+
+    // 2716 2Kx8 EPROM ($000..$7FF) and four 2114A 1Kx4 SRAMs ($800..$BFF, $C00..$FFF).
+    reg [7:0] rom_m  [0:2047] /* verilator public_flat_rd */;
+    reg [7:0] ram0_m [0:1023] /* verilator public_flat_rd */;
+    reg [7:0] ram1_m [0:1023] /* verilator public_flat_rd */;
+
+    reg [15:0] rom_init16 [0:1023];
+    integer bi;
+    initial begin
+        for (bi = 0; bi < 1024; bi = bi + 1) begin
+            rom_init16[bi] = 16'h0000;
+            ram0_m[bi]     = 8'h00;
+            ram1_m[bi]     = 8'h00;
+        end
+        if (ROM_INIT != "") $readmemh(ROM_INIT, rom_init16);
+        for (bi = 0; bi < 1024; bi = bi + 1) begin
+            rom_m[bi * 2]     = rom_init16[bi][7:0];
+            rom_m[bi * 2 + 1] = rom_init16[bi][15:8];
+        end
+    end
+
+    assign md = (!rom_ce_n)           ? rom_m[{ma_hi[2:0], ma_lo}]  : 8'bz;
+    assign md = (!ram0_ce_n && mwe_n) ? ram0_m[{ma_hi[1:0], ma_lo}] : 8'bz;
+    assign md = (!ram1_ce_n && mwe_n) ? ram1_m[{ma_hi[1:0], ma_lo}] : 8'bz;
+
+    always @(posedge clk) begin
+        if (!ram0_ce_n && !mwe_n) ram0_m[{ma_hi[1:0], ma_lo}] <= md;
+        if (!ram1_ce_n && !mwe_n) ram1_m[{ma_hi[1:0], ma_lo}] <= md;
+    end
+
+    // Discrete 74LS374 octal output latch clocked by lat_we_n.
+    reg [7:0] lat_q;
+    always @(posedge clk) begin
+        if (!rst_n)        lat_q <= 8'hff;
+        else if (!lat_we_n) lat_q <= md;
+    end
+    assign pout = !lat_oe_n ? lat_q : 8'hff;
+
+    ula_hf8_ctl ctl_ula (
+        .clk(clk), .rst_n(rst_n),
+        .ma_hi(ma_hi), .ma_lo(ma_lo), .md(md),
+        .rom_ce_n(rom_ce_n), .ram0_ce_n(ram0_ce_n), .ram1_ce_n(ram1_ce_n), .mwe_n(mwe_n),
+        .io_cs_n(io_cs_n), .io_wait_n(io_wait_n),
+        .uop(uop), .t_zero(t_zero), .t_bit7(t_bit7)
+    );
+
+    ula_hf8_dp dp_ula (
+        .clk(clk), .rst_n(rst_n),
+        .ma_hi(ma_hi), .ma_lo(ma_lo), .md(md),
+        .uop(uop), .t_zero(t_zero), .t_bit7(t_bit7),
+        .d_up(d_up), .d_dn(d_dn), .r_up(r_up), .r_dn(r_dn),
+        .stk_oe_n(stk_oe_n), .stk_rsel(stk_rsel)
+    );
+
+    ula_ring_io rio_ula (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(rin_d), .rin_last(rin_last), .rin_valid(rin_valid), .rin_ready(rin_ready),
+        .rout_d(rout_d), .rout_last(rout_last), .rout_valid(rout_valid), .rout_ready(rout_ready),
+        .md(md), .io_a(ma_lo[2:0]), .io_cs_n(io_cs_n), .mwe_n(mwe_n), .io_wait_n(io_wait_n),
+        .lat_we_n(lat_we_n), .lat_oe_n(lat_oe_n),
+        .strap(strap), .gpio(gpio)
+    );
+endmodule
+
+// Four-station 2-bit parcel ring verification board populated with four
+// identical 1979 ~950-gate ula_station8 boards running forth/periph8.fs.
+module ula_station8_ring_board #(
+    parameter ROM_INIT = ""
+) (
+    input  wire        clk,
+    input  wire        rst,
+
+    input  wire [1:0]  rin_d,
+    input  wire        rin_last,
+    input  wire        rin_valid,
+    output wire        rin_ready,
+
+    output wire [1:0]  rout_d,
+    output wire        rout_last,
+    output wire        rout_valid,
+    input  wire        rout_ready,
+
+    // Station 1 (strap 00): RS-232 UART pins
+    input  wire        uart_rxd,
+    output wire        uart_txd,
+    output wire        uart_rts,
+
+    // Station 2 (strap 01): 19-wire Shugart SA850 8-inch floppy cable
+    input  wire        flp_rclk,
+    input  wire        flp_rdata,
+    output wire        flp_wdata,
+    output wire [8:0]  flp_ctrl,
+    input  wire        flp_trk00_n,
+    input  wire        flp_index_n,
+    input  wire        flp_ready_n,
+    input  wire        flp_wprot_n,
+
+    // Station 3 (strap 10): PS/2 keyboard + 5-wire quadrature mouse
+    input  wire        ps2_clk,
+    input  wire        ps2_data,
+    input  wire        mx_a,
+    input  wire        mx_b,
+    input  wire        my_a,
+    input  wire        my_b,
+    input  wire        m_btn,
+
+    // Station 4 (strap 11): unstrapped external connector (8-bit latch + 8-pin GPIO)
+    input  wire [16:0] ext_drv,
+    input  wire [16:0] ext_drv_en,
+    output wire [16:0] ext_obs
+);
+    wire rst_n = !rst;
+
+    wire [1:0] r12_d, r23_d, r34_d;
+    wire       r12_l, r23_l, r34_l;
+    wire       r12_v, r23_v, r34_v;
+    wire       r12_r, r23_r, r34_r;
+
+    wire [7:0] gp1, gp2, gp3, gp4;
+    wire [7:0] po1, po2, po3, po4;
+
+    // Station 1: strap 00 (UART)
+    assign gp1[0]   = uart_rxd;
+    assign gp1[7:3] = 5'b11111;
+    assign uart_txd = gp1[1];
+    assign uart_rts = gp1[2];
+
+    // Station 2: strap 01 (19-wire Shugart SA850)
+    assign gp2[0]   = flp_rclk;
+    assign gp2[1]   = flp_rdata;
+    assign flp_wdata = gp2[2];
+    assign gp2[3]   = flp_trk00_n;
+    assign gp2[4]   = flp_index_n;
+    assign gp2[5]   = flp_ready_n;
+    assign gp2[6]   = flp_wprot_n;
+    assign flp_ctrl = {po2, gp2[7]};
+
+    // Station 3: strap 10 (PS/2 Set-2 keyboard + 5-wire quadrature mouse)
+    assign gp3[0]   = ps2_clk;
+    assign gp3[1]   = ps2_data;
+    assign gp3[2]   = mx_a;
+    assign gp3[3]   = mx_b;
+    assign gp3[4]   = my_a;
+    assign gp3[5]   = my_b;
+    assign gp3[6]   = m_btn;
+    assign gp3[7]   = 1'b1;
+
+    // Station 4: strap 11 (unstrapped external parallel + status bus)
+    assign gp4[2:0] = 3'b111;
+    assign gp4[7]   = 1'b1;
+    genvar si;
+    generate
+        for (si = 0; si < 4; si = si + 1) begin : s4_in
+            assign gp4[3 + si] = ext_drv_en[11 + si] ? ext_drv[11 + si] : 1'b1;
+        end
+    endgenerate
+    assign ext_obs = {2'b11, gp4[6:3], po4, gp4[2:0]};
+
+    ula_station8 #(.ROM_INIT(ROM_INIT)) st1 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(rin_d), .rin_last(rin_last), .rin_valid(rin_valid), .rin_ready(rin_ready),
+        .rout_d(r12_d), .rout_last(r12_l), .rout_valid(r12_v), .rout_ready(r12_r),
+        .strap(2'b00), .gpio(gp1), .pout(po1)
+    );
+
+    ula_station8 #(.ROM_INIT(ROM_INIT)) st2 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(r12_d), .rin_last(r12_l), .rin_valid(r12_v), .rin_ready(r12_r),
+        .rout_d(r23_d), .rout_last(r23_l), .rout_valid(r23_v), .rout_ready(r23_r),
+        .strap(2'b01), .gpio(gp2), .pout(po2)
+    );
+
+    ula_station8 #(.ROM_INIT(ROM_INIT)) st3 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(r23_d), .rin_last(r23_l), .rin_valid(r23_v), .rin_ready(r23_r),
+        .rout_d(r34_d), .rout_last(r34_l), .rout_valid(r34_v), .rout_ready(r34_r),
+        .strap(2'b10), .gpio(gp3), .pout(po3)
+    );
+
+    ula_station8 #(.ROM_INIT(ROM_INIT)) st4 (
+        .clk(clk), .rst_n(rst_n),
+        .rin_d(r34_d), .rin_last(r34_l), .rin_valid(r34_v), .rin_ready(r34_r),
+        .rout_d(rout_d), .rout_last(rout_last), .rout_valid(rout_valid), .rout_ready(rout_ready),
+        .strap(2'b11), .gpio(gp4), .pout(po4)
+    );
+endmodule
+

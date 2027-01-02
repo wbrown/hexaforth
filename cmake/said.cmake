@@ -23,7 +23,7 @@ set(SAID_MADE     test_cases.fs cmake_install.cmake typed.fs asks-gray.fs asks-P
                   Vsoc.h Vsoc___024root.h Vsoc_ula.h Vsoc_ula___024root.h
                   Vula_test_board.h Vula_test_board___024root.h
                   Vula_periph_test_board.h Vula_periph_test_board___024root.h
-                  Vula_periph_ring_board.h)
+                  Vula_periph_ring_board.h Vula_station8_ring_board.h)
 set(SAID_ANY      name.fs program.fs yourprogram.fs mine.fs try.fs)
 set(SAID_GONE     vmdisk.fs virtio-blk.fs)
 set(SAID_WORDS    cw.h)

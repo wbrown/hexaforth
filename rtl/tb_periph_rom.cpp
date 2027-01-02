@@ -15,7 +15,21 @@
 //      - downloading a custom parallel-instrument GPIO personality onto
 //        unstrapped Station 4 (strap 11) and invoking a new ring opcode ($50)
 
+#ifdef TOP_STATION8
+#include "Vula_station8_ring_board.h"
+typedef Vula_station8_ring_board TopRingBoard;
+static const int BOOT_TICKS = 60000;
+static const int QUAD_TICKS = 1200;
+static const int BTN_TICKS  = 14000;
+static const int INIT_STEP  = 64;
+#else
 #include "Vula_periph_ring_board.h"
+typedef Vula_periph_ring_board TopRingBoard;
+static const int BOOT_TICKS = 20000;
+static const int QUAD_TICKS = 6;
+static const int BTN_TICKS  = 256;
+static const int INIT_STEP  = 16;
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -83,7 +97,7 @@ struct ShugartSurface {
         return 0x0000;
     }
 
-    void step(Vula_periph_ring_board &top) {
+    void step(TopRingBoard &top) {
         uint16_t ctrl   = top.flp_ctrl;
         int wgate_n     = ctrl & 1;
         int step_n      = (ctrl >> 1) & 1;
@@ -170,7 +184,7 @@ struct ShugartSurface {
 };
 
 struct Harness {
-    Vula_periph_ring_board top;
+    TopRingBoard top;
     ShugartSurface floppy;
     uint64_t cycles = 0;
 
@@ -366,7 +380,7 @@ struct Harness {
                 top.my_a = (GRAY[qy_phase] >> 1) & 1;
                 top.my_b = GRAY[qy_phase] & 1;
             }
-            ticks(6);
+            ticks(QUAD_TICKS);
         }
     }
 };
@@ -420,8 +434,8 @@ int main(int argc, char **argv) {
     }
 
     h->reset();
-    // Let all 4 stations run init-vars + init-strap (~15,000 cycles).
-    h->ticks(20000);
+    // Let all 4 stations run init-vars + init-strap.
+    h->ticks(BOOT_TICKS);
 
     // 1. Ring enumeration (OP_ENUM) and OP_INFO across all 4 strapped ULAs
     RingFrame fr;
@@ -579,17 +593,17 @@ int main(int argc, char **argv) {
         }
     }
 
-    // Quadrature mouse: +5 X, +3 Y (80, 48) + immediate 256-cycle button click!
+    // Quadrature mouse: +5 X, +3 Y + button click!
     h->quad_steps(5, 3);
-    h->ticks(256);
+    h->ticks(BTN_TICKS);
     h->top.m_btn = 1;
-    h->ticks(256);
+    h->ticks(BTN_TICKS);
     h->top.m_btn = 0;
-    h->ticks(256);
+    h->ticks(BTN_TICKS);
 
     const uint16_t want_mouse[5][3] = {
-        {3, 0, 80},
-        {3, 1, 48},
+        {3, 0, (uint16_t)(5 * INIT_STEP)},
+        {3, 1, (uint16_t)(3 * INIT_STEP)},
         {0, 0, 0},
         {1, 0x0110, 1},
         {1, 0x0110, 0}
@@ -610,6 +624,131 @@ int main(int argc, char **argv) {
         }
     }
 
+#ifdef TOP_STATION8
+    // 5A. Live Hot-Patch A on 8-bit Station 3's 2114A RAM (XT $0440 = byte $880):
+    //     : set-step ( new -- old ) mouse-step @ swap mouse-step ! ;
+    //     mouse-step is at $204c (VAR_BASE + $04c -> byte $84c):
+    h->send_frame({0x3004, 0x0440, 0xb04c, 0x6010, 0xf04c, 0x7403});
+    if (!h->wait_frame(fr) || fr.words.size() != 2 ||
+        fr.words[0] != 0x0304 || fr.words[1] != 4) {
+        printf("FAIL station 3 OP_POKE returned count %u\n",
+               fr.words.size() < 2 ? 0 : fr.words[1]);
+        return 1;
+    }
+    h->send_frame({0x3005, 32, 0x0440});
+    if (!h->wait_frame(fr) || fr.words.size() != 2 ||
+        fr.words[0] != 0x0305 || fr.words[1] != INIT_STEP) {
+        printf("FAIL station 3 OP_CALL returned %u (want old step %d)\n",
+               fr.words.size() < 2 ? 0 : fr.words[1], INIT_STEP);
+        return 1;
+    }
+    h->quad_steps(2, 0);
+    h->ticks(BTN_TICKS);
+    if (!h->wait_frame(fr) || fr.words.size() != 4 ||
+        fr.words[1] != 3 || fr.words[2] != 0 || fr.words[3] != (uint16_t)(5 * INIT_STEP + 64)) {
+        printf("FAIL hot-patched station 3 mouse X got %u (want %d)\n",
+               fr.words.size() > 3 ? fr.words[3] : 0, 5 * INIT_STEP + 64);
+        return 1;
+    }
+    if (!h->wait_frame(fr) || fr.words.size() != 4 || fr.words[1] != 0) {
+        printf("FAIL hot-patched station 3 missing SYN\n");
+        return 1;
+    }
+
+    // Continuous lopsided sweep (+150 X, +95 Y at 1200 clocks/step with no pause):
+    // verify Station 3 streams intermediate SYN updates mid-motion AND loses
+    // zero quadrature edges across 6+ live reports (5184, 3232).
+    h->quad_steps(150, 95);
+    size_t mid_sweep_frames = h->rx_frames.size();
+    if (mid_sweep_frames < 9) {
+        printf("FAIL station 3 starved updates during continuous motion (%zu frames)\n",
+               mid_sweep_frames);
+        return 1;
+    }
+    h->ticks(BTN_TICKS);
+    uint16_t sweep_x = 0, sweep_y = 0;
+    int sweep_syns = 0;
+    while (!h->rx_frames.empty()) {
+        RingFrame ev = h->rx_frames.front();
+        h->rx_frames.pop_front();
+        if (ev.words.size() == 4 && ev.words[0] == 0x0320) {
+            if (ev.words[1] == 3 && ev.words[2] == 0) sweep_x = ev.words[3];
+            if (ev.words[1] == 3 && ev.words[2] == 1) sweep_y = ev.words[3];
+            if (ev.words[1] == 0) sweep_syns++;
+        }
+    }
+    if (sweep_x != (uint16_t)(5 * INIT_STEP + 64 + 150 * 32) ||
+        sweep_y != (uint16_t)(3 * INIT_STEP + 95 * 32) || sweep_syns < 4) {
+        printf("FAIL station 3 continuous sweep ended at (%u,%u) with %d SYNs (want 5184,3232)\n",
+               sweep_x, sweep_y, sweep_syns);
+        return 1;
+    }
+
+    // 5B. Live Hot-Patch B on unstrapped 8-bit Station 4 (strap 11 -> kind 4):
+    //     Parallel instrument port driving 8 bits onto 74LS374 pout[7:0]
+    //     (ext_obs[10:3]) and reading 4 status lines on gpio[6:3] (ext_drv[14:11])!
+    const uint16_t xt_rx_word  = sym_of(syms, "rx-word");
+    const uint16_t xt_rx_drain = sym_of(syms, "rx-drain");
+    const uint16_t xt_reply_b  = sym_of(syms, "reply-b");
+    const uint16_t xt_noop_fr  = sym_of(syms, "noop-frame");
+    const uint16_t sk_off      = 0x048; // station-kind ($2048 -> byte $848)
+    const uint16_t of_lo_off   = 0x040; // 'on-frame-lo ($2040 -> byte $840)
+    const uint16_t of_hi_off   = 0x041; // 'on-frame-hi ($2041 -> byte $841)
+
+    std::vector<uint16_t> patch4 = {
+        0x4004,                               // header: station 4, OP_POKE ($04)
+        0x0440,                               // target RAM XT $0440 (byte $880)
+        // Word 1 at $0440: : inst-frame ( dst8 last? op -- )
+        0x6404,                               // 0440: dup
+        0x8050,                               // 0441: h# 50
+        0x649c,                               // 0442: =
+        0x2453,                               // 0443: 0branch -> $0453 (else)
+        0x600c,                               // 0444: drop (op)
+        0x600c,                               // 0445: drop (last?)
+        (uint16_t)(0x4000 | xt_rx_word),      // 0446: call rx-word ( dst8 lo hi last? )
+        (uint16_t)(0x4000 | xt_rx_drain),     // 0447: call rx-drain ( dst8 lo hi )
+        0x600c,                               // 0448: drop (hi) -> ( dst8 lo )
+        0x8003,                               // 0449: P-LAT ($03)
+        0x6208,                               // 044a: io! -> latch byte onto pout[7:0]
+        0x8051,                               // 044b: reply op $51
+        0x8004,                               // 044c: P-PIN ($04)
+        0x64f0,                               // 044d: io@ -> {gpio[7:2], tx_act, rx_full}
+        0x8003,                               // 044e: d# 3
+        0x60cc,                               // 044f: rshift
+        0x800f,                               // 0450: h# 0f
+        0x644c,                               // 0451: and
+        (uint16_t)(0x0000 | xt_reply_b),      // 0452: jmp reply-b
+        (uint16_t)(0x0000 | xt_noop_fr),      // 0453: jmp noop-frame
+        // Word 2 at $0454: : inst-init ( kind -- old-kind )
+        0x8001,                               // 0454: d# 1 (lat_oe = 1)
+        0x8004,                               // 0455: P-PIN ($04)
+        0x6208,                               // 0456: io!
+        (uint16_t)(0xb000 | sk_off),          // 0457: station-kind @
+        0x6010,                               // 0458: swap
+        (uint16_t)(0xf000 | sk_off),          // 0459: station-kind !
+        0x8040,                               // 045a: h# 40
+        (uint16_t)(0xf000 | of_lo_off),       // 045b: 'on-frame-lo !
+        0x8004,                               // 045c: h# 04
+        (uint16_t)(0xf000 | of_hi_off),       // 045d: 'on-frame-hi !
+        0x7403                                // 045e: exit
+    };
+
+    h->send_frame(patch4);
+    if (!h->wait_frame(fr) || fr.words.size() != 2 ||
+        fr.words[0] != 0x0404 || fr.words[1] != 31) {
+        printf("FAIL station 4 OP_POKE returned count %u (want 31)\n",
+               fr.words.size() < 2 ? 0 : fr.words[1]);
+        return 1;
+    }
+
+    h->send_frame({0x4005, 7, 0x0454});
+    if (!h->wait_frame(fr) || fr.words.size() != 2 ||
+        fr.words[0] != 0x0405 || fr.words[1] != 4) {
+        printf("FAIL station 4 OP_CALL returned %u (want old kind 4)\n",
+               fr.words.size() < 2 ? 0 : fr.words[1]);
+        return 1;
+    }
+#else
     // 5A. Live Hot-Patch A: OP_POKE + OP_CALL on Station 3's 2114A RAM ($2040)
     //     : set-step ( new -- old ) mouse-step @ swap mouse-step ! ;
     //     mouse-step is at $2018 (VAR_BASE + $018):
@@ -720,6 +859,7 @@ int main(int argc, char **argv) {
                fr.words.size() < 2 ? 0 : fr.words[1]);
         return 1;
     }
+#endif
 
     // Verify OP_INFO on Station 4 now reports custom station-kind = 7!
     h->send_frame({0x4002});

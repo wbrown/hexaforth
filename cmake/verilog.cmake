@@ -42,7 +42,16 @@ set(RTL_MEMORY 18)
 # The cycles in a millisecond of the clock of a CPU that is tested or timed:
 # those of 1.2 MHz.
 set(RTL_MSEC 1200)
+set(RTL_NATIVE_CFLAGS "")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
+    set(RTL_NATIVE_CFLAGS -CFLAGS "-mcpu=native")
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    set(RTL_NATIVE_CFLAGS -CFLAGS "-march=native")
+endif()
 set(VERILATED ${VERILATOR} -Wall -Wno-UNUSED -Wno-DECLFILENAME -Wno-PINCONNECTEMPTY -Wno-WIDTH -O3
+                        --output-split 0
+                        -MAKEFLAGS "OPT_FAST=-O3 OPT_GLOBAL=-O3"
+                        ${RTL_NATIVE_CFLAGS} -CFLAGS "-flto" -LDFLAGS "-flto"
                         --x-assign fast --x-initial fast)
 
 # The log2 of the number of cells in that much memory, for a cell of the
@@ -104,11 +113,9 @@ set(SOC_RTL_DEPENDS rtl/soc.v rtl/hexaforth.v rtl/hf_mem.v rtl/hf_video.v
                     rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
 
 set(SOC_ULA_VERILOG soc_ula.v ula_slice4.v ula_ctrl.v ttl_parts.v
-                    ula_vid_ring.v ula_ring_tap2.v
-                    hf_ring_disk.v hf_ring_kbd.v hf_ring_mouse.v)
+                    ula_vid_ring.v ula_hf8_ctl.v ula_hf8_dp.v ula_ring_io.v)
 set(SOC_ULA_DEPENDS rtl/soc_ula.v rtl/ula_slice4.v rtl/ula_ctrl.v rtl/ttl_parts.v
-                    rtl/ula_vid_ring.v rtl/ula_ring_tap2.v
-                    rtl/hf_ring_disk.v rtl/hf_ring_kbd.v rtl/hf_ring_mouse.v)
+                    rtl/ula_vid_ring.v rtl/ula_hf8_ctl.v rtl/ula_hf8_dp.v rtl/ula_ring_io.v)
 
 # A way the CPU is built, and its tests.
 function(verilog CELL LAT)                              # and KROM, if the kernel is in a ROM
@@ -266,6 +273,39 @@ if(16 IN_LIST MACHINES)
     needs(verilog-session-ula-periph verilog-ula-periph session_test)
     add_test(NAME verilog-rom-ula-periph COMMAND ${B_PERIPH}/tb_periph_rom ${B_PERIPH}/rom/periph.lst)
     needs(verilog-rom-ula-periph verilog-ula-periph)
+
+    set(B_HF8 ${RB}/ula-hf8)
+    image(${B_HF8}/rom
+          SOURCE periph8.fs
+          WORDS ${WORDS_OF_${M16}}
+          MAKES hex lst sizes shadows
+          FROM ${CMAKE_SOURCE_DIR}/forth/periph8.fs
+          AFTER machine-${M16}
+          IS "The universal 2KB 8-bit peripheral station ROM")
+    add_custom_command(
+            OUTPUT            ${B_HF8}/rom/mem.hex
+            COMMAND           memimage --rom ${B_HF8}/rom/periph8.hex ${B_HF8}/rom 10
+            DEPENDS           memimage ${B_HF8}/rom/periph8.hex)
+    add_custom_target(periph8-rom DEPENDS ${B_HF8}/rom/periph8.hex ${B_HF8}/rom/mem.hex)
+    owned(periph8-rom ${B_HF8}/rom/periph8.hex ${B_HF8}/rom/mem.hex)
+    add_custom_command(
+            OUTPUT            ${B_HF8}/tb_station8_rom
+            COMMAND           ${MKDIR} ${B_HF8}
+            COMMAND           ${VERILATED} -CFLAGS "-DTOP_STATION8"
+                                --cc ula_hf8_ctl.v ula_hf8_dp.v ula_ring_io.v ula_ring_tap2.v ula_periph.v ttl_parts.v
+                                --top-module ula_station8_ring_board
+                                "-GROM_INIT=\"${B_HF8}/rom/mem.hex\""
+                                --exe ${RTL}/tb_periph_rom.cpp --Mdir ${B_HF8}/rom_sim -o ../tb_station8_rom --build -j 4 > ${B_HF8}/tb_station8_rom.log 2>&1
+            WORKING_DIRECTORY ${RTL}
+            COMMENT           "The 4-station 1979 ~950-gate 8-bit peripheral ULA ring bench (${B_HF8}/tb_station8_rom.log)"
+            DEPENDS           rtl/ula_hf8_ctl.v rtl/ula_hf8_dp.v rtl/ula_ring_io.v
+                              rtl/ula_ring_tap2.v rtl/ula_periph.v rtl/ttl_parts.v
+                              rtl/tb_periph_rom.cpp periph8-rom ${B_HF8}/rom/mem.hex
+            VERBATIM)
+    add_custom_target(verilog-ula-hf8
+                      DEPENDS ${B_HF8}/tb_station8_rom periph8-rom)
+    add_test(NAME verilog-rom-ula-hf8 COMMAND ${B_HF8}/tb_station8_rom ${B_HF8}/rom/periph8.lst)
+    needs(verilog-rom-ula-hf8 verilog-ula-hf8)
 endif()
 
 # Wire-level raster video scanout tests on each machine of util/machines
@@ -402,12 +442,13 @@ function(verilog_ula_video TAG DIV_VAL MSEC_VAL)
             COMMAND           hexaforth ${NUC} ${BUILD}/16/disk.img ${B}/vm.mem < ${RTL}/video.fs > ${B}/vm.out 2>&1
             COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
                                 -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GMSEC=${MSEC_VAL} -GINPUT=0
-                                "-GINIT=\"${B}/mem.hex\""
+                                "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
             COMMENT           "The 1979 ULA board ${TAG} (${B}/tb_soc.log)"
             DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp rtl/video.fs
                               memimage hexaforth machine-16 ${NUC}
+                              periph8-rom ${B_HF8}/rom/mem.hex
             VERBATIM)
     add_custom_target(verilog-${TAG} DEPENDS ${B}/tb_soc ${B}/mem.hex ${B}/vm.mem)
     add_test(NAME verilog-${TAG} COMMAND ${B}/tb_soc video ${RTL}/video.fs - ${B}/vm.mem)
@@ -429,12 +470,13 @@ if(16 IN_LIST MACHINES)
             COMMAND           memimage --rom ${ULA_BOOT_NUC} ${B_ULA_BOOT} 16
             COMMAND           ${VERILATED} ${TOLD_ULA_BOOT} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
                                 -GAB=16 -GROM_CELLS=2048 -GLAT=1 -GDIV=4 -GMSEC=3917 -GINPUT=1
-                                "-GINIT=\"${B_ULA_BOOT}/mem.hex\""
+                                "-GINIT=\"${B_ULA_BOOT}/mem.hex\"" "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B_ULA_BOOT}/soc -o ../tb_soc --build -j 4 > ${B_ULA_BOOT}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
             COMMENT           "The bare-ROM 1979 ULA board (${B_ULA_BOOT}/tb_soc.log)"
             DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_soc.cpp
                               memimage boot-system-ring-16 ${ULA_BOOT_NUC}
+                              periph8-rom ${B_HF8}/rom/mem.hex
             VERBATIM)
     add_custom_command(
             OUTPUT            ${B_ULA_BOOT}/desk-test.img
@@ -447,8 +489,10 @@ if(16 IN_LIST MACHINES)
 
     add_test(NAME verilog-ula-ipl-16 COMMAND ${B_ULA_BOOT}/tb_soc ipl ${BUILD}/ring-16/boot/apps.ipl)
     needs(verilog-ula-ipl-16 verilog-ula-boot-16)
+    set_tests_properties(verilog-ula-ipl-16 PROPERTIES TIMEOUT 240)
     add_test(NAME verilog-ula-desktop-16 COMMAND ${B_ULA_BOOT}/tb_soc desktop ${B_ULA_BOOT}/desk-test.img,${PICTURES})
     needs(verilog-ula-desktop-16 verilog-ula-boot-16)
+    set_tests_properties(verilog-ula-desktop-16 PROPERTIES TIMEOUT 240)
 endif()
 
 # Interactive SDL2 desktop on soc.v (rtl/tb_sdl.cpp), mirroring demo,
@@ -466,6 +510,7 @@ endif()
 # RTL_MHZ (1.2 MHz by default; empty runs as fast as the host simulates).
 set(RTL_SCALE 1 CACHE STRING "the window scale factor in logical points for verilog-demo")
 set(RTL_MHZ 1.2 CACHE STRING "the MHz clock rate verilog-demo is held to; none, if it is said as nothing")
+set(ULA_MHZ 3.9168 CACHE STRING "the MHz clock rate verilog-ula-demo is held to; none, if it is said as nothing")
 function(rtl_times RESULT NUMBER BY)
     if(NOT "${NUMBER}" MATCHES "^([0-9]*)\\.?([0-9]*)$")
         message(FATAL_ERROR "${NUMBER} is not a number")
@@ -606,9 +651,13 @@ if(SDL2_HEADER AND SDL2_LIB)
         set(ULA_SDL_DIV 4)
         set(ULA_SDL_MSEC 3917)
         set(ULA_SDL_MHZ 0)
-        if(RTL_MHZ)
-            set(ULA_SDL_MHZ ${RTL_MHZ})
-            rtl_times(ULA_SDL_MSEC ${RTL_MHZ} 1000)
+        if(ULA_MHZ)
+            set(ULA_SDL_MHZ ${ULA_MHZ})
+            if("${ULA_MHZ}" STREQUAL "3.9168")
+                set(ULA_SDL_MSEC 3917)
+            else()
+                rtl_times(ULA_SDL_MSEC ${ULA_MHZ} 1000)
+            endif()
             if(ULA_SDL_MSEC LESS 1)
                 set(ULA_SDL_MSEC 1)
             endif()
@@ -621,18 +670,23 @@ if(SDL2_HEADER AND SDL2_LIB)
                 COMMAND           ${MKDIR} ${B_ULA_SDL}
                 COMMAND           ${VERILATED} ${TOLD_ULA_SDL} --cc ${RTL}/tb_sdl.vlt ${SOC_ULA_VERILOG} --top-module soc_ula
                                     -GAB=16 -GLAT=1 -GDIV=${ULA_SDL_DIV} -GMSEC=${ULA_SDL_MSEC} -GINPUT=1
+                                    "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                     --exe ${RTL}/tb_sdl.cpp --Mdir ${B_ULA_SDL}/soc -o ../tb_sdl --build -j 4 > ${B_ULA_SDL}/tb_sdl.log 2>&1
                 WORKING_DIRECTORY ${RTL}
                 COMMENT           "The interactive SDL2 1979 ULA desktop (${B_ULA_SDL}/tb_sdl.log)"
                 DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_sdl.vlt rtl/tb_sdl.cpp
+                                  periph8-rom ${B_HF8}/rom/mem.hex
                 VERBATIM)
         add_custom_target(verilog-sdl-bin-ula-16 DEPENDS ${B_ULA_SDL}/tb_sdl)
 
         set(SAVED_SDL_MHZ_ARG ${SDL_MHZ_ARG})
+        set(SAVED_SDL_DISK_ARG ${SDL_DISK_ARG})
         set(SDL_MHZ_ARG ${ULA_SDL_MHZ})
+        set(SDL_DISK_ARG 0)
         verilog_desktop_shown(verilog-ula-demo-16      ula-16 ${BUILD}/ring-16/nuc.hex      ${BUILD}/ring-16/disk.img)
         verilog_desktop_shown(verilog-ula-demo-boot-16 ula-16 ${BUILD}/ring-16/boot/nuc.hex ${BUILD}/ring-16/boot/desk.img ROM)
         set(SDL_MHZ_ARG ${SAVED_SDL_MHZ_ARG})
+        set(SDL_DISK_ARG ${SAVED_SDL_DISK_ARG})
 
         add_custom_command(
                 OUTPUT            ${B_ULA_SDL}/selftest.img
@@ -648,6 +702,7 @@ if(SDL2_HEADER AND SDL2_LIB)
                          ${B_ULA_SDL}/tb_sdl --scale 1 --mhz 0 --disk 0 --selftest
                          ${BUILD}/ring-16/nuc.hex "${B_ULA_SDL}/selftest.img,${PICTURES}")
         needs(verilog-ula-sdl-16 verilog-ula-sdl-test-16)
+        set_tests_properties(verilog-ula-sdl-16 PROPERTIES TIMEOUT 240)
     endif()
 endif()
 

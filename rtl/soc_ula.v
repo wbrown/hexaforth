@@ -3,7 +3,9 @@
 // eight 2148 1Kx4 stack SRAMs, four 74LS193 stack counters, 74S373
 // transparent bus latches, single-port 128KB main memory (4KB 2716 boot ROM
 // + RAM), one 40-pin Video and 2-bit Parcel Ring Companion ULA
-// (ula_vid_ring.v), and four 10-pin 2-bit parcel ring stations.
+// (ula_vid_ring.v), and three 1979 ~950-gate 8-bit Hexaforth peripheral
+// station boards (ula_station8: ula_hf8_ctl + ula_hf8_dp + ula_ring_io)
+// running one identical 2KB 2716 Forth EPROM (forth/periph8.fs).
 //
 // Top-level clk is the 15.6672 MHz dot crystal feeding ula_vid_ring.v.
 // ula_vid_ring.v divides dot_clk by DIV (2, 4 or 13) onto clk_out and
@@ -32,236 +34,283 @@ module ula_sram16 #(
     end
 endmodule
 
-// Adapter pairing a 10-pin 2-bit ring tap (ula_ring_tap2) with a 16-bit
-// parallel station module.
-module ula_tap2_bridge (
-    input  wire        clk,
-    input  wire        rst,
+// Testbench wire adapter between top-level byte-stream tx_*/rx_* signals and
+// Station 1's physical 8N1 RS-232 serial pins (rxd, txd, rts).
+module ula_rs232_wire (
+    input  wire       clk,
+    input  wire       rst,
 
-    input  wire [1:0]  rin_d,
-    input  wire        rin_last,
-    input  wire        rin_valid,
-    output reg         rin_ready,
+    input  wire       uart_txd,
+    output reg        uart_rxd,
+    input  wire       uart_rts,
 
-    output wire [1:0]  rout_d,
-    output wire        rout_last,
-    output wire        rout_valid,
-    input  wire        rout_ready,
+    output reg        tx_pend,
+    output reg  [7:0] tx_data,
+    input  wire       tx_ready,
 
-    output reg         p_out_valid,
-    input  wire        p_out_ready,
-    output reg         p_out_last,
-    output reg  [15:0] p_out_data,
-
-    input  wire        p_in_valid,
-    output wire        p_in_ready,
-    input  wire        p_in_last,
-    input  wire [15:0] p_in_data
+    input  wire       rx_valid,
+    input  wire [7:0] rx_data,
+    output wire       rx_take
 );
-    reg [13:0] in_sr;
-    reg [2:0]  in_cnt;
+    reg [3:0] utx_st;
+    reg [7:0] utx_sh;
+    reg [3:0] urx_st;
+    reg [7:0] urx_sh;
 
-    reg [15:0] out_sr;
-    reg        out_l;
-    reg [2:0]  out_cnt;
-    reg        out_busy;
-
-    assign rout_valid = out_busy;
-    assign rout_d     = out_sr[1:0];
-    assign rout_last  = out_l && (out_cnt == 3'd7);
-
-    wire beat7    = (in_cnt == 3'd7);
-    wire p_rx_can = !p_out_valid || p_out_ready;
-    assign p_in_ready = !out_busy || ((out_cnt == 3'd7) && rout_ready);
-
-    always @* begin
-        rin_ready = beat7 ? p_rx_can : 1'b1;
-    end
+    assign rx_take = !rst && (urx_st == 4'd0) && rx_valid && uart_rts;
 
     always @(posedge clk) begin
         if (rst) begin
-            in_sr       <= 14'd0;
-            in_cnt      <= 3'd0;
-            p_out_valid <= 1'b0;
-            p_out_last  <= 1'b0;
-            p_out_data  <= 16'd0;
-            out_sr      <= 16'd0;
-            out_l       <= 1'b0;
-            out_cnt     <= 3'd0;
-            out_busy    <= 1'b0;
+            utx_st   <= 4'd0;
+            utx_sh   <= 8'd0;
+            tx_pend  <= 1'b0;
+            tx_data  <= 8'd0;
+            urx_st   <= 4'd0;
+            urx_sh   <= 8'd0;
+            uart_rxd <= 1'b1;
         end else begin
-            if (rin_valid && rin_ready && beat7) begin
-                in_cnt      <= 3'd0;
-                p_out_valid <= 1'b1;
-                p_out_last  <= rin_last;
-                p_out_data  <= {rin_d, in_sr};
+            if (tx_pend && tx_ready)
+                tx_pend <= 1'b0;
+
+            if (utx_st == 4'd0) begin
+                if (!uart_txd) utx_st <= 4'd1;
+            end else if (utx_st <= 4'd8) begin
+                utx_sh <= {uart_txd, utx_sh[7:1]};
+                utx_st <= utx_st + 4'd1;
             end else begin
-                if (rin_valid && rin_ready) begin
-                    in_sr  <= {rin_d, in_sr[13:2]};
-                    in_cnt <= in_cnt + 3'd1;
+                if (uart_txd) begin
+                    tx_data <= utx_sh;
+                    tx_pend <= 1'b1;
                 end
-                if (p_out_ready) begin
-                    p_out_valid <= 1'b0;
-                end
+                utx_st <= 4'd0;
             end
 
-            if (p_in_valid && p_in_ready) begin
-                out_sr   <= p_in_data;
-                out_l    <= p_in_last;
-                out_cnt  <= 3'd0;
-                out_busy <= 1'b1;
-            end else if (out_busy && rout_ready) begin
-                if (out_cnt == 3'd7) begin
-                    out_busy <= 1'b0;
-                    out_cnt  <= 3'd0;
+            if (urx_st == 4'd0) begin
+                if (rx_valid && uart_rts) begin
+                    urx_sh   <= rx_data;
+                    uart_rxd <= 1'b0;
+                    urx_st   <= 4'd1;
                 end else begin
-                    out_sr  <= {2'b00, out_sr[15:2]};
-                    out_cnt <= out_cnt + 3'd1;
+                    uart_rxd <= 1'b1;
                 end
+            end else if (urx_st <= 4'd8) begin
+                uart_rxd <= urx_sh[0];
+                urx_sh   <= {1'b1, urx_sh[7:1]};
+                urx_st   <= urx_st + 4'd1;
+            end else if (urx_st == 4'd9) begin
+                uart_rxd <= 1'b1;
+                urx_st   <= 4'd10;
+            end else begin
+                uart_rxd <= 1'b1;
+                urx_st   <= 4'd0;
             end
         end
     end
 endmodule
 
-// 2-credit terminal station matching ula_vid_ring's 2-byte console queue.
-module ula_term2 #(
-    parameter [3:0] DEF_ID = 4'd1
-) (
-    input  wire       clk,
-    input  wire       rst,
+// Behavioral 19-wire Shugart SA850 8-inch double-sided MFM floppy media
+// surface connecting Station 2's physical cable pins to top-level disk_*
+// image storage in tb_soc.cpp and tb_sdl.cpp.
+module ula_shugart_drive (
+    input  wire        clk,
+    input  wire        rst,
 
-    input  wire [1:0] rin_d,
-    input  wire       rin_last,
-    input  wire       rin_valid,
-    output wire       rin_ready,
+    output reg         flp_rclk,
+    output reg         flp_rdata,
+    input  wire        flp_wdata,
+    input  wire        flp_wgate_n,
+    input  wire        flp_step_n,
+    input  wire        flp_dir_out,
+    input  wire        flp_side_n,
+    input  wire [3:0]  flp_ds_n,
+    output wire        flp_trk00_n,
+    output wire        flp_index_n,
+    output wire        flp_ready_n,
+    output wire        flp_wprot_n,
 
-    output wire [1:0] rout_d,
-    output wire       rout_last,
-    output wire       rout_valid,
-    input  wire       rout_ready,
-
-    output reg        uart_tx_valid,
-    output reg  [7:0] uart_tx_data,
-    input  wire       uart_tx_ready,
-
-    input  wire       uart_rx_valid,
-    input  wire [7:0] uart_rx_data,
-    output reg        uart_rx_ready
+    output wire [15:0] disk_blk,
+    input  wire [15:0] disk_blocks,
+    output wire        disk_rd,
+    output wire [8:0]  disk_word,
+    input  wire [15:0] disk_rdata,
+    input  wire        disk_rvalid,
+    output reg         raw_disk_we,
+    output reg  [15:0] disk_wdata
 );
-    wire        rx_v, rx_l, tx_r;
-    reg         rx_r, tx_v, tx_l;
-    wire [15:0] rx_d;
-    reg  [15:0] tx_d;
-    wire [3:0]  my_id;
+    localparam [9:0] SECT_WORDS = 10'd524;
+    localparam [3:0] HALF_LAST  = 4'd6; // 7 clocks/half-bit = 14 clocks/bit
 
-    ula_ring_tap2 #(.DEF_ID(DEF_ID)) tap (
-        .clk(clk), .rst(rst),
-        .rin_d(rin_d), .rin_last(rin_last), .rin_valid(rin_valid), .rin_ready(rin_ready),
-        .rout_d(rout_d), .rout_last(rout_last), .rout_valid(rout_valid), .rout_ready(rout_ready),
-        .rx_valid(rx_v), .rx_ready(rx_r), .rx_last(rx_l), .rx_data(rx_d),
-        .tx_valid(tx_v), .tx_ready(tx_r), .tx_last(tx_l), .tx_data(tx_d),
-        .my_id(my_id)
-    );
+    reg [7:0]  cyl [0:3];
+    reg        prev_step_n;
+    reg [3:0]  div_cnt;
+    reg [3:0]  r_bit;
+    reg [2:0]  trk_sec;
+    reg [9:0]  sec_wi;
+    reg [15:0] cur_word;
 
-    localparam RX_HDR = 2'd0, RX_PUTC = 2'd1, RX_SKIP = 2'd2;
-    reg [1:0] rx_state;
-    reg       info_pend;
-    reg [3:0] info_dst;
+    reg [7:0]  id_cyl;
+    reg        id_side;
+    reg [2:0]  id_sec;
 
-    localparam TX_IDLE = 2'd0, TX_INFO = 2'd1, TX_KEY = 2'd2;
-    reg [1:0] tx_state;
-    reg [7:0] key_hold;
-    reg [1:0] credits;
+    reg        w_active;
+    reg        w_synced;
+    reg [15:0] w_sr;
+    reg [3:0]  w_bit;
+    reg [9:0]  w_cnt;
+    reg [8:0]  w_word_q;
 
-    always @* begin
-        rx_r          = 1'b0;
-        uart_tx_valid = 1'b0;
-        uart_tx_data  = rx_d[7:0];
-        if (rx_v) begin
-            case (rx_state)
-                RX_HDR:  rx_r = (rx_d[7:0] == 8'h02) ? !info_pend : 1'b1;
-                RX_PUTC: begin uart_tx_valid = 1'b1; rx_r = uart_tx_ready; end
-                default: rx_r = 1'b1;
-            endcase
-        end
-    end
+    wire       sel_valid = (flp_ds_n != 4'hf);
+    wire [1:0] sel       = !flp_ds_n[0] ? 2'd0 :
+                           !flp_ds_n[1] ? 2'd1 :
+                           !flp_ds_n[2] ? 2'd2 : 2'd3;
+    wire       side      = !flp_side_n;
+    wire [7:0] cur_cyl   = cyl[sel];
 
-    always @* begin
-        tx_v          = 1'b0;
-        tx_l          = 1'b0;
-        tx_d          = 16'd0;
-        uart_rx_ready = 1'b0;
-        case (tx_state)
-            TX_IDLE: begin
-                if (info_pend) begin
-                    tx_v = 1'b1; tx_l = 1'b0; tx_d = {info_dst, my_id, 8'h02};
-                end else if (uart_rx_valid && (credits != 2'd0)) begin
-                    tx_v = 1'b1; tx_l = 1'b0; tx_d = {4'd0, my_id, 8'h11};
-                    uart_rx_ready = tx_r;
-                end
-            end
-            TX_INFO: begin tx_v = 1'b1; tx_l = 1'b1; tx_d = 16'd1; end
-            TX_KEY:  begin tx_v = 1'b1; tx_l = 1'b1; tx_d = {8'd0, key_hold}; end
-            default: ;
-        endcase
-    end
+    wire [2:0] log_sec   = trk_sec * 3'd3; // 3:1 sector interleave
+    wire [11:0] rd_blk12 = {cur_cyl, side, log_sec};
+    wire [11:0] wr_blk12 = {id_cyl, id_side, id_sec};
+    assign disk_blk = sel_valid ? {2'b00, sel, (w_active ? wr_blk12 : rd_blk12)} : 16'hf000;
 
-    wire cred_inc = rx_v && rx_r && (rx_state == RX_HDR) && (rx_d[7:0] == 8'h12);
-    wire cred_dec = (tx_state == TX_IDLE) && !info_pend && uart_rx_valid &&
-                    (credits != 2'd0) && tx_r;
+    wire ready = sel_valid && (disk_blocks != 16'd0);
+    assign flp_ready_n = !ready;
+    assign flp_trk00_n = !(sel_valid && (cur_cyl == 8'd0));
+    assign flp_wprot_n = 1'b1;
+    assign flp_index_n = !((trk_sec == 3'd0) && (sec_wi == 10'd0));
+
+    wire in_read_data = ready && !w_active && (sec_wi >= 10'd8) && (sec_wi < 10'd520);
+    wire [9:0] rd_wi  = sec_wi - 10'd8;
+    assign disk_rd    = in_read_data;
+    assign disk_word  = w_active ? w_word_q : (in_read_data ? rd_wi[8:0] : 9'd0);
+
+    wire [15:0] next_word =
+        !ready            ? 16'h0000 :
+        (sec_wi == 10'd1) ? 16'ha1fe :
+        (sec_wi == 10'd2) ? {cur_cyl, side, 4'd0, log_sec} :
+        (sec_wi == 10'd7) ? 16'ha1fb :
+        in_read_data      ? disk_rdata : 16'h0000;
+
+    wire hold_rclk = !flp_rclk && (r_bit == 4'd0) && in_read_data && !disk_rvalid;
+    wire [15:0] w_next = {flp_wdata, w_sr[15:1]};
 
     always @(posedge clk) begin
         if (rst) begin
-            rx_state  <= RX_HDR;
-            info_pend <= 1'b0;
-            info_dst  <= 4'd0;
-            tx_state  <= TX_IDLE;
-            key_hold  <= 8'd0;
-            credits   <= 2'd2;
+            cyl[0]      <= 8'd2;
+            cyl[1]      <= 8'd1;
+            cyl[2]      <= 8'd0;
+            cyl[3]      <= 8'd0;
+            prev_step_n <= 1'b1;
+            div_cnt     <= 4'd0;
+            flp_rclk    <= 1'b1;
+            flp_rdata   <= 1'b1;
+            r_bit       <= 4'd0;
+            trk_sec     <= 3'd0;
+            sec_wi      <= 10'd0;
+            cur_word    <= 16'd0;
+            id_cyl      <= 8'd0;
+            id_side     <= 1'b0;
+            id_sec      <= 3'd0;
+            w_active    <= 1'b0;
+            w_synced    <= 1'b0;
+            w_sr        <= 16'd0;
+            w_bit       <= 4'd0;
+            w_cnt       <= 10'd0;
+            w_word_q    <= 9'd0;
+            raw_disk_we <= 1'b0;
+            disk_wdata  <= 16'd0;
         end else begin
-            case ({cred_inc, cred_dec})
-                2'b10: credits <= credits + 2'd1;
-                2'b01: credits <= credits - 2'd1;
-                default: ;
-            endcase
-            if (rx_v && rx_r) begin
-                case (rx_state)
-                    RX_HDR: begin
-                        if (rx_d[7:0] == 8'h02) begin
-                            info_pend <= 1'b1;
-                            info_dst  <= rx_d[11:8];
-                        end
-                        if (!rx_l) rx_state <= (rx_d[7:0] == 8'h10) ? RX_PUTC : RX_SKIP;
-                    end
-                    default: if (rx_l) rx_state <= RX_HDR;
-                endcase
+            raw_disk_we <= 1'b0;
+
+            if (prev_step_n && !flp_step_n && sel_valid) begin
+                if (flp_dir_out) begin
+                    if (cur_cyl != 8'd0) cyl[sel] <= cur_cyl - 8'd1;
+                end else begin
+                    if (cur_cyl < 8'd76) cyl[sel] <= cur_cyl + 8'd1;
+                end
             end
-            case (tx_state)
-                TX_IDLE: begin
-                    if (info_pend && tx_r) tx_state <= TX_INFO;
-                    else if (!info_pend && uart_rx_valid && (credits != 2'd0) && tx_r) begin
-                        key_hold <= uart_rx_data;
-                        tx_state <= TX_KEY;
+            prev_step_n <= flp_step_n;
+
+            if (flp_wgate_n) begin
+                if (w_active) begin
+                    w_active <= 1'b0;
+                    w_synced <= 1'b0;
+                    trk_sec  <= trk_sec + 3'd1;
+                    sec_wi   <= 10'd0;
+                    r_bit    <= 4'd0;
+                end
+            end else if (ready) begin
+                w_active <= 1'b1;
+            end
+
+            if (div_cnt < HALF_LAST) begin
+                div_cnt <= div_cnt + 4'd1;
+            end else if (!hold_rclk) begin
+                div_cnt <= 4'd0;
+                if (!flp_rclk) begin
+                    flp_rclk <= 1'b1;
+                    if (r_bit == 4'd0) begin
+                        if (sec_wi == 10'd1) begin
+                            id_cyl  <= cur_cyl;
+                            id_side <= side;
+                            id_sec  <= log_sec;
+                        end
+                        cur_word  <= next_word;
+                        flp_rdata <= next_word[0];
+                    end else begin
+                        flp_rdata <= cur_word[r_bit];
+                    end
+
+                    if (w_active) begin
+                        w_sr <= w_next;
+                        if (!w_synced) begin
+                            if (w_next == 16'ha1fb) begin
+                                w_synced <= 1'b1;
+                                w_bit    <= 4'd0;
+                                w_cnt    <= 10'd0;
+                            end
+                        end else if (w_bit == 4'd15) begin
+                            w_bit <= 4'd0;
+                            if ((w_cnt < 10'd512) && sel_valid) begin
+                                w_word_q    <= w_cnt[8:0];
+                                disk_wdata  <= w_next;
+                                raw_disk_we <= 1'b1;
+                            end
+                            if (w_cnt == 10'd511)
+                                w_synced <= 1'b0;
+                            w_cnt <= w_cnt + 10'd1;
+                        end else begin
+                            w_bit <= w_bit + 4'd1;
+                        end
+                    end
+                end else begin
+                    flp_rclk <= 1'b0;
+                    if (r_bit == 4'd15) begin
+                        r_bit <= 4'd0;
+                        if (sec_wi == (SECT_WORDS - 10'd1)) begin
+                            sec_wi  <= 10'd0;
+                            trk_sec <= trk_sec + 3'd1;
+                        end else begin
+                            sec_wi <= sec_wi + 10'd1;
+                        end
+                    end else begin
+                        r_bit <= r_bit + 4'd1;
                     end
                 end
-                TX_INFO: if (tx_r) begin info_pend <= 1'b0; tx_state <= TX_IDLE; end
-                TX_KEY:  if (tx_r) tx_state <= TX_IDLE;
-                default: tx_state <= TX_IDLE;
-            endcase
+            end
         end
     end
 endmodule
 
 module soc_ula #(
-    parameter AB        = 16,
-    parameter DEPTH     = 256,
-    parameter ROM_CELLS = 0,
-    parameter INIT      = "",
-    parameter LAT       = 1,
-    parameter DIV       = 4,
-    parameter PIX_DIV   = 1,
-    parameter MSEC      = 3917,
-    parameter INPUT     = 1
+    parameter AB         = 16,
+    parameter DEPTH      = 256,
+    parameter ROM_CELLS  = 0,
+    parameter INIT       = "",
+    parameter PERIPH_ROM = "",
+    parameter LAT        = 1,
+    parameter DIV        = 4,
+    parameter PIX_DIV    = 1,
+    parameter MSEC       = 3917,
+    parameter INPUT      = 1
 ) (
     input  wire        clk,
     input  wire        rst,
@@ -420,13 +469,13 @@ module soc_ula #(
     wire key_polled /* verilator public_flat_rd */ = io_chk_cyc && ((ad == 16'h00e0) || (ad == 16'h00e1));
     assign halted = !rst && !ale && (ctl == 11'h01f);
 
-    // 10-pin 2-bit parcel ring links: host -> term -> disk -> kbd -> mouse -> host.
-    wire [1:0] r0_d, r1_d, r2_d, r3_d, r4_d;
+    // 10-pin 2-bit parcel ring links:
+    //   vid_ring_ula -> st1 (UART) -> st2 (Shugart SA850) -> [st3 (PS/2+mouse)] -> vid_ring_ula.
+    wire [1:0] r0_d, r1_d, r2_d, r3_d;
     wire       r0_l, r0_v, r0_r;
     wire       r1_l, r1_v, r1_r;
     wire       r2_l, r2_v, r2_r;
     wire       r3_l, r3_v, r3_r;
-    wire       r4_l, r4_v, r4_r;
 
     // The 40-pin Video and 2-bit Parcel Ring Companion ULA.
     ula_vid_ring #(.DIV(DIV), .PIX_DIV(PIX_DIV), .TERM_ID(4'd1)) vid_ring_ula (
@@ -444,77 +493,205 @@ module soc_ula #(
         .vde(vde),
         .vid_px(vid_px),
         .rout_d(r0_d), .rout_last(r0_l), .rout_valid(r0_v), .rout_ready(r0_r),
-        .rin_d(r4_d),  .rin_last(r4_l),  .rin_valid(r4_v),  .rin_ready(r4_r)
+        .rin_d(r3_d),  .rin_last(r3_l),  .rin_valid(r3_v),  .rin_ready(r3_r)
     );
 
-    wire term_tx_v, term_rx_r, raw_disk_we;
-    assign tx_valid = term_tx_v && sys_tick;
-    assign rx_ready = term_rx_r && sys_tick;
-    assign disk_we  = raw_disk_we && sys_tick;
+    wire term_tx_pend, term_rx_take, raw_disk_we;
+    assign tx_valid = term_tx_pend && sys_tick;
+    assign rx_ready = term_rx_take && sys_tick;
+    assign disk_we  = raw_disk_we  && sys_tick;
 
-    ula_term2 #(.DEF_ID(4'd1)) ring_term (
-        .clk(sys_clk), .rst(rst),
+    // Station 1 (strap 00): 1979 ~950-gate 8-bit Hexaforth RS-232 UART station.
+    wire [7:0] gp1, po1;
+    wire       uart_rxd;
+    assign gp1[0]   = uart_rxd;
+    assign gp1[7:3] = 5'b11111;
+
+    ula_station8 #(.ROM_INIT(PERIPH_ROM)) st1_uart (
+        .clk(sys_clk), .rst_n(rst_n),
         .rin_d(r0_d),  .rin_last(r0_l),  .rin_valid(r0_v),  .rin_ready(r0_r),
         .rout_d(r1_d), .rout_last(r1_l), .rout_valid(r1_v), .rout_ready(r1_r),
-        .uart_tx_valid(term_tx_v), .uart_tx_data(tx_data), .uart_tx_ready(tx_ready),
-        .uart_rx_valid(rx_valid),  .uart_rx_data(rx_data), .uart_rx_ready(term_rx_r)
+        .strap(2'b00), .gpio(gp1), .pout(po1)
     );
 
-    // Bridge block-disk and input stations onto the 2-bit ring.
-    wire        p1_v, p1_r, p1_l, p2_v, p2_r, p2_l;
-    wire [15:0] p1_d, p2_d;
-    wire        p3_v, p3_r, p3_l, p4_v, p4_r, p4_l;
-    wire [15:0] p3_d, p4_d;
-
-    ula_tap2_bridge disk_in_b (
+    ula_rs232_wire rs232_wire (
         .clk(sys_clk), .rst(rst),
-        .rin_d(r1_d), .rin_last(r1_l), .rin_valid(r1_v), .rin_ready(r1_r),
+        .uart_txd(gp1[1]), .uart_rxd(uart_rxd), .uart_rts(gp1[2]),
+        .tx_pend(term_tx_pend), .tx_data(tx_data), .tx_ready(tx_ready),
+        .rx_valid(rx_valid), .rx_data(rx_data), .rx_take(term_rx_take)
+    );
+
+    // Station 2 (strap 01): 1979 ~950-gate 8-bit Hexaforth Shugart SA850 station.
+    wire [7:0] gp2, po2;
+    wire       flp_rclk, flp_rdata, flp_trk00_n, flp_index_n, flp_ready_n, flp_wprot_n;
+    assign gp2[0] = flp_rclk;
+    assign gp2[1] = flp_rdata;
+    assign gp2[3] = flp_trk00_n;
+    assign gp2[4] = flp_index_n;
+    assign gp2[5] = flp_ready_n;
+    assign gp2[6] = flp_wprot_n;
+
+    ula_station8 #(.ROM_INIT(PERIPH_ROM)) st2_disk (
+        .clk(sys_clk), .rst_n(rst_n),
+        .rin_d(r1_d),  .rin_last(r1_l),  .rin_valid(r1_v),  .rin_ready(r1_r),
         .rout_d(r2_d), .rout_last(r2_l), .rout_valid(r2_v), .rout_ready(r2_r),
-        .p_out_valid(p1_v), .p_out_ready(p1_r), .p_out_last(p1_l), .p_out_data(p1_d),
-        .p_in_valid(p2_v),  .p_in_ready(p2_r),  .p_in_last(p2_l),  .p_in_data(p2_d)
+        .strap(2'b01), .gpio(gp2), .pout(po2)
     );
 
-    hf_ring_disk #(.DEF_ID(4'd2)) ring_disk (
+    ula_shugart_drive shugart_media (
         .clk(sys_clk), .rst(rst),
-        .in_valid(p1_v),  .in_ready(p1_r),  .in_last(p1_l),  .in_data(p1_d),
-        .out_valid(p2_v), .out_ready(p2_r), .out_last(p2_l), .out_data(p2_d),
+        .flp_rclk(flp_rclk),
+        .flp_rdata(flp_rdata),
+        .flp_wdata(gp2[2]),
+        .flp_wgate_n(gp2[7]),
+        .flp_step_n(po2[0]),
+        .flp_dir_out(po2[1]),
+        .flp_side_n(po2[2]),
+        .flp_ds_n(po2[7:4]),
+        .flp_trk00_n(flp_trk00_n),
+        .flp_index_n(flp_index_n),
+        .flp_ready_n(flp_ready_n),
+        .flp_wprot_n(flp_wprot_n),
         .disk_blk(disk_blk), .disk_blocks(disk_blocks),
         .disk_rd(disk_rd), .disk_word(disk_word),
         .disk_rdata(disk_rdata), .disk_rvalid(disk_rvalid),
-        .disk_we(raw_disk_we), .disk_wdata(disk_wdata)
+        .raw_disk_we(raw_disk_we), .disk_wdata(disk_wdata)
     );
 
+    wire unused_station_lat = &{1'b0, po1, po2[3]};
+
+    // Station 3 (strap 10): 1979 ~950-gate 8-bit Hexaforth PS/2 + quadrature mouse station.
     generate
         if (INPUT) begin : with_input
-            wire        pk_v, pk_r, pk_l;
-            wire [15:0] pk_d;
+            wire [7:0] gp3, po3;
+            assign gp3[0] = ps2_clk;
+            assign gp3[1] = ps2_data;
+            assign gp3[2] = mx_a;
+            assign gp3[3] = mx_b;
+            assign gp3[4] = my_a;
+            assign gp3[5] = my_b;
+            assign gp3[6] = m_btn;
+            assign gp3[7] = 1'b1;
 
-            ula_tap2_bridge io_b (
-                .clk(sys_clk), .rst(rst),
-                .rin_d(r2_d), .rin_last(r2_l), .rin_valid(r2_v), .rin_ready(r2_r),
-                .rout_d(r4_d), .rout_last(r4_l), .rout_valid(r4_v), .rout_ready(r4_r),
-                .p_out_valid(p3_v), .p_out_ready(p3_r), .p_out_last(p3_l), .p_out_data(p3_d),
-                .p_in_valid(p4_v),  .p_in_ready(p4_r),  .p_in_last(p4_l),  .p_in_data(p4_d)
+            ula_station8 #(.ROM_INIT(PERIPH_ROM)) st3_input (
+                .clk(sys_clk), .rst_n(rst_n),
+                .rin_d(r2_d),  .rin_last(r2_l),  .rin_valid(r2_v),  .rin_ready(r2_r),
+                .rout_d(r3_d), .rout_last(r3_l), .rout_valid(r3_v), .rout_ready(r3_r),
+                .strap(2'b10), .gpio(gp3), .pout(po3)
             );
-
-            hf_ring_kbd #(.DEF_ID(4'd3)) ring_kbd (
-                .clk(sys_clk), .rst(rst),
-                .in_valid(p3_v),  .in_ready(p3_r),  .in_last(p3_l),  .in_data(p3_d),
-                .out_valid(pk_v), .out_ready(pk_r), .out_last(pk_l), .out_data(pk_d),
-                .ps2_clk(ps2_clk), .ps2_data(ps2_data)
-            );
-
-            hf_ring_mouse #(.DEF_ID(4'd4)) ring_mouse (
-                .clk(sys_clk), .rst(rst),
-                .in_valid(pk_v),  .in_ready(pk_r),  .in_last(pk_l),  .in_data(pk_d),
-                .out_valid(p4_v), .out_ready(p4_r), .out_last(p4_l), .out_data(p4_d),
-                .mx_a(mx_a), .mx_b(mx_b), .my_a(my_a), .my_b(my_b), .m_btn(m_btn)
-            );
+            wire unused_po3 = &{1'b0, po3, unused_station_lat};
+`ifndef SYNTHESIS
+            reg st3_vec_said;
+            wire st3_hdr_hit = (st3_input.rio_ula.rstate == 2'd0) &&
+                               (st3_input.rio_ula.rmode == 2'd0) &&
+                               st3_input.rio_ula.rin_valid &&
+                               st3_input.rio_ula.rin_ready &&
+                               (st3_input.rio_ula.ring_cnt == 3'd7) &&
+                               st3_input.rio_ula.for_me;
+            always @(posedge sys_clk) begin
+                if (rst) begin
+                    st3_vec_said <= 1'b0;
+                end else if (boot_log) begin
+                    if (!st3_vec_said && (st3_input.ram0_m[10'h048] == 8'd3)) begin
+                        st3_vec_said <= 1'b1;
+                        $display("[ula-ring] station #3 strap 10: 2716 ROM -> 2114A RAM vectors ready (kind 3, PS/2 + quadrature mouse)");
+                    end
+                    if (st3_hdr_hit) begin
+                        if (st3_input.rio_ula.pkt_data[7:0] == 8'h04)
+                            $display("[ula-ring] station #3 OP_POKE: loading Forth patch into 2114A RAM");
+                        else if (st3_input.rio_ula.pkt_data[7:0] == 8'h05)
+                            $display("[ula-ring] station #3 OP_CALL: executing 2114A RAM personality");
+                    end
+                end
+            end
+`endif
         end else begin : headless
-            assign r4_d = r2_d;
-            assign r4_l = r2_l;
-            assign r4_v = r2_v;
-            assign r2_r = r4_r;
+            assign r3_d = r2_d;
+            assign r3_l = r2_l;
+            assign r3_v = r2_v;
+            assign r2_r = r3_r;
+            wire unused_headless = &{1'b0, ps2_clk, ps2_data, mx_a, mx_b, my_a, my_b, m_btn, unused_station_lat};
         end
     endgenerate
+
+`ifndef SYNTHESIS
+    reg        boot_log /* verilator public_flat_rw */ = 1'b0;
+    reg        enum_said;
+    reg        st1_vec_said;
+    reg        st2_vec_said;
+    reg        probe2_said;
+    reg        trk00_said;
+    reg        console_started;
+    reg [15:0] boot_sects;
+
+    wire st1_hdr_hit = (st1_uart.rio_ula.rstate == 2'd0) &&
+                       (st1_uart.rio_ula.rmode == 2'd0) &&
+                       st1_uart.rio_ula.rin_valid &&
+                       st1_uart.rio_ula.rin_ready &&
+                       (st1_uart.rio_ula.ring_cnt == 3'd7) &&
+                       st1_uart.rio_ula.for_me;
+    wire st2_hdr_hit = (st2_disk.rio_ula.rstate == 2'd0) &&
+                       (st2_disk.rio_ula.rmode == 2'd0) &&
+                       st2_disk.rio_ula.rin_valid &&
+                       st2_disk.rio_ula.rin_ready &&
+                       (st2_disk.rio_ula.ring_cnt == 3'd7) &&
+                       st2_disk.rio_ula.for_me;
+
+    always @(posedge sys_clk) begin
+        if (rst) begin
+            enum_said       <= 1'b0;
+            st1_vec_said    <= 1'b0;
+            st2_vec_said    <= 1'b0;
+            probe2_said     <= 1'b0;
+            trk00_said      <= 1'b0;
+            console_started <= 1'b0;
+            boot_sects      <= 16'd0;
+        end else if (boot_log) begin
+            if (term_tx_pend) console_started <= 1'b1;
+
+            if (!enum_said && vid_ring_ula.enum_done) begin
+                enum_said <= 1'b1;
+                $display("[ula-ring] OP_ENUM complete: %0d stations numbered on 10-pin 2-bit parcel ring",
+                         vid_ring_ula.station_cnt);
+            end
+            if (!st1_vec_said && (st1_uart.ram0_m[10'h048] == 8'd1)) begin
+                st1_vec_said <= 1'b1;
+                $display("[ula-ring] station #1 strap 00: 2716 ROM -> 2114A RAM vectors ready (kind 1, 8N1 RS-232 UART)");
+            end
+            if (!st2_vec_said && (st2_disk.ram0_m[10'h048] == 8'd2)) begin
+                st2_vec_said <= 1'b1;
+                $display("[ula-ring] station #2 strap 01: 2716 ROM -> 2114A RAM vectors ready (kind 2, 19-wire Shugart SA850)");
+            end
+
+            if (st1_hdr_hit) begin
+                if (st1_uart.rio_ula.pkt_data[7:0] == 8'h04)
+                    $display("[ula-ring] station #1 OP_POKE: loading Forth patch into 2114A RAM");
+                else if (st1_uart.rio_ula.pkt_data[7:0] == 8'h05)
+                    $display("[ula-ring] station #1 OP_CALL: executing 2114A RAM personality");
+            end
+
+            if (st2_hdr_hit) begin
+                if (!probe2_said && (st2_disk.rio_ula.pkt_data[7:0] == 8'h02)) begin
+                    probe2_said <= 1'b1;
+                    $display("[ula-boot] host 4KB ROM discovered station #2 via OP_INFO (kind 2)");
+                end else if (st2_disk.rio_ula.pkt_data[7:0] == 8'h04) begin
+                    $display("[ula-ring] station #2 OP_POKE: loading Forth patch into 2114A RAM");
+                end else if (st2_disk.rio_ula.pkt_data[7:0] == 8'h05) begin
+                    $display("[ula-ring] station #2 OP_CALL: executing 2114A RAM personality");
+                end else if (!console_started && (st2_disk.rio_ula.pkt_data[7:0] == 8'h31)) begin
+                    if (boot_sects == 16'd0)
+                        $display("[ula-boot] station #2 reading block 0 directory index over MFM...");
+                    else if ((boot_sects & 16'd7) == 16'd0)
+                        $display("[ula-boot] station #2 streaming binary nucleus over 2-bit ring: %0d sectors", boot_sects);
+                    boot_sects <= boot_sects + 16'd1;
+                end
+            end
+
+            if (probe2_said && !trk00_said && !flp_trk00_n) begin
+                trk00_said <= 1'b1;
+                $display("[ula-boot] station #2 Shugart head recalibrated to TRK00#");
+            end
+        end
+    end
+`endif
 endmodule
