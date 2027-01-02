@@ -716,7 +716,7 @@ if(16 IN_LIST MACHINES)
                      COMMAND ${KEEP} ula-cpu-draw-${NAME} ${NUC} ${JD}.txt ${BENCH}/draw.fs)
     endfunction()
 
-    function(ula_board_bench TAG LABEL DIV_VAL PIX_VAL MSEC_CLK ILV_VAL SPLIT_VAL)
+    function(ula_board_bench TAG LABEL DIV_VAL PIX_VAL MSEC_CLK ILV_VAL SPLIT_VAL NTSC_VAL)
         set(B ${BB}/ula-board-${TAG})
         set(NUC ${BUILD}/ring-16/nuc.hex)
         set(VM_NUC ${BUILD}/16/nuc.hex)
@@ -726,7 +726,7 @@ if(16 IN_LIST MACHINES)
                 COMMAND           ${MKDIR} ${B}
                 COMMAND           memimage ${NUC} ${B} 16
                 COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
-                                    -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GPIX_DIV=${PIX_VAL} -GBANK_ILV=${ILV_VAL} -GSPLIT_VRAM=${SPLIT_VAL} -GMSEC=${MSEC_CLK} -GINPUT=0
+                                    -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GPIX_DIV=${PIX_VAL} -GBANK_ILV=${ILV_VAL} -GSPLIT_VRAM=${SPLIT_VAL} -GNTSC=${NTSC_VAL} -GMSEC=${MSEC_CLK} -GINPUT=0
                                     "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${RB}/ula-hf8/rom/mem.hex\""
                                     --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
                 WORKING_DIRECTORY ${RTL}
@@ -772,12 +772,13 @@ if(16 IN_LIST MACHINES)
     if(32 IN_LIST MACHINES)
         ula_cpu_draw_bench(32 "32b 8xULA CPU")
     endif()
-    ula_board_bench(7m8hz    "16b ULA 7.83MHz"     4  2 7834 0 0)
-    ula_board_bench(3m9split "16b ULA 3.92MHz 2+2" 4  1 3917 1 1)
-    ula_board_bench(3m9hz    "16b ULA 3.92MHz"     4  1 3917 0 0)
-    ula_board_bench(3m9ilv4  "16b ULA 3.92MHz 4bk" 4  1 3917 1 0)
-    ula_board_bench(2m6hz    "16b ULA 2.61MHz"     6  1 2611 0 0)
-    ula_board_bench(1m2hz    "16b ULA 1.21MHz"     13 1 1205 0 0)
+    ula_board_bench(7m8hz    "16b ULA 7.83MHz"       4  2 7834 0 0 0)
+    ula_board_bench(3m9split "16b ULA 3.92MHz 2+2"   4  1 3917 1 1 0)
+    ula_board_bench(3m58ntsc "16b ULA 3.58MHz 525i"  4  1 3580 1 1 1)
+    ula_board_bench(3m9hz    "16b ULA 3.92MHz"       4  1 3917 0 0 0)
+    ula_board_bench(3m9ilv4  "16b ULA 3.92MHz 4bk"   4  1 3917 1 0 0)
+    ula_board_bench(2m6hz    "16b ULA 2.61MHz"       6  1 2611 0 0 0)
+    ula_board_bench(1m2hz    "16b ULA 1.21MHz"       13 1 1205 0 0 0)
     get_property(ULA_FIGURES GLOBAL PROPERTY ULA_FIGURES)
     get_property(ULA_KEPT GLOBAL PROPERTY ULA_KEPT)
     add_custom_target(ula-figures DEPENDS ${ULA_FIGURES})

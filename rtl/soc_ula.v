@@ -323,6 +323,7 @@ module soc_ula #(
     parameter PIX_DIV    = 1,
     parameter BANK_ILV   = 0,
     parameter SPLIT_VRAM = 0,
+    parameter NTSC       = 0,
     parameter MSEC       = 3917,
     parameter INPUT      = 1
 ) (
@@ -338,6 +339,7 @@ module soc_ula #(
 
     output wire        hsync,
     output wire        vsync,
+    output wire        csync_n,
     output wire        vde,
     output wire        vid_px,
 
@@ -379,6 +381,8 @@ module soc_ula #(
     wire        dram_wait_n;
     wire        wait_n = ((SPLIT_VRAM != 0) ? 1'b1 : v_wait_n) && io_wait_n && dram_wait_n;
     wire        rx_avail;
+    wire        ntsc_strap = (NTSC != 0);
+    assign      csync_n    = !(hsync ^ vsync);
 
     // Track dot_clk sub-phase aligned with ula_vid_ring's clk_out rising edge
     // so testbench strobes fire once per CPU sys_clk cycle.
@@ -488,7 +492,7 @@ module soc_ula #(
     reg [3:0] bank_busy;
     wire cpu_hi_req = (SPLIT_VRAM != 0) && dram_req &&  ma_q[15];
     wire cpu_lo_req = (SPLIT_VRAM != 0) && dram_req && !ma_q[15];
-    wire hi_busy    = !v_wait_n || ((BANK_ILV != 0) && bank_busy[{1'b1, ma_q[0]}]);
+    wire hi_busy    = !v_wait_n || (ntsc_strap && !lref_n) || ((BANK_ILV != 0) && bank_busy[{1'b1, ma_q[0]}]);
     wire lo_busy    = !lref_n   || ((BANK_ILV != 0) && bank_busy[{1'b0, ma_q[0]}]);
 
     wire dram_hit_busy = (SPLIT_VRAM != 0)
@@ -514,6 +518,8 @@ module soc_ula #(
 
             if (!v_wait_n)
                 bank_busy[3:2] <= (BANK_ILV != 0) ? (v_bank ? 2'b10 : 2'b01) : 2'b00;
+            else if (ntsc_strap && !lref_n)
+                bank_busy[3:2] <= (BANK_ILV != 0) ? 2'b11 : 2'b00;
             else if ((BANK_ILV != 0) && dram_fired && ma_q[15])
                 bank_busy[3:2] <= ma_q[0] ? 2'b10 : 2'b01;
             else
@@ -620,14 +626,21 @@ module soc_ula #(
     wire       r3_l, r3_v, r3_r;
 
     // 40-pin <1,000-gate CRT Video & System Timing ULA (ula_video.v).
-    ula_video #(.DIV(DIV), .PIX_DIV(PIX_DIV), .SPLIT_VRAM(SPLIT_VRAM)) video_ula (
+    wire       lbank_busy_pin  = ntsc_strap ? (|bank_busy) : (bank_busy[0] | bank_busy[1]);
+    wire [1:0] ubank_busy_pins = (SPLIT_VRAM != 0)
+        ? bank_busy[3:2]
+        : {bank_busy[3] | bank_busy[1], bank_busy[2] | bank_busy[0]};
+
+    ula_video #(.DIV(DIV), .PIX_DIV(PIX_DIV)) video_ula (
         .dot_clk(dot_clk),
         .clk_out(sys_clk),
         .rst_n(rst_n),
+        .ntsc(ntsc_strap),
         .vd(video_vd_in),
         .va_mux(va_mux),
         .v_bank(v_bank),
-        .bank_busy(bank_busy),
+        .lbank_busy(lbank_busy_pin),
+        .ubank_busy(ubank_busy_pins),
         .ale(ale),
         .v_wait_n(v_wait_n),
         .lref_n(lref_n),

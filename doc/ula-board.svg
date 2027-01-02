@@ -20,7 +20,7 @@
   <rect x="0" y="0" width="1280" height="860" rx="14" fill="#0d131a"/>
   <rect x="4" y="4" width="1272" height="852" rx="11" fill="none" stroke="#283646" stroke-width="1.5"/>
   <text x="26" y="30" fill="#f0f6fc" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="15.2" font-weight="700">1979 Hexaforth 40-Pin Single-Layer-Metal ULA Workstation &amp; 2-Bit Ring Peripheral Cards</text>
-  <text x="26" y="49" fill="#9fb1c4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2">7 ULA masks (&lt;1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (15,054g) • 64 × 4116 DRAM (128KB)</text>
+  <text x="26" y="49" fill="#9fb1c4" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2">7 ULA masks (&lt;1,000g each, 0 RAMs, 0 $mul) • 16 × 40p DIPs (15,073g) • 64 × 4116 DRAM (128KB)</text>
   <line x1="760.0" y1="26" x2="778.0" y2="26" stroke="#e6b450" stroke-width="3.5" stroke-linecap="round"/>
   <text x="783.0" y="30" fill="#d5e0eb" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.6">AD[15:0] Mux Bus</text>
   <line x1="888.0" y1="26" x2="906.0" y2="26" stroke="#4ec9b0" stroke-width="3.5" stroke-linecap="round"/>
@@ -41,7 +41,7 @@
   <circle cx="761.0" cy="819.0" r="5.5" fill="#d4a843" stroke="#8c6b1f" stroke-width="1"/>
   <circle cx="761.0" cy="819.0" r="2.6" fill="#111820"/>
   <text x="48.0" y="86.0" fill="#e8f5ec" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">16-BIT WORKSTATION MAIN PCB (rtl/soc_ula.v)</text>
-  <text x="748.0" y="86.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.8">7 × 40p ULAs (6,756g) • 3.92 MHz (Split 4116)</text>
+  <text x="748.0" y="86.0" text-anchor="end" fill="#a9d6b9" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.8">7 × 40p ULAs (6,775g) • 3.92 MHz (Split 4116)</text>
   <rect x="40.0" y="102.0" width="322.0" height="422.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="48.0" y="115.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">16-BIT BIT-SLICED CPU (4 × ULA-SLICE4 + 8 × 2148)</text>
   <rect x="40.0" y="590.0" width="322.0" height="98.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
@@ -53,7 +53,7 @@
   <rect x="408.0" y="232.0" width="348.0" height="294.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="416.0" y="245.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">SPLIT 64KB+64KB DRAM &amp; VRAM (64 × MK4116-2 + LS245)</text>
   <rect x="408.0" y="534.0" width="348.0" height="134.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
-  <text x="416.0" y="547.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CRT VIDEO &amp; CLOCK ULA (15.6672 MHz -&gt; 60.15 Hz)</text>
+  <text x="416.0" y="547.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">CRT VIDEO &amp; CLOCK ULA (370p60 TTL / RS-170 525i)</text>
   <rect x="408.0" y="678.0" width="348.0" height="138.0" rx="5" fill="#0c2d1b" fill-opacity="0.38" stroke="#9ecbb0" stroke-opacity="0.42" stroke-dasharray="4,3" stroke-width="1"/>
   <text x="416.0" y="691.5" fill="#bfe4cc" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">2-BIT PARCEL RING HOST ULA &amp; 2114A FIFO (STATION 0)</text>
   <line x1="385" y1="132" x2="385" y2="786" stroke="#e6b450" stroke-width="4.5" stroke-linecap="round"/>
@@ -773,18 +773,18 @@
   <path d="M 416.0 592.8 A 4.2 4.2 0 0 1 416.0 601.2" fill="#0f141a" stroke="#d4a843" stroke-width="0.9"/>
   <circle cx="422.5" cy="622.0" r="1.6" fill="#ffd97d" fill-opacity="0.75"/>
   <text x="500.5" y="584.6" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11.0" font-weight="700">U6 • ULA-VIDEO</text>
-  <text x="500.5" y="600.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">VD[15:0], VA[6:0], LREF#</text>
-  <text x="500.5" y="616.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">964 gates • 85 FFs • 40p</text>
+  <text x="500.5" y="600.7" text-anchor="middle" fill="#d7e3ec" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="9.8">VD[15:0], LREF#, NTSC</text>
+  <text x="500.5" y="616.8" text-anchor="middle" fill="#83e3c3" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.4" font-weight="600">983 gates • 78 FFs • 40p</text>
   </g>
   <rect x="594" y="573" width="92" height="48" rx="12" fill="url(#xtalGrad)" stroke="#5c6975" stroke-width="1.5"/>
   <rect x="599" y="578" width="82" height="38" rx="9" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.9"/>
-  <text x="640" y="594" text-anchor="middle" fill="#111820" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" font-weight="700">15.6672 MHz</text>
-  <text x="640" y="608" text-anchor="middle" fill="#253240" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3" font-weight="600">Y1 CRYSTAL</text>
+  <text x="640" y="594" text-anchor="middle" fill="#111820" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.2" font-weight="700">15.67 / 14.32</text>
+  <text x="640" y="608" text-anchor="middle" fill="#253240" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.3" font-weight="600">MHz Y1 XTAL</text>
   <rect x="698" y="564" width="50" height="66" rx="3" fill="#1d2228" stroke="#d4a843" stroke-width="1.3"/>
-  <text x="723" y="588" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8" font-weight="700">CRT</text>
-  <text x="723" y="602" text-anchor="middle" fill="#c8d4e0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">HS/VS</text>
-  <text x="723" y="615" text-anchor="middle" fill="#8ee3c8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">60.15Hz</text>
-  <text x="582.0" y="656.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">512 × 342 Scanout on VD[15:0] ($8000+) + HBLANK LREF#</text>
+  <text x="723" y="588" text-anchor="middle" fill="#ffe08a" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.4" font-weight="700">CRT/BNC</text>
+  <text x="723" y="602" text-anchor="middle" fill="#c8d4e0" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.8">TTL/75Ω</text>
+  <text x="723" y="615" text-anchor="middle" fill="#8ee3c8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="7.6">60p/525i</text>
+  <text x="582.0" y="656.0" text-anchor="middle" fill="#9fe0ba" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="8.8">512×342 on VD[15:0]: 60.15Hz TTL or 525i RS-170 CSYNC#</text>
   <g id="MAIN_ULA_RING_HOST">
     <path fill="#c4cfd9" d="M426.15 706.40h3.20v3.6h-3.20zM426.15 772.00h3.20v3.6h-3.20z M433.65 706.40h3.20v3.6h-3.20zM433.65 772.00h3.20v3.6h-3.20z M441.15 706.40h3.20v3.6h-3.20zM441.15 772.00h3.20v3.6h-3.20z M448.65 706.40h3.20v3.6h-3.20zM448.65 772.00h3.20v3.6h-3.20z M456.15 706.40h3.20v3.6h-3.20zM456.15 772.00h3.20v3.6h-3.20z M463.65 706.40h3.20v3.6h-3.20zM463.65 772.00h3.20v3.6h-3.20z M471.15 706.40h3.20v3.6h-3.20zM471.15 772.00h3.20v3.6h-3.20z M478.65 706.40h3.20v3.6h-3.20zM478.65 772.00h3.20v3.6h-3.20z M486.15 706.40h3.20v3.6h-3.20zM486.15 772.00h3.20v3.6h-3.20z M493.65 706.40h3.20v3.6h-3.20zM493.65 772.00h3.20v3.6h-3.20z M501.15 706.40h3.20v3.6h-3.20zM501.15 772.00h3.20v3.6h-3.20z M508.65 706.40h3.20v3.6h-3.20zM508.65 772.00h3.20v3.6h-3.20z M516.15 706.40h3.20v3.6h-3.20zM516.15 772.00h3.20v3.6h-3.20z M523.65 706.40h3.20v3.6h-3.20zM523.65 772.00h3.20v3.6h-3.20z M531.15 706.40h3.20v3.6h-3.20zM531.15 772.00h3.20v3.6h-3.20z M538.65 706.40h3.20v3.6h-3.20zM538.65 772.00h3.20v3.6h-3.20z M546.15 706.40h3.20v3.6h-3.20zM546.15 772.00h3.20v3.6h-3.20z M553.65 706.40h3.20v3.6h-3.20zM553.65 772.00h3.20v3.6h-3.20z M561.15 706.40h3.20v3.6h-3.20zM561.15 772.00h3.20v3.6h-3.20z M568.65 706.40h3.20v3.6h-3.20zM568.65 772.00h3.20v3.6h-3.20z"/>
   <rect x="416.0" y="710.0" width="166.0" height="62.0" rx="3" fill="url(#ulaBody)" stroke="#d4a843" stroke-width="1.5"/>

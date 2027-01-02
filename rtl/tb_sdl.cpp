@@ -1,8 +1,8 @@
 // tb_sdl.cpp - interactive SDL2 window, PS/2 keyboard, 5-wire quadrature
 // mouse, floppy throttle and stdio UART harness for soc.v.
 //
-//   tb_sdl [--rom] [--scale N] [--mhz MHZ] [--disk KBPS] [--selftest]
-//          IMAGE.hex DISKS
+//   tb_sdl [--rom] [--scale N] [--mhz MHZ] [--disk KBPS] [--raw-crt]
+//          [--phosphor digital|p39|p4|p3] [--selftest] IMAGE.hex DISKS
 //
 // Reconstructs the monochrome CRT raster from hf_video.v's scanout reads and
 // vsync pulses, translates SDL keyboard scancodes into 11-bit PS/2 Set-2
@@ -28,6 +28,8 @@ typedef Vsoc TopSoc;
 #define CLK_DIV 1
 #endif
 
+#include <algorithm>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -64,7 +66,69 @@ static const int LOGW = (W == 64 ? 6 : W == 32 ? 5 : 4);
 static const size_t CELLS = (size_t)1 << AB;
 static const size_t MEM_BYTES = CELLS * (W / 8);
 static const size_t DISP_CELLS = (size_t)DISP_W * DISP_H / W;
+static const int CRT_W = DISP_W * 2;
+static const int CRT_H = DISP_H * 2;
 static const size_t KROM_LIMIT = 4096;
+
+enum PhosphorMode {
+    PHOS_DIGITAL = 0,
+    PHOS_P39     = 1,
+    PHOS_P4      = 2,
+    PHOS_P3      = 3
+};
+
+static const char *phosphor_name(PhosphorMode pm) {
+    switch (pm) {
+        case PHOS_P39: return "P39 green CRT";
+        case PHOS_P4:  return "P4 white CRT";
+        case PHOS_P3:  return "P3 amber CRT";
+        default:       return "digital";
+    }
+}
+
+struct CrtLut {
+    uint32_t lut[4][256];
+    float vig_x[CRT_W];
+    float vig_y[CRT_H];
+
+    CrtLut() {
+        for (int x = 0; x < CRT_W; x++) {
+            float u = (2.0f * (float)x / (float)(CRT_W - 1)) - 1.0f;
+            vig_x[x] = 1.0f - 0.055f * u * u;
+        }
+        for (int y = 0; y < CRT_H; y++) {
+            float v = (2.0f * (float)y / (float)(CRT_H - 1)) - 1.0f;
+            vig_y[y] = 1.0f - 0.055f * v * v;
+        }
+        for (int i = 0; i < 256; i++) {
+            float t = (float)i / 255.0f;
+            // P39 long-persistence green phosphor applies a saturation knee.
+            float g39 = t * (2.0f - t);
+            uint32_t r1 = (uint32_t)std::min(255.0f, 6.0f  + 52.0f  * std::pow(g39, 1.5f));
+            uint32_t g1 = (uint32_t)std::min(255.0f, 16.0f + 236.0f * g39);
+            uint32_t b1 = (uint32_t)std::min(255.0f, 9.0f  + 96.0f  * std::pow(g39, 1.3f));
+            lut[PHOS_P39][i] = 0xFF000000u | (r1 << 16) | (g1 << 8) | b1;
+
+            // P4 paper-white phosphor emits warm white light over dark glass.
+            float gp4 = std::pow(t, 0.88f);
+            uint32_t r2 = (uint32_t)std::min(255.0f, 16.0f + 226.0f * gp4);
+            uint32_t g2 = (uint32_t)std::min(255.0f, 18.0f + 229.0f * gp4);
+            uint32_t b2 = (uint32_t)std::min(255.0f, 22.0f + 231.0f * gp4);
+            lut[PHOS_P4][i] = 0xFF000000u | (r2 << 16) | (g2 << 8) | b2;
+
+            // P3 amber phosphor maps excitation energy to warm amber light.
+            float gp3 = t * (1.85f - 0.85f * t);
+            uint32_t r3 = (uint32_t)std::min(255.0f, 18.0f + 237.0f * gp3);
+            uint32_t g3 = (uint32_t)std::min(255.0f, 10.0f + 170.0f * std::pow(gp3, 1.12f));
+            uint32_t b3 = (uint32_t)std::min(255.0f, 3.0f  + 28.0f  * std::pow(gp3, 1.8f));
+            lut[PHOS_P3][i] = 0xFF000000u | (r3 << 16) | (g3 << 8) | b3;
+
+            uint32_t d = (i >= 128) ? 255u : 0u;
+            lut[PHOS_DIGITAL][i] = 0xFF000000u | (d << 16) | (d << 8) | d;
+        }
+    }
+};
+static const CrtLut g_crt_lut;
 static const size_t DISK_BLOCK = 1024;
 
 static volatile sig_atomic_t g_quit = 0;
@@ -239,11 +303,17 @@ struct SdlMachine {
     std::vector<uint32_t> scan_fb;
     std::vector<uint32_t> crt_fb;
     std::vector<uint32_t> shown_fb;
+    std::vector<uint32_t> render_fb;
+    std::vector<float>    phos_energy;
+    std::vector<float>    beam_buf;
+    PhosphorMode phosphor = PHOS_DIGITAL;
+    bool phos_primed = false;
     bool raw_crt = false;
     bool frame_ready = false;
     bool disp_dirty = false;
     bool disp_written_in_frame = false;
     bool quiescent_frame_seen = false;
+    int  quiescent_fields = 0;
     bool vsync_rose = false;
     uint64_t last_latch_cycle = 0;
     uint64_t frames_scanned = 0;
@@ -251,12 +321,20 @@ struct SdlMachine {
     uint64_t scan_mismatches = 0;
     int crt_row = 0;
     int crt_col = 0;
+    int crt_lines_in_field = 0;
+    int crt_field = 0;
+    int crt_completed_field = 0;
+    bool crt_interlaced = false;
+    int hs_dots = 0;
     bool crt_in_row = false;
 
     SdlMachine()
         : scan_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu),
           crt_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu),
-          shown_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu) {
+          shown_fb((size_t)DISP_W * DISP_H, 0xFFFFFFFFu),
+          render_fb((size_t)CRT_W * CRT_H, 0xFFFFFFFFu),
+          phos_energy((size_t)DISP_H * CRT_W, 0.0f),
+          beam_buf((size_t)DISP_H * CRT_W, 0.0f) {
         top.ps2_clk = 1;
         top.ps2_data = 1;
         top.mx_a = 0;  top.mx_b = 0;
@@ -346,6 +424,12 @@ struct SdlMachine {
         cycles = 0;
         crt_row = 0;
         crt_col = 0;
+        crt_lines_in_field = 0;
+        crt_field = 0;
+        crt_completed_field = 0;
+        crt_interlaced = false;
+        hs_dots = 0;
+        quiescent_fields = 0;
         crt_in_row = false;
     }
 
@@ -545,6 +629,7 @@ struct SdlMachine {
         bool we_now      = top.rootp->SOC_SYM(we) != 0;
         size_t waddr_now = (size_t)top.rootp->SOC_SYM(waddr) & (CELLS - 1);
         int  vs_prev     = top.vsync;
+        int  hs_prev     = top.hsync;
 #ifdef TOP_ULA
         bool polled      = top.rootp->soc_ula__DOT__key_polled != 0;
 #else
@@ -597,6 +682,14 @@ struct SdlMachine {
         }
 
 #ifdef TOP_ULA
+        if (!hs_prev && top.hsync) {
+            if (hs_dots > 800) crt_interlaced = true;
+            hs_dots = 1;
+        } else {
+            hs_dots++;
+        }
+        if ((int)top.csync_n != (int)(!(top.hsync ^ top.vsync))) scan_mismatches++;
+
         if (top.vde) {
             if (!crt_in_row) { crt_in_row = true; crt_col = 0; }
             if (crt_row < DISP_H && crt_col < DISP_W)
@@ -606,20 +699,35 @@ struct SdlMachine {
         } else if (crt_in_row) {
             crt_in_row = false;
             if (crt_col != DISP_W) scan_mismatches++;
-            crt_row++;
+            crt_lines_in_field++;
+            crt_row += crt_interlaced ? 2 : 1;
         }
         vsync_rose = (!vs_prev && top.vsync);
         if (vsync_rose) {
-            if (frames_scanned > 0 && crt_row != DISP_H) scan_mismatches++;
-            crt_row = 0;
+            bool odd_vs = (top.hsync != 0);
+            if (odd_vs) crt_interlaced = true;
+            int want_lines = crt_interlaced ? (DISP_H / 2) : DISP_H;
+            if (frames_scanned > 0 && crt_lines_in_field != want_lines) scan_mismatches++;
+            crt_completed_field = crt_field;
+            crt_field = odd_vs ? 1 : 0;
+            crt_row = crt_field;
+            crt_lines_in_field = 0;
             crt_in_row = false;
             crt_fb = scan_fb;
             frames_scanned++;
-            quiescent_frame_seen = !disp_written_in_frame;
+            if (disp_written_in_frame) quiescent_fields = 0;
+            else                       quiescent_fields++;
+            quiescent_frame_seen = (quiescent_fields >= (crt_interlaced ? 2 : 1));
             disp_written_in_frame = false;
+            if (!raw_crt && disp_dirty && quiescent_fields >= (crt_interlaced ? 4 : 2)) {
+                shown_fb = crt_fb;
+                disp_dirty = false;
+                frame_ready = true;
+            }
             if (raw_crt) frame_ready = true;
         }
 #else
+        (void)hs_prev;
         if (vreq_now && vy_now >= 0 && vy_now < DISP_H && col_now >= 0 && col_now < (DISP_W / W)) {
             uint64_t word = (uint64_t)top.rootp->soc__DOT__vdata;
             if (word != expected_vword) scan_mismatches++;
@@ -632,17 +740,119 @@ struct SdlMachine {
         if (vsync_rose) {
             crt_fb = scan_fb;
             frames_scanned++;
+            if (disp_written_in_frame) quiescent_fields = 0;
+            else                       quiescent_fields++;
             quiescent_frame_seen = !disp_written_in_frame;
             disp_written_in_frame = false;
+            if (!raw_crt && disp_dirty && quiescent_fields >= 2) {
+                shown_fb = crt_fb;
+                disp_dirty = false;
+                frame_ready = true;
+            }
             if (raw_crt) frame_ready = true;
         }
 #endif
-        if (!raw_crt && polled && disp_dirty && (cycles - last_latch_cycle >= sim_hz / 256)) {
+        if (!raw_crt && polled && disp_dirty &&
+            (cycles - last_latch_cycle >= sim_hz / 256)) {
             last_latch_cycle = cycles;
             disp_dirty = false;
             latch_coherent();
             frame_ready = true;
         }
+    }
+
+    // excite_phosphor steps one 59.94 Hz wall-clock CRT field across the 2x
+    // oversampled phosphor array with a 1-pole RS-170 video amplifier filter
+    // (alpha=0.68), time-integrated per-field persistence (P39: 0.955, P3:
+    // 0.86, P4: 0.76) and vertical Gaussian electron-beam spot wings (0.18) on
+    // adjacent 525i interlace scanlines.
+    void excite_phosphor(const uint32_t *src_fb, bool interlaced, int field_parity) {
+        const float decay = (phosphor == PHOS_P39) ? 0.955f :
+                            (phosphor == PHOS_P3)  ? 0.86f  : 0.76f;
+        const float alpha = 0.68f;
+        const bool do_interlace = interlaced && phos_primed;
+        for (int y = 0; y < DISP_H; y++) {
+            if (do_interlace && ((y & 1) != field_parity)) continue;
+            float *erow = &phos_energy[(size_t)y * CRT_W];
+            float *brow = &beam_buf[(size_t)y * CRT_W];
+            const uint32_t *srow = &src_fb[(size_t)y * DISP_W];
+            float rc = (srow[0] == 0xFFFFFFFFu) ? 1.0f : 0.0f;
+            for (int x = 0; x < DISP_W; x++) {
+                float beam = (srow[x] == 0xFFFFFFFFu) ? 1.0f : 0.0f;
+                rc += alpha * (beam - rc);
+                brow[2 * x] = rc;
+                float d0 = erow[2 * x] * decay;
+                erow[2 * x] = (rc > d0) ? rc : d0;
+                rc += alpha * (beam - rc);
+                brow[2 * x + 1] = rc;
+                float d1 = erow[2 * x + 1] * decay;
+                erow[2 * x + 1] = (rc > d1) ? rc : d1;
+            }
+        }
+        if (do_interlace) {
+            for (int y = (field_parity ^ 1); y < DISP_H; y += 2) {
+                float *erow = &phos_energy[(size_t)y * CRT_W];
+                const float *ba = (y > 0)          ? &beam_buf[(size_t)(y - 1) * CRT_W] : nullptr;
+                const float *bb = (y + 1 < DISP_H) ? &beam_buf[(size_t)(y + 1) * CRT_W] : nullptr;
+                if (ba && bb) {
+                    for (int x2 = 0; x2 < CRT_W; x2++) {
+                        float d = erow[x2] * decay;
+                        float w = 0.18f * (ba[x2] + bb[x2]);
+                        erow[x2] = (w > d) ? w : d;
+                    }
+                } else {
+                    const float *bn = ba ? ba : bb;
+                    for (int x2 = 0; x2 < CRT_W; x2++) {
+                        float d = erow[x2] * decay;
+                        float w = 0.18f * bn[x2];
+                        erow[x2] = (w > d) ? w : d;
+                    }
+                }
+            }
+        }
+        phos_primed = true;
+    }
+
+    const uint32_t *build_present_texture() {
+        if (phosphor == PHOS_DIGITAL) {
+            const uint32_t *src = raw_crt ? crt_fb.data() : shown_fb.data();
+            for (int y = 0; y < DISP_H; y++) {
+                const uint32_t *srow = &src[(size_t)y * DISP_W];
+                uint32_t *d0 = &render_fb[(size_t)(2 * y) * CRT_W];
+                uint32_t *d1 = &render_fb[(size_t)(2 * y + 1) * CRT_W];
+                for (int x = 0; x < DISP_W; x++) {
+                    uint32_t px = srow[x];
+                    d0[2 * x] = px;  d0[2 * x + 1] = px;
+                    d1[2 * x] = px;  d1[2 * x + 1] = px;
+                }
+            }
+            return render_fb.data();
+        }
+
+        if (!phos_primed)
+            excite_phosphor(raw_crt ? crt_fb.data() : shown_fb.data(), false, 0);
+
+        const uint32_t *pal = g_crt_lut.lut[(int)phosphor];
+        for (int y = 0; y < DISP_H; y++) {
+            const float *e0 = &phos_energy[(size_t)y * CRT_W];
+            const float *e1 = &phos_energy[(size_t)((y + 1 < DISP_H) ? (y + 1) : y) * CRT_W];
+            uint32_t *d0 = &render_fb[(size_t)(2 * y) * CRT_W];
+            uint32_t *d1 = &render_fb[(size_t)(2 * y + 1) * CRT_W];
+            float vy0 = g_crt_lut.vig_y[2 * y];
+            float vy1 = g_crt_lut.vig_y[2 * y + 1];
+            for (int x2 = 0; x2 < CRT_W; x2++) {
+                float vx = g_crt_lut.vig_x[x2];
+                float c0 = e0[x2] * vy0 * vx;
+                float gap = 0.86f * (0.50f * e0[x2] + 0.50f * e1[x2]) * vy1 * vx;
+                int idx0 = (int)(c0 * 255.0f + 0.5f);
+                int idx1 = (int)(gap * 255.0f + 0.5f);
+                if (idx0 < 0) idx0 = 0; else if (idx0 > 255) idx0 = 255;
+                if (idx1 < 0) idx1 = 0; else if (idx1 > 255) idx1 = 255;
+                d0[x2] = pal[idx0];
+                d1[x2] = pal[idx1];
+            }
+        }
+        return render_fb.data();
     }
 
     void latch_coherent() {
@@ -684,27 +894,37 @@ static void map_window_xy(SDL_Window *win, int wx, int wy, int &lx, int &ly) {
     ly = (wy * DISP_H) / wh;
 }
 
-static void update_window_title(SDL_Window *win, double mhz, bool rom_only, bool raw_crt) {
-    char title[160];
+static void update_window_title(SDL_Window *win, const SdlMachine &m, double mhz, bool rom_only) {
+    char title[192];
 #ifdef TOP_ULA
-    const char *kind = "hexaforth 1979 ULA";
+    const char *kind = m.crt_interlaced ? "hexaforth 1979 ULA RS-170 525i" : "hexaforth 1979 ULA";
 #else
     const char *kind = "hexaforth Verilog";
 #endif
+    char phos_tag[48] = "";
+    if (m.phosphor != PHOS_DIGITAL)
+        snprintf(phos_tag, sizeof phos_tag, ", %s [F11]", phosphor_name(m.phosphor));
     if (mhz > 0.0)
-        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, %.3g MHz%s%s)",
+        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, %.3g MHz%s%s%s)",
                  kind, W, DISP_W, DISP_H, mhz,
                  rom_only ? ", ROM boot" : "",
-                 raw_crt ? ", raw CRT [F12]" : "");
+                 phos_tag,
+                 m.raw_crt ? ", raw CRT [F12]" : "");
     else
-        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, unthrottled%s%s)",
+        snprintf(title, sizeof title, "%s (%d-bit, %dx%d, unthrottled%s%s%s)",
                  kind, W, DISP_W, DISP_H,
                  rom_only ? ", ROM boot" : "",
-                 raw_crt ? ", raw CRT [F12]" : "");
+                 phos_tag,
+                 m.raw_crt ? ", raw CRT [F12]" : "");
     SDL_SetWindowTitle(win, title);
 }
 
-static void handle_sdl_events(SdlMachine &m, SDL_Window *win, double mhz, bool rom_only) {
+static void apply_texture_scale_mode(SDL_Texture *tex, PhosphorMode pm) {
+    if (!tex) return;
+    SDL_SetTextureScaleMode(tex, (pm == PHOS_DIGITAL) ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+}
+
+static void handle_sdl_events(SdlMachine &m, SDL_Window *win, SDL_Texture *tex, double mhz, bool rom_only) {
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         switch (ev.type) {
@@ -712,6 +932,18 @@ static void handle_sdl_events(SdlMachine &m, SDL_Window *win, double mhz, bool r
                 g_quit = 1;
                 break;
             case SDL_KEYDOWN:
+                if (ev.key.keysym.scancode == SDL_SCANCODE_F11 && !ev.key.repeat) {
+                    m.phosphor = (PhosphorMode)(((int)m.phosphor + 1) & 3);
+                    m.phos_primed = false;
+                    apply_texture_scale_mode(tex, m.phosphor);
+                    if (!m.raw_crt) {
+                        m.latch_coherent();
+                        m.disp_dirty = false;
+                    }
+                    m.frame_ready = true;
+                    update_window_title(win, m, mhz, rom_only);
+                    break;
+                }
                 if (ev.key.keysym.scancode == SDL_SCANCODE_F12 && !ev.key.repeat) {
                     m.raw_crt = !m.raw_crt;
                     if (!m.raw_crt) {
@@ -719,13 +951,14 @@ static void handle_sdl_events(SdlMachine &m, SDL_Window *win, double mhz, bool r
                         m.disp_dirty = false;
                     }
                     m.frame_ready = true;
-                    update_window_title(win, mhz, rom_only, m.raw_crt);
+                    update_window_title(win, m, mhz, rom_only);
                     break;
                 }
                 m.enqueue_key(ev.key.keysym.scancode, true, ev.key.repeat != 0);
                 break;
             case SDL_KEYUP:
-                if (ev.key.keysym.scancode == SDL_SCANCODE_F12) break;
+                if (ev.key.keysym.scancode == SDL_SCANCODE_F11 ||
+                    ev.key.keysym.scancode == SDL_SCANCODE_F12) break;
                 m.enqueue_key(ev.key.keysym.scancode, false, false);
                 break;
             case SDL_MOUSEMOTION: {
@@ -791,6 +1024,7 @@ int main(int argc, char **argv) {
     bool rom_only = false;
     bool selftest = false;
     bool raw_crt = false;
+    PhosphorMode phosphor = PHOS_DIGITAL;
     int scale = 1;
     double mhz = (double)MSEC / 1000.0;
     double disk_kbps = 40.0;
@@ -806,6 +1040,17 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[argi], "--raw-crt")) {
             raw_crt = true;
             argi++;
+        } else if (!strcmp(argv[argi], "--phosphor") && argi + 1 < argc) {
+            const char *pm = argv[argi + 1];
+            if (!strcmp(pm, "p39") || !strcmp(pm, "green"))        phosphor = PHOS_P39;
+            else if (!strcmp(pm, "p4") || !strcmp(pm, "white"))    phosphor = PHOS_P4;
+            else if (!strcmp(pm, "p3") || !strcmp(pm, "amber"))    phosphor = PHOS_P3;
+            else if (!strcmp(pm, "digital") || !strcmp(pm, "off")) phosphor = PHOS_DIGITAL;
+            else {
+                fprintf(stderr, "unknown phosphor mode: %s (use digital, p39, p4 or p3)\n", pm);
+                return 2;
+            }
+            argi += 2;
         } else if (!strcmp(argv[argi], "--scale") && argi + 1 < argc) {
             scale = atoi(argv[argi + 1]);
             if (scale < 1) scale = 1;
@@ -831,6 +1076,7 @@ int main(int argc, char **argv) {
 
     SdlMachine *m = new SdlMachine;
     m->raw_crt = raw_crt;
+    m->phosphor = phosphor;
     if (selftest) m->echo_stdout = false;
     if (mhz > 0.0) m->sim_hz = (uint64_t)(mhz * 1000000.0 * (double)CLK_DIV);
     if (disk_kbps > 0.0) m->disk_word_rate = (uint64_t)(disk_kbps * 512.0);
@@ -854,7 +1100,7 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 2;
     }
-    update_window_title(win, mhz, rom_only, raw_crt);
+    update_window_title(win, *m, mhz, rom_only);
 
     SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
@@ -864,10 +1110,10 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 2;
     }
-    SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+    SDL_SetRenderDrawColor(ren, 16, 20, 24, 255);
 
     SDL_Texture *tex = SDL_CreateTexture(
-        ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, DISP_W, DISP_H);
+        ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, CRT_W, CRT_H);
     if (!tex) {
         fprintf(stderr, "SDL_CreateTexture failed: %s\n", SDL_GetError());
         SDL_DestroyRenderer(ren);
@@ -875,8 +1121,9 @@ int main(int argc, char **argv) {
         SDL_Quit();
         return 2;
     }
+    apply_texture_scale_mode(tex, m->phosphor);
     SDL_ShowCursor(SDL_DISABLE);
-    SDL_UpdateTexture(tex, nullptr, m->shown_fb.data(), DISP_W * (int)sizeof(uint32_t));
+    SDL_UpdateTexture(tex, nullptr, m->build_present_texture(), CRT_W * (int)sizeof(uint32_t));
     SDL_RenderClear(ren);
     SDL_RenderCopy(ren, tex, nullptr, nullptr);
     SDL_RenderPresent(ren);
@@ -913,19 +1160,24 @@ int main(int argc, char **argv) {
         const uint64_t settle_min      = 0;
 #endif
         while (!g_quit && !m->top.halted && m->cycles < max_self_cycles) {
+            const uint64_t need_frames = m->crt_interlaced ? 4 : 3;
             for (int i = 0; i < 4000 * CLK_DIV && !m->top.halted; i++) {
                 m->step();
                 if (phase == 1 && m->vsync_rose &&
-                    m->frames_scanned >= phase_frames + 3 &&
+                    m->frames_scanned >= phase_frames + need_frames &&
                     m->cycles - phase_at >= settle_min &&
                     (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull * CLK_DIV))
                     break;
             }
-            handle_sdl_events(*m, win, mhz, rom_only);
+            handle_sdl_events(*m, win, tex, mhz, rom_only);
             if (m->frame_ready) {
                 m->frame_ready = false;
-                const uint32_t *src = m->raw_crt ? m->crt_fb.data() : m->shown_fb.data();
-                SDL_UpdateTexture(tex, nullptr, src, DISP_W * (int)sizeof(uint32_t));
+                if (m->phosphor != PHOS_DIGITAL) {
+                    const uint32_t *beam_src = m->raw_crt ? m->crt_fb.data() : m->shown_fb.data();
+                    m->excite_phosphor(beam_src, m->crt_interlaced, (int)(m->frames_scanned & 1u));
+                }
+                const uint32_t *src = m->build_present_texture();
+                SDL_UpdateTexture(tex, nullptr, src, CRT_W * (int)sizeof(uint32_t));
                 SDL_RenderClear(ren);
                 SDL_RenderCopy(ren, tex, nullptr, nullptr);
                 SDL_RenderPresent(ren);
@@ -941,7 +1193,7 @@ int main(int argc, char **argv) {
                 phase_at = m->cycles;
                 phase_frames = m->frames_scanned;
             } else if (phase == 1 && m->vsync_rose &&
-                       m->frames_scanned >= phase_frames + 3 &&
+                       m->frames_scanned >= phase_frames + need_frames &&
                        m->cycles - phase_at >= settle_min &&
                        (m->quiescent_frame_seen || m->cycles - phase_at >= 30000000ull * CLK_DIV)) {
                 m->latch_coherent();
@@ -958,6 +1210,15 @@ int main(int argc, char **argv) {
                     }
                 }
                 mismatch += (long)m->scan_mismatches;
+                if (m->phosphor != PHOS_DIGITAL) {
+                    m->excite_phosphor(m->shown_fb.data(), m->crt_interlaced, 0);
+                    m->excite_phosphor(m->shown_fb.data(), m->crt_interlaced, 1);
+                    const uint32_t *ptex = m->build_present_texture();
+                    long green_lit = 0;
+                    for (size_t i = 0; i < (size_t)CRT_W * CRT_H; i++)
+                        if (((ptex[i] >> 8) & 0xffu) > 80u) green_lit++;
+                    if (green_lit < 10000) mismatch++;
+                }
                 snap = m->crt_fb;
                 // Open the menu bar at (20, 8) via synthetic SDL mouse events.
                 push_mouse_click(20, 8, scale);
@@ -965,7 +1226,7 @@ int main(int argc, char **argv) {
                 phase_at = m->cycles;
                 phase_frames = m->frames_scanned;
             } else if (phase == 2 && m->cycles - phase_at >= click_wait &&
-                       m->frames_scanned >= phase_frames + 3) {
+                       m->frames_scanned >= phase_frames + need_frames) {
                 for (size_t i = 0; i < m->crt_fb.size(); i++)
                     if (m->crt_fb[i] != snap[i]) moved_px++;
                 push_sdl_key(SDL_SCANCODE_LCTRL, true);
@@ -1013,7 +1274,8 @@ int main(int argc, char **argv) {
     }
 
     // 256-cycle fine-grained governor (matching baremetal/hexaforth.S -DIPS),
-    // polling events and presenting frames at most 60 times a second.
+    // polling input every 2 ms and sweeping the CRT phosphor at a wall-clock
+    // 59.94 Hz field rate independent of host Verilator simulation throughput.
     const uint64_t perf_hz = SDL_GetPerformanceFrequency();
     const uint64_t gov_cycles = 256ull * CLK_DIV;
     const double gov_ticks_f = (mhz > 0.0)
@@ -1021,9 +1283,11 @@ int main(int argc, char **argv) {
         : 0.0;
     double next_tick_f = (double)SDL_GetPerformanceCounter();
     uint64_t last_poll_tick = SDL_GetPerformanceCounter();
-    uint64_t last_present_tick = last_poll_tick;
-    const uint64_t poll_interval = perf_hz / 500;       // 2 ms input poll
-    const uint64_t present_interval = perf_hz / 60;     // 60 Hz display upload cap
+    uint64_t next_crt_tick = last_poll_tick;
+    int display_field = 0;
+    bool prev_interlaced = m->crt_interlaced;
+    const uint64_t poll_interval = perf_hz / 500;
+    const uint64_t crt_field_ticks = (perf_hz * 1001ull) / 60000ull;
 
     while (!g_quit && !m->top.halted) {
         for (uint64_t i = 0; i < gov_cycles && !m->top.halted; i++)
@@ -1048,18 +1312,36 @@ int main(int argc, char **argv) {
         uint64_t now = SDL_GetPerformanceCounter();
         if (now - last_poll_tick >= poll_interval) {
             last_poll_tick = now;
-            handle_sdl_events(*m, win, mhz, rom_only);
+            handle_sdl_events(*m, win, tex, mhz, rom_only);
             poll_stdin(*m);
         }
 
-        if (m->frame_ready && (now - last_present_tick >= present_interval)) {
-            m->frame_ready = false;
-            last_present_tick = now;
-            const uint32_t *src = m->raw_crt ? m->crt_fb.data() : m->shown_fb.data();
-            SDL_UpdateTexture(tex, nullptr, src, DISP_W * (int)sizeof(uint32_t));
-            SDL_RenderClear(ren);
-            SDL_RenderCopy(ren, tex, nullptr, nullptr);
-            SDL_RenderPresent(ren);
+        if (now >= next_crt_tick) {
+            next_crt_tick += crt_field_ticks;
+            if (now >= next_crt_tick + crt_field_ticks)
+                next_crt_tick = now + crt_field_ticks;
+            if (prev_interlaced != m->crt_interlaced) {
+                prev_interlaced = m->crt_interlaced;
+                update_window_title(win, *m, mhz, rom_only);
+            }
+            bool do_present = false;
+            if (m->phosphor != PHOS_DIGITAL) {
+                const uint32_t *beam_src = m->raw_crt ? m->crt_fb.data() : m->shown_fb.data();
+                m->excite_phosphor(beam_src, m->crt_interlaced, display_field);
+                display_field ^= 1;
+                m->frame_ready = false;
+                do_present = true;
+            } else if (m->frame_ready) {
+                m->frame_ready = false;
+                do_present = true;
+            }
+            if (do_present) {
+                const uint32_t *src = m->build_present_texture();
+                SDL_UpdateTexture(tex, nullptr, src, CRT_W * (int)sizeof(uint32_t));
+                SDL_RenderClear(ren);
+                SDL_RenderCopy(ren, tex, nullptr, nullptr);
+                SDL_RenderPresent(ren);
+            }
         }
     }
 

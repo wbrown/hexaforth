@@ -553,7 +553,7 @@ int main(int argc, char* argv[]) {
 
     draw_zone(f, &lc, 408.0, 102.0, 348.0, 122.0, "ALE LATCHES & 4KB FORTH ROM (3 × 74S373 + 2 × 2716)");
     draw_zone(f, &lc, 408.0, 232.0, 348.0, 294.0, "SPLIT 64KB+64KB DRAM & VRAM (64 × MK4116-2 + LS245)");
-    draw_zone(f, &lc, 408.0, 534.0, 348.0, 134.0, "CRT VIDEO & CLOCK ULA (15.6672 MHz -> 60.15 Hz)");
+    draw_zone(f, &lc, 408.0, 534.0, 348.0, 134.0, "CRT VIDEO & CLOCK ULA (370p60 TTL / RS-170 525i)");
     draw_zone(f, &lc, 408.0, 678.0, 348.0, 138.0, "2-BIT PARCEL RING HOST ULA & 2114A FIFO (STATION 0)");
 
     // Central AD[15:0] (gold) and CTL[10:0] (cyan) PCB bus spines.
@@ -670,31 +670,31 @@ int main(int argc, char* argv[]) {
     draw_dip(f, &lc, 0, 696.0, 442.0, 50.6, 46.0, 20, 0, 0, "74LS244", "$E1/$E2", "key?/ms", "MAIN_LS244_MS");
     draw_zone_note(f, &lc, 408.0, 348.0, 513.0, "32 Fast ($0..$7FFF) + 32 VRAM ($8000+) MK4116-2 • 3.92 MHz");
 
-    // Zone 3 top: ULA-VIDEO + 15.6672 MHz metal crystal can + CRT video header.
+    // Zone 3 top: ULA-VIDEO + 15.6672 / 14.31818 MHz crystal can + TTL/BNC video header.
     {
         char g_lbl[48];
         snprintf(g_lbl, sizeof(g_lbl), "%ld gates • %ld FFs • %ldp", vid.gates, vid.flops, vid.pins);
         draw_dip(f, &lc, 0, 416.0, 566.0, 166.0, 62.0, 40, 1, 0,
-                 "U6 • ULA-VIDEO", "VD[15:0], VA[6:0], LREF#", g_lbl, "MAIN_ULA_VIDEO");
+                 "U6 • ULA-VIDEO", "VD[15:0], LREF#, NTSC", g_lbl, "MAIN_ULA_VIDEO");
 
         add_box(&lc, 0, 594.0, 573.0, 92.0, 48.0, "MAIN_XTAL");
         fprintf(f, "  <rect x=\"594\" y=\"573\" width=\"92\" height=\"48\" rx=\"12\" fill=\"url(#xtalGrad)\" stroke=\"#5c6975\" stroke-width=\"1.5\"/>\n");
         fprintf(f, "  <rect x=\"599\" y=\"578\" width=\"82\" height=\"38\" rx=\"9\" fill=\"none\" stroke=\"#ffffff\" stroke-opacity=\"0.45\" stroke-width=\"0.9\"/>\n");
         fprintf(f, "  <text x=\"640\" y=\"594\" text-anchor=\"middle\" fill=\"#111820\" "
-                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"9.5\" font-weight=\"700\">15.6672 MHz</text>\n");
+                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"9.2\" font-weight=\"700\">15.67 / 14.32</text>\n");
         fprintf(f, "  <text x=\"640\" y=\"608\" text-anchor=\"middle\" fill=\"#253240\" "
-                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"8.3\" font-weight=\"600\">Y1 CRYSTAL</text>\n");
+                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"8.3\" font-weight=\"600\">MHz Y1 XTAL</text>\n");
 
         add_box(&lc, 0, 698.0, 564.0, 50.0, 66.0, "MAIN_CRT_HDR");
         fprintf(f, "  <rect x=\"698\" y=\"564\" width=\"50\" height=\"66\" rx=\"3\" fill=\"#1d2228\" stroke=\"#d4a843\" stroke-width=\"1.3\"/>\n");
         fprintf(f, "  <text x=\"723\" y=\"588\" text-anchor=\"middle\" fill=\"#ffe08a\" "
-                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"8.8\" font-weight=\"700\">CRT</text>\n");
+                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"8.4\" font-weight=\"700\">CRT/BNC</text>\n");
         fprintf(f, "  <text x=\"723\" y=\"602\" text-anchor=\"middle\" fill=\"#c8d4e0\" "
-                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.8\">HS/VS</text>\n");
+                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.8\">TTL/75Ω</text>\n");
         fprintf(f, "  <text x=\"723\" y=\"615\" text-anchor=\"middle\" fill=\"#8ee3c8\" "
-                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.8\">60.15Hz</text>\n");
+                   "font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\" font-size=\"7.6\">60p/525i</text>\n");
 
-        draw_zone_note(f, &lc, 408.0, 348.0, 656.0, "512 × 342 Scanout on VD[15:0] ($8000+) + HBLANK LREF#");
+        draw_zone_note(f, &lc, 408.0, 348.0, 656.0, "512×342 on VD[15:0]: 60.15Hz TTL or 525i RS-170 CSYNC#");
     }
 
     // Zone 3 bottom: ULA-RING-HOST + 2114A Event FIFO + 74LS393/138 + 10-pin Ring IDC port.

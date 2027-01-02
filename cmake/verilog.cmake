@@ -427,7 +427,7 @@ verilog_ring_boot(ring-16 16 1)
 # transparent address latch, single-port 128KB main memory, <1,000-gate 40-pin
 # CRT Video ULA (rtl/ula_video.v), <1,000-gate 40-pin 2-Bit Parcel Ring Host
 # ULA (rtl/ula_ring_host.v), and <1,000-gate 8-bit peripheral stations.
-function(verilog_ula_video TAG DIV_VAL MSEC_VAL ILV_VAL SPLIT_VAL)
+function(verilog_ula_video TAG DIV_VAL MSEC_VAL ILV_VAL SPLIT_VAL NTSC_VAL)
     if(NOT 16 IN_LIST MACHINES)
         return()
     endif()
@@ -441,7 +441,7 @@ function(verilog_ula_video TAG DIV_VAL MSEC_VAL ILV_VAL SPLIT_VAL)
             COMMAND           memimage ${NUC} ${B} 16
             COMMAND           hexaforth ${NUC} ${BUILD}/16/disk.img ${B}/vm.mem < ${RTL}/video.fs > ${B}/vm.out 2>&1
             COMMAND           ${VERILATED} ${TOLD} --cc ${SOC_ULA_VERILOG} --top-module soc_ula
-                                -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GBANK_ILV=${ILV_VAL} -GSPLIT_VRAM=${SPLIT_VAL} -GMSEC=${MSEC_VAL} -GINPUT=0
+                                -GAB=16 -GLAT=1 -GDIV=${DIV_VAL} -GBANK_ILV=${ILV_VAL} -GSPLIT_VRAM=${SPLIT_VAL} -GNTSC=${NTSC_VAL} -GMSEC=${MSEC_VAL} -GINPUT=0
                                 "-GINIT=\"${B}/mem.hex\"" "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
                                 --exe ${RTL}/tb_soc.cpp --Mdir ${B}/soc -o ../tb_soc --build -j 4 > ${B}/tb_soc.log 2>&1
             WORKING_DIRECTORY ${RTL}
@@ -456,11 +456,12 @@ function(verilog_ula_video TAG DIV_VAL MSEC_VAL ILV_VAL SPLIT_VAL)
 endfunction()
 
 if(16 IN_LIST MACHINES)
-    verilog_ula_video(ula-video-16       4  3917 0 0)
-    verilog_ula_video(ula-video-16-ilv4  4  3917 1 0)
-    verilog_ula_video(ula-video-16-split 4  3917 1 1)
-    verilog_ula_video(ula-video-16-div6  6  2611 0 0)
-    verilog_ula_video(ula-video-16-div13 13 1205 0 0)
+    verilog_ula_video(ula-video-16       4  3917 0 0 0)
+    verilog_ula_video(ula-video-16-ilv4  4  3917 1 0 0)
+    verilog_ula_video(ula-video-16-split 4  3917 1 1 0)
+    verilog_ula_video(ula-video-16-ntsc  4  3580 1 1 1)
+    verilog_ula_video(ula-video-16-div6  6  2611 0 0 0)
+    verilog_ula_video(ula-video-16-div13 13 1205 0 0 0)
     add_test(NAME verilog-ula-clock-16 COMMAND ${RB}/ula-video-16-div13/tb_soc clock ${RTL}/clock.fs)
     needs(verilog-ula-clock-16 verilog-ula-video-16-div13)
 
@@ -514,6 +515,7 @@ endif()
 set(RTL_SCALE 1 CACHE STRING "the window scale factor in logical points for verilog-demo")
 set(RTL_MHZ 1.2 CACHE STRING "the MHz clock rate verilog-demo is held to; none, if it is said as nothing")
 set(ULA_MHZ 3.9168 CACHE STRING "the MHz clock rate verilog-ula-demo is held to; none, if it is said as nothing")
+set(ULA_PHOSPHOR digital CACHE STRING "the CRT phosphor model for verilog-ula-demo (digital, p39, p4 or p3)")
 function(rtl_times RESULT NUMBER BY)
     if(NOT "${NUMBER}" MATCHES "^([0-9]*)\\.?([0-9]*)$")
         message(FATAL_ERROR "${NUMBER} is not a number")
@@ -610,8 +612,12 @@ if(SDL2_HEADER AND SDL2_LIB)
         if(IS_ROM)
             set(ROM_FLAG --rom)
         endif()
+        set(PHOS_FLAG)
+        if(SDL_PHOS_ARG)
+            set(PHOS_FLAG --phosphor ${SDL_PHOS_ARG})
+        endif()
         report(${NAME}
-                COMMAND           ${B}/tb_sdl ${ROM_FLAG} --scale ${RTL_SCALE} --mhz ${SDL_MHZ_ARG} --disk ${SDL_DISK_ARG}
+                COMMAND           ${B}/tb_sdl ${ROM_FLAG} ${PHOS_FLAG} --scale ${RTL_SCALE} --mhz ${SDL_MHZ_ARG} --disk ${SDL_DISK_ARG}
                                     ${IMAGE} "${RB}/${NAME}.img,${PICTURES},${GAMES}"
                 DEPENDS           verilog-sdl-bin-${SYS} ${B}/tb_sdl ${MAKES_IMG} ${IMAGE}
                                   ${RB}/${NAME}.img pictures ${PICTURES} games ${GAMES}
@@ -686,10 +692,53 @@ if(SDL2_HEADER AND SDL2_LIB)
         set(SAVED_SDL_DISK_ARG ${SDL_DISK_ARG})
         set(SDL_MHZ_ARG ${ULA_SDL_MHZ})
         set(SDL_DISK_ARG 0)
+        set(SDL_PHOS_ARG ${ULA_PHOSPHOR})
         verilog_desktop_shown(verilog-ula-demo-16      ula-16 ${BUILD}/ring-16/nuc.hex      ${BUILD}/ring-16/disk.img)
         verilog_desktop_shown(verilog-ula-demo-boot-16 ula-16 ${BUILD}/ring-16/boot/nuc.hex ${BUILD}/ring-16/boot/desk.img ROM)
+
+        set(B_ULA_NTSC_SDL ${RB}/sdl-ula-ntsc-16)
+        set(TOLD_ULA_NTSC_SDL -CFLAGS "-DTOP_ULA -DCLK_DIV=4 -I${SDL2_HEADER} -DW=16 -DAB=16 -DLAT=1 -DMSEC=3580 -DDISP_W=512 -DDISP_H=342"
+                              -LDFLAGS "${SDL2_LIB}")
+        add_custom_command(
+                OUTPUT            ${B_ULA_NTSC_SDL}/tb_sdl
+                COMMAND           ${MKDIR} ${B_ULA_NTSC_SDL}
+                COMMAND           ${VERILATED} ${TOLD_ULA_NTSC_SDL} --cc ${RTL}/tb_sdl.vlt ${SOC_ULA_VERILOG} --top-module soc_ula
+                                    -GAB=16 -GLAT=1 -GDIV=4 -GBANK_ILV=1 -GSPLIT_VRAM=1 -GNTSC=1 -GMSEC=3580 -GINPUT=1
+                                    "-GPERIPH_ROM=\"${B_HF8}/rom/mem.hex\""
+                                    --exe ${RTL}/tb_sdl.cpp --Mdir ${B_ULA_NTSC_SDL}/soc -o ../tb_sdl --build -j 4 > ${B_ULA_NTSC_SDL}/tb_sdl.log 2>&1
+                WORKING_DIRECTORY ${RTL}
+                COMMENT           "The interactive SDL2 1979 RS-170 525i NTSC ULA desktop (${B_ULA_NTSC_SDL}/tb_sdl.log)"
+                DEPENDS           ${SOC_ULA_DEPENDS} rtl/tb_sdl.vlt rtl/tb_sdl.cpp
+                                  periph8-rom ${B_HF8}/rom/mem.hex
+                VERBATIM)
+        add_custom_target(verilog-sdl-bin-ula-ntsc-16 DEPENDS ${B_ULA_NTSC_SDL}/tb_sdl)
+
+        set(SDL_MHZ_ARG 3.5795)
+        if(NOT ULA_MHZ)
+            set(SDL_MHZ_ARG 0)
+        endif()
+        set(SDL_PHOS_ARG p39)
+        verilog_desktop_shown(verilog-ula-demo-ntsc-16      ula-ntsc-16 ${BUILD}/ring-16/nuc.hex      ${BUILD}/ring-16/disk.img)
+        verilog_desktop_shown(verilog-ula-demo-boot-ntsc-16 ula-ntsc-16 ${BUILD}/ring-16/boot/nuc.hex ${BUILD}/ring-16/boot/desk.img ROM)
+        set(SDL_PHOS_ARG)
         set(SDL_MHZ_ARG ${SAVED_SDL_MHZ_ARG})
         set(SDL_DISK_ARG ${SAVED_SDL_DISK_ARG})
+
+        add_custom_command(
+                OUTPUT            ${B_ULA_NTSC_SDL}/selftest.img
+                COMMAND           ${MKDIR} ${B_ULA_NTSC_SDL}
+                COMMAND           ${COPY} ${BUILD}/ring-16/disk.img ${B_ULA_NTSC_SDL}/selftest.img
+                DEPENDS           machine-ring-16 ${BUILD}/ring-16/disk.img)
+        add_custom_target(verilog-ula-sdl-test-ntsc-16
+                          DEPENDS verilog-sdl-bin-ula-ntsc-16 ${B_ULA_NTSC_SDL}/tb_sdl
+                                  machine-ring-16 ${BUILD}/ring-16/nuc.hex
+                                  ${B_ULA_NTSC_SDL}/selftest.img pictures ${PICTURES})
+        add_test(NAME verilog-ula-sdl-ntsc-16
+                 COMMAND ${WITH} SDL_VIDEODRIVER=dummy
+                         ${B_ULA_NTSC_SDL}/tb_sdl --scale 1 --mhz 0 --disk 0 --phosphor p39 --selftest
+                         ${BUILD}/ring-16/nuc.hex "${B_ULA_NTSC_SDL}/selftest.img,${PICTURES}")
+        needs(verilog-ula-sdl-ntsc-16 verilog-ula-sdl-test-ntsc-16)
+        set_tests_properties(verilog-ula-sdl-ntsc-16 PROPERTIES TIMEOUT 240)
 
         add_custom_command(
                 OUTPUT            ${B_ULA_SDL}/selftest.img
